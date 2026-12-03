@@ -262,7 +262,15 @@ internal sealed class ScriptRouting
                     words = LogicalOrder.Apply(words, out rtl);
                 }
 
+                // A family recognizer must read the line in one of its own scripts, to take it from a recognizer that already read it:
+                // digits, bullets, Latin words read with a few more points of confidence by a wide model are still
+                // better left to the Latin one.
                 float confidence = Confidence(words);
+                if (chosen[k] >= 0 && !family.IsLatinFamily && !HasOwnScript(words, family))
+                {
+                    continue;
+                }
+
                 if (confidence > best[k])
                 {
                     if (chosen[k] >= 0 && result[k].Owned is { } old)
@@ -295,6 +303,22 @@ internal sealed class ScriptRouting
         }
 
         return result;
+    }
+
+    private static bool HasOwnScript(LineWords line, LineRecognizer family)
+    {
+        foreach (RecognizedWord w in line.Words)
+        {
+            foreach (System.Text.Rune r in w.Text.EnumerateRunes())
+            {
+                if (family.Scripts.Contains(ScriptCodes.Of(r)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool AnyFamily(bool[,] mask, int k, int famCount)

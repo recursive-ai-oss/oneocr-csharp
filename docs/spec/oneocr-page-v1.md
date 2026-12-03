@@ -660,7 +660,7 @@ to its scripts (`ja` Hani, Hira, Kana; `zh` Hani; `ko` Hang, Hani; `ar`, `fa`, `
 an explicit script subtag such as `sr-Latn` uses it). Only recognizers that cover one of those scripts read the page. A tag no installed recognizer covers
 gives a warning (`OCR114`). Per line, an optional script identifier (`IScriptIdentifier`, given the line's pixels) decides the script when its
 confidence is at least 0.5; otherwise the allowed recognizers read the line in install order (the Latin-family one first) and the reading with the
-highest calibrated confidence (words weighted by length) wins, a recognizer after the first being tried only while the best so far is below 0.95.
+highest calibrated confidence (words weighted by length) wins, a recognizer after the first being tried only while the best so far is below 0.95. A family recognizer (one that does not read Latin) takes a line from a recognizer that already read it only when its reading holds at least one character of its own scripts, so digits, bullets and Latin words that a wide model reads with a little more confidence stay with the Latin recognizer.
 A line whose script no allowed recognizer covers is left unread and counted in one `OCR114` warning naming the script; a vertical line with
 no vertical-capable recognizer gives `OCR115`. A line is never read by a recognizer that does not know its script.
 

@@ -102,6 +102,9 @@ internal static class MsRun
         Directory.CreateDirectory(truthDir);
         string[] labels = File.ReadAllLines(Path.Combine(pack, "labels.jsonl"));
         using FileStream data = File.OpenRead(Path.Combine(pack, "clean.u8"));
+        // --vertical 1 takes the pack's vertical lines instead: stored turned counter-clockwise (text left to right), they are turned back and set as
+        // columns, first line rightmost, as vertical text is read.
+        bool vertical = o.ContainsKey("vertical");
         const int Margin = 60, PerPage = 10;
         int step = Math.Max(1, labels.Length / count);
         int done = 0, pageNo = 0;
@@ -113,7 +116,7 @@ internal static class MsRun
                 using JsonDocument doc = JsonDocument.Parse(labels[i]);
                 JsonElement e = doc.RootElement;
                 int w = e.GetProperty("w").GetInt32(), h = e.GetProperty("h").GetInt32();
-                if (!(e.TryGetProperty("vertical", out JsonElement v) && v.GetBoolean()))
+                if ((e.TryGetProperty("vertical", out JsonElement v) && v.GetBoolean()) == vertical)
                 {
                     var crop = new byte[w * h];
                     data.Seek(e.GetProperty("off").GetInt64(), SeekOrigin.Begin);
@@ -129,10 +132,21 @@ internal static class MsRun
             }
 
             // A page of up to ten lines, as the page stage sees them in a document: white ground, a margin, a gap of half a line between lines.
-            int pw = batch.Max(static b => b.W) + (2 * Margin), ph = (2 * Margin) + batch.Sum(static b => b.H + (b.H / 2));
+            int pw, ph;
+            if (vertical)
+            {
+                pw = (2 * Margin) + batch.Sum(static b => b.H + (b.H / 2));
+                ph = (2 * Margin) + batch.Max(static b => b.W);
+            }
+            else
+            {
+                pw = batch.Max(static b => b.W) + (2 * Margin);
+                ph = (2 * Margin) + batch.Sum(static b => b.H + (b.H / 2));
+            }
+
             var px = new Gray8[pw * ph];
             Array.Fill(px, new Gray8(255));
-            int top = Margin;
+            int top = Margin, right = pw - Margin;
             foreach ((byte[] crop, int w, int h, _) in batch)
             {
                 bool dark = crop.Average(static b => (double)b) < 128;
@@ -141,11 +155,21 @@ internal static class MsRun
                     for (int x = 0; x < w; x++)
                     {
                         byte b = crop[(y * w) + x];
-                        px[((top + y) * pw) + Margin + x] = new Gray8(dark ? (byte)(255 - b) : b);
+                        var g = new Gray8(dark ? (byte)(255 - b) : b);
+                        if (vertical)
+                        {
+                            // A clockwise quarter turn: the line's start ends up at the top of its column.
+                            px[((Margin + x) * pw) + (right - h) + (h - 1 - y)] = g;
+                        }
+                        else
+                        {
+                            px[((top + y) * pw) + Margin + x] = g;
+                        }
                     }
                 }
 
                 top += h + (h / 2);
+                right -= h + (h / 2);
             }
 
             string id = $"{set}-{pageNo++:D4}";
