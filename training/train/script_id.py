@@ -131,15 +131,48 @@ def evaluate(model: ScriptID, sets, device: str = "cuda") -> dict:
     return res
 
 
+@torch.no_grad()
+def fit_temperature(model: ScriptID, sets, device: str = "cuda") -> dict:
+    """Single temperature minimising the negative log-likelihood of the right class on the calibration crops (family-level target)."""
+    names = [n for n, _ in LABELS]
+    logits, tgt = [], []
+    model.eval()
+    for lang, cls, data in sets:
+        order = sorted(range(len(data)), key=lambda i: data.widths[i])
+        out = np.zeros((len(data), len(LABELS)), dtype=np.float32)
+        for s in range(0, len(order), 128):
+            idx = order[s : s + 128]
+            x, w = data.batch(idx)
+            out[idx] = model(to_input(x, device), w).float().cpu().numpy()
+        for i, r in enumerate(data.rows):
+            if has_script_letter(r["text"], cls):
+                logits.append(out[i])
+                tgt.append(names.index(cls))
+    z, y = torch.tensor(np.array(logits)), torch.tensor(tgt)
+    best = (1e9, 1.0)
+    for T in np.arange(0.5, 4.01, 0.05):
+        lp = torch.log_softmax(z / T, -1)
+        nll = float(-lp[torch.arange(len(y)), y].mean())
+        best = min(best, (nll, float(T)))
+    return {"temperature": round(best[1], 2), "nll": best[0], "lines": len(y)}
+
+
 def main() -> None:
     until = int(sys.argv[sys.argv.index("--until") + 1]) if "--until" in sys.argv else None
     report = sys.argv[1] == "report"
-    cfg = yaml.safe_load(Path(sys.argv[2 if report else 1]).read_text(encoding="utf-8"))
+    calibrate = sys.argv[1] == "calibrate"  # CONFIG CHECKPOINT CALIB_ROOT: fit the temperature, print it as JSON
+    cfg = yaml.safe_load(Path(sys.argv[2 if report or calibrate else 1]).read_text(encoding="utf-8"))
     cfg = json.loads(os.path.expandvars(json.dumps(cfg)))
     tc = cfg["train"]
     dev = "cuda"
     height = 32
-    sets = dev_sets(Path(cfg["data"]["dev_root"]), height)
+    sets = dev_sets(Path(sys.argv[4] if calibrate else cfg["data"]["dev_root"]), height)
+    if calibrate:
+        ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
+        model = ScriptID(ck["config"]).to(dev)
+        model.load_state_dict(ck["model"])
+        print(json.dumps(fit_temperature(model, sets)))
+        return
     if report:
         ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
         model = ScriptID(ck["config"]).to(dev)
