@@ -420,7 +420,7 @@ internal sealed class ScriptRouting
                 }
                 else if (prepare(k, family.InputHeight) is { } cut)
                 {
-                    images[i] = new LineImage(cut.Pixels, cut.Width);
+                    images[i] = new LineImage(cut.Pixels, cut.Width, primary[k].Vertical);
                     owned[i] = cut.Pixels;
                     usable.Add(i);
                 }

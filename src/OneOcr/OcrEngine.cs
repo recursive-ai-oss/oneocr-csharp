@@ -130,7 +130,7 @@ public sealed class OcrEngine
     public OcrEngine WithRecognizer(ModelContainer container)
     {
         ArgumentNullException.ThrowIfNull(container);
-        var extra = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath);
+        var extra = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath, _recognizer.ScratchPool);
         return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier ?? (extra.IsLatinFamily ? null : BundledIdentifier.Get()));
     }
 

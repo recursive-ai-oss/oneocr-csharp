@@ -29,8 +29,8 @@ internal static class ReportedConfidence
                     OcrWord mapped = word.Source != OcrSource.Ocr
                         ? word
                         : word.Script is { } code
-                            ? byScript is not null && byScript.TryGetValue(code, out WordCalibration? own) ? word with { Confidence = own.Apply(code, word.RawConfidence) } : word
-                            : curve is not null ? word with { Confidence = curve.Apply(ScriptDetector.Of(word.Text), word.RawConfidence) } : word;
+                            ? byScript is not null && byScript.TryGetValue(code, out WordCalibration? own) ? word with { Confidence = own.Apply(code, word.RawConfidence, line.IsVertical) } : word
+                            : curve is not null ? word with { Confidence = curve.Apply(ScriptDetector.Of(word.Text), word.RawConfidence, line.IsVertical) } : word;
                     words.Add(mapped);
                     weighted += mapped.Confidence * (double)mapped.Text.Length;
                     chars += mapped.Text.Length;

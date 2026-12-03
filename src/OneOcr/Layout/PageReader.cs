@@ -462,7 +462,7 @@ internal static partial class PageReader
                     pixels[k] = strips[index].Tilt is { } tilt
                         ? TiltedLines.Prepare(page, width, height, tilt, item.Crop, modelHeight, pixelPool, resizers, out int cropWidth)
                         : LinePreprocessor.Prepare(page, width, item.Crop, modelHeight, pixelPool, resizers, out cropWidth, item.BlankFrom, item.BlankTo);
-                    images[k] = new LineImage(pixels[k], cropWidth);
+                    images[k] = new LineImage(pixels[k], cropWidth, strips[index].Vertical);
                     StageClock.Stop("8c line crops", c0);
                 }
 

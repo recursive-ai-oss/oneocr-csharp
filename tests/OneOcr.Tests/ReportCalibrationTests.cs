@@ -33,6 +33,35 @@ public class ReportCalibrationTests
         Assert.Empty(withReport.Diagnostics);
     }
 
+    private const string WithVertical =
+        "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin\":{\"x\":[0.0,1.0],\"y\":[0.0,1.0]},\"Hani\":{\"x\":[0.5],\"y\":[0.9]},\"Hani:vertical\":{\"x\":[0.5],\"y\":[0.3]},\"Latin:vertical\":{\"x\":[0.5],\"y\":[0.2]}}}";
+
+    [Fact]
+    public void AVerticalCurveIsUsedForVerticalLinesAndTheScriptCurveOtherwise()
+    {
+        ModelContainer c = ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, WithVertical, null));
+        WordCalibration cal = c.Calibration!;
+        Assert.Equal(0.9f, cal.Apply("Hani", 0.7f));
+        Assert.Equal(0.9f, cal.Apply("Hani", 0.7f, vertical: false));
+        Assert.Equal(0.3f, cal.Apply("Hani", 0.7f, vertical: true));
+        Assert.Equal(0.2f, cal.Apply(OcrScript.Latin, 0.7f, vertical: true));
+        Assert.Equal(0.7f, cal.Apply("Latn", 0.7f, vertical: false));
+
+        // No vertical curve for the script: the plain one; none at all: the raw value.
+        ModelContainer plain = ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, Decision, null));
+        Assert.Equal(0.25f, plain.Calibration!.Apply(OcrScript.Latin, 0.5f, vertical: true));
+        Assert.Equal(0.6f, plain.Calibration.Apply("Hani", 0.6f, vertical: true));
+    }
+
+    [Fact]
+    public void AVerticalNameIsCheckedLikeAnyOtherAndMayNotRepeat()
+    {
+        const string Bad = "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Hani:vertical\":{\"x\":[0.5,0.4],\"y\":[0.1,0.2]}}}";
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, Bad, null)));
+        const string Unknown = "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"1234:vertical\":{\"x\":[0.5],\"y\":[0.1]}}}";
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, Unknown, null)));
+    }
+
     [Fact]
     public void FilesWithoutTheMemberLoadAsBefore()
     {

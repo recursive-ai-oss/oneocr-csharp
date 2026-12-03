@@ -146,6 +146,7 @@ A recognizer says how sure it is per character; users want the probability that 
 ```
 
 * `scripts` is an object whose names are `Latin`, `Greek` or `Cyrillic`, or an ISO 15924 code (`Latn`, `Grek`, `Cyrl`, `Hani`, `Hira`, `Kana`, `Hang`, `Arab`, `Hebr`, `Deva`, ...) (case-sensitive, no duplicates; a long name and its code are the same script, so both together are a duplicate). Any other name is an error. A family model's curves are keyed by code. A script may be missing; its calibrated confidence is then its raw confidence. `scripts` may be empty.
+* A name may carry the suffix `:vertical` (`Hani:vertical`, `Latin:vertical`): the curve of words on vertical lines in that script. A word on a vertical line takes the `<script>:vertical` curve when the file has one and the script's own curve otherwise; a file with no `:vertical` names behaves as before. The suffixed name and the plain name are different entries (each may appear once), and both obey every rule below. At most 64 curves in all (plain and vertical together). The same holds for `report_calibration`.
 * Each script has `x` and `y`, JSON arrays of numbers of equal length, between 1 and 64 knots (more is a limit error, `MaxCalibrationKnots`).
 * `x` is strictly increasing and every value is in [0, 1]; `y` is non-decreasing and every value is in [0, 1]. Numbers are IEEE doubles.
 * A version 1 file must have the `calibration` object; the reader rejects a file without it.
