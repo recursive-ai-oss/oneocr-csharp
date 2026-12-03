@@ -10,6 +10,7 @@ recognizers' training ranges at height 32 (the Latin recognizer's input height, 
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import random
@@ -148,6 +149,111 @@ class IdPacks:
         return torch.from_numpy(x), torch.tensor([c.shape[1] for c in crops])
 
 
+ENGINE_LANG = {"ja": "ja", "zhhans": "zh-Hans", "zhhant": "zh-Hant", "ko": "ko", "ar": "arab", "fa": "arab", "ur": "arab", "he": "hebr",
+               "hi": "hi", "bn": "bn", "ta": "ta", "te": "te", "gu": "gu", "pa": "pa", "kn": "kn", "ml": "ml", "or": "or"}
+
+
+class EngineCrops:
+    """Crops cut by the page stage (already 32 rows high, vertical lines turned a quarter turn counter-clockwise as the stage feeds them).
+
+    Layout: <root>/latin/<set>/ for the Latin bench pages (label Latin), <root>/<family>/ for pages of the multi-script calibration packs
+    (label from the page name), <root>/cjk-vertical/ for vertical pages (vertical crops of cjk/ are stale and skipped). Each directory has
+    crops.jsonl {page, n, file, vertical, width, height}. A page may have been probed twice: crops are de-duplicated by image hash. Pages are
+    split by hash into training and selection, so no page is in both.
+    """
+
+    def __init__(self, root: Path, select_every: int = 5, min_width: int = 20):
+        import hashlib
+        import re
+
+        names = [n for n, _ in LABELS]
+        self.train: dict[int, list] = {}
+        self.sel: list[dict] = []
+        seen: set[str] = set()
+        dirs = [(d, "latin") for d in sorted((root / "latin").glob("*"))] + [(root / f, f) for f in ("cjk", "cjk-vertical", "arab", "hebr", "indic")]
+        for d, fam in dirs:
+            if not (d / "crops.jsonl").exists():
+                continue
+            for ln in (d / "crops.jsonl").read_text(encoding="utf-8").splitlines():
+                r = json.loads(ln)
+                if fam == "latin":
+                    cls = "latn"
+                else:
+                    m = re.match(r"ms-([a-z]+)-v?calib", r["page"])
+                    if not m or m.group(1) not in ENGINE_LANG:
+                        continue
+                    cls = ENGINE_LANG[m.group(1)]
+                    if r["vertical"] != (fam == "cjk-vertical") or r["width"] < min_width:
+                        continue
+                raw = (d / r["file"]).read_bytes()
+                h = hashlib.md5(raw).hexdigest()
+                if h in seen:
+                    continue
+                seen.add(h)
+                with Image.open(io.BytesIO(raw)) as im:
+                    a = np.asarray(im.convert("L"), dtype=np.uint8)
+                if a.shape[0] != 32:
+                    continue
+                rec = {"x": a, "cls": names.index(cls), "set": d.name if fam == "latin" else fam, "page": f"{d.name}/{r['page']}", "vertical": bool(r["vertical"])}
+                if int(hashlib.md5(rec["page"].encode()).hexdigest()[:8], 16) % select_every == 0:
+                    self.sel.append(rec)
+                else:
+                    self.train.setdefault(rec["cls"], []).append(rec)
+        self.counts = {LABELS[c][0]: len(v) for c, v in sorted(self.train.items())}
+
+    def sample(self, rng: random.Random, n: int, latin_weight: int) -> list[dict]:
+        classes = sorted(self.train)
+        weights = [latin_weight if c == 0 else 1 for c in classes]
+        return [rng.choice(self.train[c]) for c in rng.choices(classes, weights, k=n)]
+
+
+@torch.no_grad()
+def evaluate_engine(model: ScriptID, crops: list[dict], device: str = "cuda") -> dict:
+    """Family accuracy by kind on held-out engine crops, the Latin false-alarm rate per Latin set at 0.5 and 0.9, and the per-page weighted
+    non-Latin vote (sum of width x confidence over lines named another script, over the same sum of all lines)."""
+    model.eval()
+    probs = np.zeros((len(crops), len(LABELS)), dtype=np.float32)
+    order = sorted(range(len(crops)), key=lambda i: crops[i]["x"].shape[1])
+    for s in range(0, len(order), 256):
+        idx = order[s : s + 256]
+        wm = max(crops[i]["x"].shape[1] for i in idx)
+        x = np.full((len(idx), 1, 32, wm), 255, dtype=np.uint8)
+        for k, i in enumerate(idx):
+            a = crops[i]["x"]
+            x[k, 0, :, : a.shape[1]] = a
+        w = torch.tensor([crops[i]["x"].shape[1] for i in idx])
+        probs[idx] = torch.softmax(model(to_input(torch.from_numpy(x), device), w).float(), -1).cpu().numpy()
+    pred, conf = probs.argmax(1), probs.max(1)
+    fam = [s for _, s in LABELS]
+    kinds: dict = {}
+    fa: dict = {}
+    pages: dict = {}
+    for i, c in enumerate(crops):
+        w = c["x"].shape[1]
+        ok = fam[pred[i]] == fam[c["cls"]]
+        if c["cls"] != 0:
+            for k in ("all", "vertical" if c["vertical"] else "horizontal", "short(<64px)" if w < 64 else "long(>=64px)", LABELS[c["cls"]][0]):
+                a = kinds.setdefault(k, [0, 0])
+                a[0] += int(ok)
+                a[1] += 1
+        else:
+            a = fa.setdefault(c["set"], [0, 0, 0])
+            a[0] += int(pred[i] != 0 and conf[i] >= 0.5)
+            a[1] += int(pred[i] != 0 and conf[i] >= 0.9)
+            a[2] += 1
+        pg = pages.setdefault(c["page"], [0.0, 0.0, c["cls"]])
+        pg[1] += w * conf[i]
+        pg[0] += w * conf[i] * int(pred[i] != 0)
+    share = {p: v[0] / max(v[1], 1e-9) for p, v in pages.items()}
+    lat = [s for p, s in share.items() if pages[p][2] == 0]
+    oth = [s for p, s in share.items() if pages[p][2] != 0]
+    return {"family_acc": {k: {"acc": a[0] / a[1], "crops": a[1]} for k, a in kinds.items()},
+            "latin_false_alarm": {k: {"at_0.5": a[0] / a[2], "at_0.9": a[1] / a[2], "crops": a[2]} for k, a in fa.items()},
+            "page_share": {"latin_max": max(lat) if lat else None, "latin_mean": float(np.mean(lat)) if lat else None, "latin_pages": len(lat),
+                           "other_min": min(oth) if oth else None, "other_below_0.3": sum(s < 0.3 for s in oth), "other_pages": len(oth),
+                           "latin_above_0.1": sum(s > 0.1 for s in lat)}}  # fmt: skip
+
+
 def pack_dirs(root: Path, prefix: str, kinds: tuple[str, ...]) -> list[Path]:
     out = []
     for kind in kinds:
@@ -243,12 +349,30 @@ def fit_temperature(model: ScriptID, sets, device: str = "cuda") -> dict:
 def main() -> None:
     until = int(sys.argv[sys.argv.index("--until") + 1]) if "--until" in sys.argv else None
     report = sys.argv[1] == "report"
+    engine_report = sys.argv[1] == "engine-report"  # CONFIG CHECKPOINT: held-out engine-crop metrics and the temperature on them
     calibrate = sys.argv[1] == "calibrate"  # CONFIG CHECKPOINT CALIB_ROOT: fit the temperature, print it as JSON
-    cfg = yaml.safe_load(Path(sys.argv[2 if report or calibrate else 1]).read_text(encoding="utf-8"))
+    cfg = yaml.safe_load(Path(sys.argv[2 if report or calibrate or engine_report else 1]).read_text(encoding="utf-8"))
     cfg = json.loads(os.path.expandvars(json.dumps(cfg)))
     tc = cfg["train"]
     dev = "cuda"
     height = 32
+    if engine_report:
+        ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
+        model = ScriptID(ck["config"]).to(dev)
+        model.load_state_dict(ck["model"])
+        eng = EngineCrops(Path(cfg["data"]["engine"]))
+        res = evaluate_engine(model, eng.sel)
+        z = []
+        for c in eng.sel:
+            x = torch.from_numpy(c["x"])[None, None]
+            with torch.no_grad():
+                z.append(model(to_input(x, dev)).float().cpu()[0])
+        z, y = torch.stack(z), torch.tensor([c["cls"] for c in eng.sel])
+        nll = {round(float(T), 2): float(-torch.log_softmax(z / T, -1)[torch.arange(len(y)), y].mean()) for T in np.arange(0.5, 3.01, 0.05)}
+        res["temperature_on_engine_selection"] = min(nll.items(), key=lambda kv: kv[1])
+        res["selection_crops"] = len(eng.sel)
+        print(json.dumps(res, indent=1, default=float))
+        return
     sets = dev_sets(Path(sys.argv[4] if calibrate else cfg["data"]["dev_root"]), height)
     if calibrate:
         ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
@@ -261,7 +385,7 @@ def main() -> None:
         model = ScriptID(ck["config"]).to(dev)
         model.load_state_dict(ck["model"])
         res = evaluate(model, sets)
-        print(json.dumps(res, indent=1))
+        print(json.dumps(res, indent=1, default=float))
         if "--json" in sys.argv:
             Path(sys.argv[sys.argv.index("--json") + 1]).write_text(json.dumps(res, indent=1), encoding="utf-8")
         return
@@ -303,12 +427,15 @@ def main() -> None:
                     "manifest": manifest}, path)  # fmt: skip
 
     def emit(rec: dict) -> None:
-        log.write(json.dumps(rec) + "\n")
+        log.write(json.dumps(rec, default=float) + "\n")
         log.flush()
         print(rec, flush=True)
 
     run_loss = 0.0
     aug = cfg["data"].get("augment") or {}
+    engine = EngineCrops(Path(cfg["data"]["engine"])) if cfg["data"].get("engine") else None
+    if engine is not None:
+        print(f"engine crops: train {engine.counts}, selection {len(engine.sel)} crops", flush=True)
     while step < stop:
         rng = random.Random(seed * 7919 + step)
         idx = []
@@ -316,11 +443,18 @@ def main() -> None:
             vv = train.vertical.get(ci)
             idx += [rng.choice(vv) if vv and rng.random() < aug.get("vertical_share", 0.0) else rng.choice(v) for _ in range(per * (aug.get("latin_weight", 1) if ci == 0 else 1))]
         x, w = train.batch(idx, rng, aug)
-        y = torch.tensor([train.cls[i] for i in idx], device=dev)
+        y = [train.cls[i] for i in idx]
         gen.manual_seed(seed * 1_000_003 + step)
         gx, gw, _ = degrade(x.to(dev), w.to(dev), side, gen)
-        gl = gw.tolist()
-        xp, wp = pad_group([gx[k : k + 1, :, :, : int(gl[k])].float() for k in range(gx.shape[0])], [int(v) for v in gl])
+        gl = [int(v) for v in gw.tolist()]
+        imgs = [gx[k : k + 1, :, :, : gl[k]].float() for k in range(gx.shape[0])]
+        if engine is not None:  # crops the page stage cut: used as they are (no further degradation, they are already what the model sees)
+            for e in engine.sample(rng, int(len(idx) * aug.get("engine_share", 0.4)), aug.get("latin_weight", 1)):
+                imgs.append(torch.from_numpy(e["x"]).float()[None, None].to(dev))
+                gl.append(e["x"].shape[1])
+                y.append(e["cls"])
+        y = torch.tensor(y, device=dev)
+        xp, wp = pad_group(imgs, gl)
         for g in opt.param_groups:
             g["lr"] = lr_at(step, tc)
         model.train()
@@ -336,8 +470,15 @@ def main() -> None:
         if step % tc["eval_every"] == 0 or step == tc["steps"]:
             res = evaluate(model, sets)
             emit({"step": step, "dev_acc": res["acc"], "family_acc": res["family_acc"], "short": res["kinds"].get("short(<=3 letters)", {}).get("acc")})
-            if res["family_acc"] > best:
-                best = res["family_acc"]
+            score = res["family_acc"]
+            if engine is not None and engine.sel:
+                er = evaluate_engine(model, engine.sel)
+                emit({"step": step, "engine": er})
+                fa_ = er["latin_false_alarm"]
+                macro = float(np.mean([v["acc"] for k, v in er["family_acc"].items() if k in [n for n, _ in LABELS]]))
+                score = 0.5 * res["family_acc"] + 0.5 * macro - float(np.mean([v["at_0.5"] for v in fa_.values()]))
+            if score > best:
+                best = score
                 save(run_dir / "best.pt")
         if step % tc["ckpt_every"] == 0 or step == stop:
             save(ckpt)
