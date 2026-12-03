@@ -48,7 +48,37 @@ internal static partial class PageReader
                 junk, respace, digits, separators, cancellationToken, routing);
         }
 
-        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: routing is { IsPlain: false });
+        bool scripts = routing is { IsPlain: false };
+        if (routing is { Identifier: not null, Families.Count: > 1 })
+        {
+            // With an identifier, the page-level rules for other scripts (columns of vertical text, joined line pieces, marks around lines) apply only
+            // to a page on which it finds a line in another script. One identification-only pass over the page decides; a page of Latin lines
+            // is then read exactly as it is with no other recognizer installed.
+            first ??= detector.Detect(gray.AsSpan(0, checked(width * height)), width, height, pixelPool, resizers, degree, cancellationToken);
+            var seen = new ScriptRouting.ProbeResult();
+            Probe(routing.AsProbe(seen));
+            scripts = seen.NonLatin;
+
+            void Probe(ScriptRouting probe)
+            {
+                LocatedPage probed = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: false);
+                try
+                {
+                    List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
+                    List<StripLine> split = TableStructure.SplitStrips(
+                        probed.Strips, grids, PixelSpans.AsBytes(probed.Gray.AsSpan(0, probed.Width * probed.Height)), probed.Width, probed.Height, probed.Threshold, probed.InkIsBright);
+                    ReadStrips(
+                        recognizer, limits, pixelPool, resizers, probed.Gray, probed.Width, probed.Height, split, probed.Threshold, probed.InkIsBright,
+                        probed.Regions, probed.Notes, grids, pageIndex, dpi, degree, false, null, false, false, false, cancellationToken, probe);
+                }
+                finally
+                {
+                    probed.Release(pixelPool);
+                }
+            }
+        }
+
+        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: scripts);
         try
         {
             long clock = StageClock.Start();

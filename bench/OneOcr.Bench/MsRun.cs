@@ -6,7 +6,7 @@ using OneImage;
 using OneOcr;
 
 // OneOcr.Bench ms --root DIR --out DIR [--sets a,b] [--families FILE,FILE] [--models DIR] [--languages ar,he | --hint 1]
-//                 [--degree N] [--resume 1]
+//                 [--identifier FILE] [--degree N] [--resume 1]
 //
 // Reads the pages of the multi-script evaluation sets under --root (<set>/pages/*.png) and writes what bench/oneocr_bench/ms_score.py reads:
 // <out>/<set>/<page>.txt (page text, logical order) and <page>.json ({"words":[{text,conf}], "lines":[{text,conf}]}; the scorer uses the
@@ -44,6 +44,11 @@ internal static class MsRun
         if (o.ContainsKey("lines"))
         {
             return RunLines(o, engine, degree);
+        }
+
+        if (o.TryGetValue("identifier", out string? identifier))
+        {
+            engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifier));
         }
 
         double loadMs = clock.Elapsed.TotalMilliseconds;

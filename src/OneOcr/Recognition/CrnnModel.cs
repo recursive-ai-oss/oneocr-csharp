@@ -140,12 +140,60 @@ internal sealed class CrnnModel
             throw new OcrModelException($"config.classes is {config.Classes} but the charset has {container.Charset.Count} entries.");
         }
 
-        var blocks = new ConvBlock[config.Conv.Count];
+        ConvBlock[] blocks = ReadConvBlocks(container, config.Conv, limits);
+        int channels = blocks[^1].Out;
+
+        int hidden = config.Lstm.Hidden;
+        var layers = new LstmLayer[config.Lstm.Layers];
+        int inSize = channels;
+        for (int l = 0; l < layers.Length; l++)
+        {
+            layers[l] = new LstmLayer
+            {
+                In = inSize,
+                Forward = ReadDirection(container, l, string.Empty, hidden, inSize),
+                Reverse = ReadDirection(container, l, "_reverse", hidden, inSize),
+            };
+            inSize = 2 * hidden;
+        }
+
+        return new CrnnModel
+        {
+            Input = container.Input,
+            Charset = container.Charset,
+            Scripts = container.Scripts,
+            Calibration = container.Calibration,
+            ReportCalibration = container.ReportCalibration,
+            Conv = blocks,
+            Hidden = hidden,
+            Lstm = layers,
+            FcWeight = ReadChecked(container, "fc.weight", config.Classes, 2 * hidden),
+            FcBias = ReadChecked(container, "fc.bias", config.Classes),
+        };
+    }
+
+    /// <summary>
+    /// Reads the convolution blocks of a classifier or recognizer: checks every size against the limits, reorders weights to the kernels'
+    /// tap order, and requires the stack to reduce the declared input height to exactly one row.
+    /// </summary>
+    internal static ConvBlock[] ReadConvBlocks(ModelContainer container, IReadOnlyList<ConvDto> conv, OcrLimits limits)
+    {
+        if (conv.Count == 0)
+        {
+            throw new OcrModelException("The model needs at least one convolution block.");
+        }
+
+        if (conv.Count > limits.MaxConvBlocks)
+        {
+            throw new OcrLimitException(nameof(OcrLimits.MaxConvBlocks), limits.MaxConvBlocks, conv.Count);
+        }
+
+        var blocks = new ConvBlock[conv.Count];
         int channels = container.Input.Channels;
         int height = container.Input.Height;
         for (int i = 0; i < blocks.Length; i++)
         {
-            ConvDto d = config.Conv[i];
+            ConvDto d = conv[i];
             CheckWidth(d.Out, limits);
             if (d.Kernel.Count != 2 || d.Padding.Count != 2 || (d.Pool is not null && d.Pool.Count != 2))
             {
@@ -224,33 +272,7 @@ internal sealed class CrnnModel
             throw new OcrModelException($"The convolution stack leaves {height} rows for input height {container.Input.Height}; it must leave exactly 1.");
         }
 
-        int hidden = config.Lstm.Hidden;
-        var layers = new LstmLayer[config.Lstm.Layers];
-        int inSize = channels;
-        for (int l = 0; l < layers.Length; l++)
-        {
-            layers[l] = new LstmLayer
-            {
-                In = inSize,
-                Forward = ReadDirection(container, l, string.Empty, hidden, inSize),
-                Reverse = ReadDirection(container, l, "_reverse", hidden, inSize),
-            };
-            inSize = 2 * hidden;
-        }
-
-        return new CrnnModel
-        {
-            Input = container.Input,
-            Charset = container.Charset,
-            Scripts = container.Scripts,
-            Calibration = container.Calibration,
-            ReportCalibration = container.ReportCalibration,
-            Conv = blocks,
-            Hidden = hidden,
-            Lstm = layers,
-            FcWeight = ReadChecked(container, "fc.weight", config.Classes, 2 * hidden),
-            FcBias = ReadChecked(container, "fc.bias", config.Classes),
-        };
+        return blocks;
     }
 
     private static LstmDirection ReadDirection(ModelContainer c, int layer, string suffix, int hidden, int inSize)
@@ -307,7 +329,7 @@ internal sealed class CrnnModel
         }
     }
 
-    private static float[] ReadChecked(ModelContainer c, string name, params int[] shape)
+    internal static float[] ReadChecked(ModelContainer c, string name, params int[] shape)
     {
         TensorInfo info = c.FindTensor(name) ?? throw new OcrModelException($"The model has no tensor named '{name}'.");
         if (!info.Shape.SequenceEqual(shape))

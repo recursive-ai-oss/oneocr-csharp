@@ -16,7 +16,7 @@ internal static class OcrCommand
     public static int Run(Flags f)
     {
         string input = f.Required("in");
-        string? outDir = f.Optional("out"), modelFile = f.Optional("model"), detectorFile = f.Optional("detector"), wordModelFile = f.Optional("wordlm"), wordFreqFile = f.Optional("wordfreq"), statsFile = f.Optional("stats"), familyFiles = f.Optional("families"), modelsDir = f.Optional("models"), languageTags = f.Optional("languages");
+        string? outDir = f.Optional("out"), modelFile = f.Optional("model"), detectorFile = f.Optional("detector"), wordModelFile = f.Optional("wordlm"), wordFreqFile = f.Optional("wordfreq"), statsFile = f.Optional("stats"), familyFiles = f.Optional("families"), modelsDir = f.Optional("models"), languageTags = f.Optional("languages"), identifierFile = f.Optional("identifier");
         int degree = f.Int("degree", 0);
         bool json = f.Switch("json");
         f.Done();
@@ -59,6 +59,11 @@ internal static class OcrCommand
         foreach (string family in (familyFiles ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             engine = engine.WithRecognizer(family);
+        }
+
+        if (identifierFile is not null)
+        {
+            engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
         }
 
         string[]? languages = languageTags?.Split(',', StringSplitOptions.RemoveEmptyEntries);

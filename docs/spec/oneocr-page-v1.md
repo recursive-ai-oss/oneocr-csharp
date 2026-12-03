@@ -661,6 +661,7 @@ an explicit script subtag such as `sr-Latn` uses it). Only recognizers that cove
 gives a warning (`OCR114`). Per line, an optional script identifier (`IScriptIdentifier`, given the line's pixels) decides the script when its
 confidence is at least 0.5; otherwise the allowed recognizers read the line in install order (the Latin-family one first) and the reading with the
 highest calibrated confidence (words weighted by length) wins, a recognizer after the first being tried only while the best so far is below 0.95. A family recognizer (one that does not read Latin) takes a line from a recognizer that already read it only when its reading holds a character of its own scripts, so digits, bullets and Latin words that a wide model reads with a little more confidence stay with the Latin recognizer.
+With an identifier and more than one recognizer, a page is first passed over once to identify its lines (nothing is read); only a page on which a line is identified in a script beyond Latin, Greek and Cyrillic gets the page rules for other scripts (columns of vertical text, joined line pieces, marks around lines, the noise rule for family strips). A page with none is read as it would be with only the Latin recognizer installed, and a line identified as Latin is read only by the Latin recognizer.
 A line whose script no allowed recognizer covers is left unread and counted in one `OCR114` warning naming the script; a vertical line with
 no vertical-capable recognizer gives `OCR115`. A line is never read by a recognizer that does not know its script.
 

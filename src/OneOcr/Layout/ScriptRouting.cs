@@ -29,6 +29,7 @@ internal sealed class ScriptRouting
 
     private readonly bool[] _allowed;
     private readonly string[]? _wanted;
+    private ProbeResult? _probe;
 
     private ScriptRouting(IReadOnlyList<LineRecognizer> families, IScriptIdentifier? identifier, bool[] allowed, string[]? wanted, IReadOnlyList<string> uncovered)
     {
@@ -37,6 +38,25 @@ internal sealed class ScriptRouting
         _allowed = allowed;
         _wanted = wanted;
         UncoveredTags = uncovered;
+    }
+
+    /// <summary>Whether a probing pass saw a line in a script beyond Latin, Greek and Cyrillic.</summary>
+    internal sealed class ProbeResult
+    {
+        /// <summary>True once the identifier has named such a script, with enough confidence, for any line.</summary>
+        public volatile bool NonLatin;
+    }
+
+    /// <summary>
+    /// A copy of this routing that only identifies: it reads nothing, asks the identifier about every line, and records in
+    /// <paramref name="result"/> whether any line is in a script no Latin-family recognizer reads. The page reader runs one such pass to
+    /// decide whether the page-level rules for other scripts apply to it at all.
+    /// </summary>
+    public ScriptRouting AsProbe(ProbeResult result)
+    {
+        var copy = (ScriptRouting)MemberwiseClone();
+        copy._probe = result;
+        return copy;
     }
 
     /// <summary>The recognizers, the engine's own first.</summary>
@@ -143,6 +163,10 @@ internal sealed class ScriptRouting
     {
         int n = primary.Length;
         int famCount = Families.Count;
+        if (_probe is not null)
+        {
+            return Probe(primary, vertical);
+        }
         var result = new RoutedLine[n];
         var mask = new bool[n, famCount];
         var decided = new bool[n];
@@ -310,6 +334,29 @@ internal sealed class ScriptRouting
     /// of the characters or two of them kept more Latin pages unchanged but cost 3 pp CER on scanned and mixed CJK pages, where real
     /// lines carry digits and Latin runs beside the glyphs.)
     /// </summary>
+    private RoutedLine[] Probe(ReadOnlySpan<LineImage> primary, bool[] vertical)
+    {
+        int primaryHeight = Families[0].InputHeight;
+        var result = new RoutedLine[primary.Length];
+        for (int k = 0; k < result.Length; k++)
+        {
+            result[k] = new RoutedLine(new LineWords(string.Empty, 0, []), 0, default, primaryHeight, null, null, false);
+            if (Identifier is null || _probe!.NonLatin)
+            {
+                continue;
+            }
+
+            ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
+            ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
+            if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= MinIdentification && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0)
+            {
+                _probe!.NonLatin = true;
+            }
+        }
+
+        return result;
+    }
+
     private static bool HasOwnScript(LineWords line, LineRecognizer family)
     {
         foreach (RecognizedWord w in line.Words)

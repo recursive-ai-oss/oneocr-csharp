@@ -119,6 +119,16 @@ The document-extraction model: a small layout-aware transformer over the words o
 - Tensors (names and shapes exactly; a reader checks each against the configuration before reading it): `char_emb.weight [charset + 1, char_dim]`, `char_conv.weight [char_conv, char_dim, 3]`, `char_conv.bias`, `char_proj.{weight [d, char_conv], bias}`, `pos_x0 / pos_y0 / pos_x1 / pos_y1 .weight [bins, d]`, `feat_proj.{weight [d, 8], bias}`, `emb_ln.{weight, bias} [d]`, per block `blocks.<l>.{ln1, ln2}.{weight, bias} [d]`, `blocks.<l>.qkv.{weight [3d, d], bias}`, `blocks.<l>.proj.{weight [d, d], bias}`, `blocks.<l>.fc1.{weight [ffn, d], bias}`, `blocks.<l>.fc2.{weight [d, ffn], bias}`, `pair1.{weight [pair_hidden, 13], bias}`, `pair2.{weight [layers * heads + 2, pair_hidden], bias}`, `final_ln.{weight, bias}`, `tag_head.{weight [tags, d], bias}`, `role_head.{weight [5, d], bias}`, `doc_head.{weight [doc_types, d], bias}`, `rel_q.{weight [2 * rel_dim, d], bias}`, `rel_k.{weight [2 * rel_dim, d], bias}`.
 - A model trained for another schema (a fine-tuned head) is the same architecture with its own `classes_list` and `tag_head`.
 
+## Architecture `script-id-v0`
+
+A line script identifier: it decides which family recognizer reads a line crop. Input as the recognizers: grayscale crop at `input.height` (32), `(p / 255 - mean) / std`; a vertical line is turned a quarter turn counter-clockwise first.
+
+- `charset`: `["<blank>", <class names...>]`, the class list rather than an alphabet (class `i` is `charset[i + 1]`).
+- `config`: `conv` (blocks as in `crnn-v0`; the stack must leave one row), `classes`, `labels` (one `{"name", "script"}` per class; `script` is the ISO 15924 code of the recognizer the class routes to, and several classes may share one), `temperature` (positive scalar).
+- Tensors: `conv.i.weight` `[out, cin, kh, kw]`, `conv.i.bias`, `fc.weight` `[classes, last conv width]`, `fc.bias`.
+- Computation: the convolution stack as `crnn-v0` gives `T` columns of `C` values (`T` = floor(width / 4) for the 5-block stack, a line too narrow to leave a column gives no answer). The mean over columns is a float32 sum left to right per channel divided by `T`. The logits are the linear layer over that mean through the 16-lane GEMM. The probabilities are `softmax(logits / temperature)` with the library's own `exp` and the maximum subtracted; the answer is the highest (lowest index on a tie) and its probability is the confidence. A model has no `calibration` member.
+- Use: an answer under 0.5 confidence is ignored. See `oneocr-page-v1.md`, Scripts, for how pages use it.
+
 ## Calibration (version 1)
 
 A recognizer says how sure it is per character; users want the probability that a **word** is exactly right. The model file carries the map from one to the other, fitted by the trainer on a held-out calibration split.

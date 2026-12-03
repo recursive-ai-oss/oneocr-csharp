@@ -21,7 +21,7 @@ internal static class Program
           oneocr review export --work <dir> --out <dir> [--include-reviewed]
           oneocr review import --work <dir> --file <review.json>
 
-        ocr reads PNG and JPEG pages with the bundled models (or with --model and --detector files, and --wordlm for the word character model, --wordfreq for the word frequency table; --families FILE,FILE and --models DIR add recognizers for other scripts, --languages ja,ar limits and hints the scripts read) and writes <name>.txt per
+        ocr reads PNG and JPEG pages with the bundled models (or with --model and --detector files, and --wordlm for the word character model, --wordfreq for the word frequency table; --families FILE,FILE and --models DIR add recognizers for other scripts, --languages ja,ar limits and hints the scripts read, --identifier FILE decides the script of each line) and writes <name>.txt per
         page into --out (one page with no --out prints the text); --json adds <name>.page.json, the page model; --stats writes
         the model load time, time per page and peak memory as JSON. Local only, never touches the network.
 

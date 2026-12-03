@@ -646,6 +646,12 @@ internal static class Program
             engine = engine.WithRecognizer(family);
         }
 
+        if (o.TryGetValue("identifier", out string? identifierFile))
+        {
+            // --identifier FILE: a script-id-v0 model that decides which recognizer reads each line.
+            engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
+        }
+
         double loadMs = clock.Elapsed.TotalMilliseconds;
         if (Int(o, "trace", 0) != 0)
         {
