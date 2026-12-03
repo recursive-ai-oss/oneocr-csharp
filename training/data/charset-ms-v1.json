@@ -1,0 +1,72 @@
+{
+ "cjk": {
+  "classes_with_blank": 19354,
+  "by_script": {
+   "Zyyy": 353,
+   "Latn": 52,
+   "Hani": 16281,
+   "Hira": 88,
+   "Kana": 167,
+   "Hang": 2412
+  }
+ },
+ "arab": {
+  "classes_with_blank": 237,
+  "by_script": {
+   "Zyyy": 83,
+   "Latn": 52,
+   "Arab": 101
+  }
+ },
+ "hebr": {
+  "classes_with_blank": 169,
+  "by_script": {
+   "Zyyy": 83,
+   "Latn": 52,
+   "Hebr": 33
+  }
+ },
+ "indic": {
+  "classes_with_blank": 961,
+  "by_script": {
+   "Zyyy": 83,
+   "Latn": 52,
+   "Deva": 107,
+   "Beng": 91,
+   "Guru": 74,
+   "Gujr": 84,
+   "Orya": 89,
+   "Taml": 72,
+   "Telu": 100,
+   "Knda": 90,
+   "Mlym": 118
+  }
+ },
+ "deva": {
+  "classes_with_blank": 243
+ },
+ "beng": {
+  "classes_with_blank": 227
+ },
+ "guru": {
+  "classes_with_blank": 210
+ },
+ "gujr": {
+  "classes_with_blank": 220
+ },
+ "orya": {
+  "classes_with_blank": 225
+ },
+ "taml": {
+  "classes_with_blank": 208
+ },
+ "telu": {
+  "classes_with_blank": 236
+ },
+ "knda": {
+  "classes_with_blank": 226
+ },
+ "mlym": {
+  "classes_with_blank": 254
+ }
+}

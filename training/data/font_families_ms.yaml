@@ -1,0 +1,509 @@
+# Open font families for the multi-script line and page generators, built with
+#   uv run python -m data.fonts build --families data/font_families_ms.yaml --manifest data/fonts_ms.yaml
+# Same pinned Google Fonts commit as font_families.yaml. Three splits: `train` (recognizer and detector training), `dev` (fonts only
+# the development evaluation set uses) and `sealed` (fonts only the sealed evaluation set uses). `scripts` lists the ISO 15924 groups a
+# family is used for (Hans/Hant/Jpan/Kore are the CJK groups); data/fonts_ms_coverage.py checks what each file really covers.
+repo: google/fonts
+commit: e7db6ca603fd4862010383ff17ffd6cc4ffac1c0
+max_files_per_family: 3
+never: []
+families:
+  train:
+  - notoserifsc
+  - zcoolxiaowei
+  - zcoolqingkehuangyou
+  - zcoolkuaile
+  - notoseriftc
+  - chironsunghk
+  - cactusclassicalserif
+  - lxgwwenkaitc
+  - bpmfiansui
+  - notoserifjp
+  - zenoldmincho
+  - shipporimincho
+  - kaiseiopti
+  - mplus1p
+  - sawarabigothic
+  - zenkakugothicnew
+  - kleeone
+  - bizudpgothic
+  - bizudmincho
+  - hinamincho
+  - notoserifkr
+  - nanummyeongjo
+  - gowunbatang
+  - gowundodum
+  - gothica1
+  - hahmlet
+  - songmyung
+  - sunflower
+  - amiri
+  - notonaskharabic
+  - notokufiarabic
+  - cairo
+  - tajawal
+  - almarai
+  - mada
+  - lateef
+  - scheherazadenew
+  - markazitext
+  - elmessiri
+  - harmattan
+  - changa
+  - readexpro
+  - kufam
+  - lemonada
+  - alexandria
+  - notonastaliqurdu
+  - notoserifhebrew
+  - frankruhllibre
+  - heebo
+  - assistant
+  - alef
+  - rubik
+  - secularone
+  - suezone
+  - varelaround
+  - notoserifdevanagari
+  - hind
+  - mukta
+  - poppins
+  - rajdhani
+  - khand
+  - karma
+  - kalam
+  - sarala
+  - yantramanav
+  - eczar
+  - anekdevanagari
+  - halant
+  - biryani
+  - amita
+  - notoserifbengali
+  - tirobangla
+  - anekbangla
+  - lohitbengali
+  - mina
+  - galada
+  - atma
+  - notoseriftamil
+  - tirotamil
+  - anektamil
+  - catamaran
+  - kavivanar
+  - pavanam
+  - baloothambi2
+  - notoseriftelugu
+  - anektelugu
+  - mandali
+  - dhurjati
+  - gidugu
+  - gurajada
+  - lakkireddy
+  - mallanna
+  - nats
+  - ntr
+  - peddana
+  - ponnala
+  - ramabhadra
+  - ramaraja
+  - suranna
+  - suravaram
+  - tenaliramakrishna
+  - timmana
+  - notoserifgujarati
+  - anekgujarati
+  - baloobhai2
+  - rasa
+  - notoserifgurmukhi
+  - anekgurmukhi
+  - tirogurmukhi
+  - baloopaaji2
+  - notoserifkannada
+  - anekkannada
+  - tirokannada
+  - hubballi
+  - balootamma2
+  - kumarone
+  - notoserifmalayalam
+  - anekmalayalam
+  - chilanka
+  - gayathri
+  - manjari
+  - baloochettan2
+  - notoseriforiya
+  - anekodia
+  - baloobhaina2
+  dev:
+  - notosanssc
+  - notosanstc
+  - notosansjp
+  - bizudpmincho
+  - notosanskr
+  - nanumgothic
+  - notosansarabic
+  - vazirmatn
+  - notosanshebrew
+  - davidlibre
+  - notosansdevanagari
+  - martel
+  - notosansbengali
+  - notosanstamil
+  - notosanstelugu
+  - notosansgujarati
+  - notosansgurmukhi
+  - notosanskannada
+  - notosansmalayalam
+  - notosansoriya
+  sealed:
+  - chironheihk
+  - chirongoroundtc
+  - bpmfhuninn
+  - ibmplexsansjp
+  - zenkakugothicantique
+  - ibmplexsanskr
+  - jejumyeongjo
+  - jejugothic
+  - ibmplexsansarabic
+  - beiruti
+  - ibmplexsanshebrew
+  - miriamlibre
+  - ibmplexsansdevanagari
+  - palanquin
+  - hindsiliguri
+  - hindmadurai
+  - hindguntur
+  - hindvadodara
+  - muktamahee
+  - hindmysuru
+scripts:
+  notoserifsc:
+  - hans
+  zcoolxiaowei:
+  - hans
+  zcoolqingkehuangyou:
+  - hans
+  zcoolkuaile:
+  - hans
+  notosanssc:
+  - hans
+  notoseriftc:
+  - hant
+  chironsunghk:
+  - hant
+  cactusclassicalserif:
+  - hant
+  lxgwwenkaitc:
+  - hant
+  bpmfiansui:
+  - hant
+  notosanstc:
+  - hant
+  chironheihk:
+  - hant
+  chirongoroundtc:
+  - hant
+  bpmfhuninn:
+  - hant
+  notoserifjp:
+  - jpan
+  zenoldmincho:
+  - jpan
+  shipporimincho:
+  - jpan
+  kaiseiopti:
+  - jpan
+  mplus1p:
+  - jpan
+  sawarabigothic:
+  - jpan
+  zenkakugothicnew:
+  - jpan
+  kleeone:
+  - jpan
+  bizudpgothic:
+  - jpan
+  bizudmincho:
+  - jpan
+  hinamincho:
+  - jpan
+  notosansjp:
+  - jpan
+  bizudpmincho:
+  - jpan
+  ibmplexsansjp:
+  - jpan
+  zenkakugothicantique:
+  - jpan
+  notoserifkr:
+  - kore
+  nanummyeongjo:
+  - kore
+  gowunbatang:
+  - kore
+  gowundodum:
+  - kore
+  gothica1:
+  - kore
+  hahmlet:
+  - kore
+  songmyung:
+  - kore
+  sunflower:
+  - kore
+  notosanskr:
+  - kore
+  nanumgothic:
+  - kore
+  ibmplexsanskr:
+  - kore
+  jejumyeongjo:
+  - kore
+  jejugothic:
+  - kore
+  amiri:
+  - arab
+  notonaskharabic:
+  - arab
+  notokufiarabic:
+  - arab
+  cairo:
+  - arab
+  tajawal:
+  - arab
+  almarai:
+  - arab
+  mada:
+  - arab
+  lateef:
+  - arab
+  scheherazadenew:
+  - arab
+  markazitext:
+  - arab
+  elmessiri:
+  - arab
+  harmattan:
+  - arab
+  changa:
+  - arab
+  readexpro:
+  - arab
+  kufam:
+  - arab
+  lemonada:
+  - arab
+  alexandria:
+  - arab
+  notonastaliqurdu:
+  - arab
+  notosansarabic:
+  - arab
+  vazirmatn:
+  - arab
+  ibmplexsansarabic:
+  - arab
+  beiruti:
+  - arab
+  notoserifhebrew:
+  - hebr
+  frankruhllibre:
+  - hebr
+  heebo:
+  - hebr
+  assistant:
+  - hebr
+  alef:
+  - hebr
+  rubik:
+  - hebr
+  secularone:
+  - hebr
+  suezone:
+  - hebr
+  varelaround:
+  - hebr
+  notosanshebrew:
+  - hebr
+  davidlibre:
+  - hebr
+  ibmplexsanshebrew:
+  - hebr
+  miriamlibre:
+  - hebr
+  notoserifdevanagari:
+  - deva
+  hind:
+  - deva
+  mukta:
+  - deva
+  poppins:
+  - deva
+  rajdhani:
+  - deva
+  khand:
+  - deva
+  karma:
+  - deva
+  kalam:
+  - deva
+  sarala:
+  - deva
+  yantramanav:
+  - deva
+  eczar:
+  - deva
+  anekdevanagari:
+  - deva
+  halant:
+  - deva
+  biryani:
+  - deva
+  amita:
+  - deva
+  notosansdevanagari:
+  - deva
+  martel:
+  - deva
+  ibmplexsansdevanagari:
+  - deva
+  palanquin:
+  - deva
+  notoserifbengali:
+  - beng
+  tirobangla:
+  - beng
+  anekbangla:
+  - beng
+  lohitbengali:
+  - beng
+  mina:
+  - beng
+  galada:
+  - beng
+  atma:
+  - beng
+  notosansbengali:
+  - beng
+  hindsiliguri:
+  - beng
+  notoseriftamil:
+  - taml
+  tirotamil:
+  - taml
+  anektamil:
+  - taml
+  catamaran:
+  - taml
+  kavivanar:
+  - taml
+  pavanam:
+  - taml
+  baloothambi2:
+  - taml
+  notosanstamil:
+  - taml
+  hindmadurai:
+  - taml
+  notoseriftelugu:
+  - telu
+  anektelugu:
+  - telu
+  mandali:
+  - telu
+  dhurjati:
+  - telu
+  gidugu:
+  - telu
+  gurajada:
+  - telu
+  lakkireddy:
+  - telu
+  mallanna:
+  - telu
+  nats:
+  - telu
+  ntr:
+  - telu
+  peddana:
+  - telu
+  ponnala:
+  - telu
+  ramabhadra:
+  - telu
+  ramaraja:
+  - telu
+  suranna:
+  - telu
+  suravaram:
+  - telu
+  tenaliramakrishna:
+  - telu
+  timmana:
+  - telu
+  notosanstelugu:
+  - telu
+  hindguntur:
+  - telu
+  notoserifgujarati:
+  - gujr
+  anekgujarati:
+  - gujr
+  baloobhai2:
+  - gujr
+  rasa:
+  - gujr
+  notosansgujarati:
+  - gujr
+  hindvadodara:
+  - gujr
+  notoserifgurmukhi:
+  - guru
+  anekgurmukhi:
+  - guru
+  tirogurmukhi:
+  - guru
+  baloopaaji2:
+  - guru
+  notosansgurmukhi:
+  - guru
+  muktamahee:
+  - guru
+  notoserifkannada:
+  - knda
+  anekkannada:
+  - knda
+  tirokannada:
+  - knda
+  hubballi:
+  - knda
+  balootamma2:
+  - knda
+  kumarone:
+  - knda
+  notosanskannada:
+  - knda
+  hindmysuru:
+  - knda
+  notoserifmalayalam:
+  - mlym
+  anekmalayalam:
+  - mlym
+  chilanka:
+  - mlym
+  gayathri:
+  - mlym
+  manjari:
+  - mlym
+  baloochettan2:
+  - mlym
+  notosansmalayalam:
+  - mlym
+  notoseriforiya:
+  - orya
+  anekodia:
+  - orya
+  baloobhaina2:
+  - orya
+  notosansoriya:
+  - orya

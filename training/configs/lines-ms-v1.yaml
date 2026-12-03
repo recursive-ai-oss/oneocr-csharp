@@ -1,0 +1,213 @@
+# Multi-script line samples (clean packs; degradation happens in the GPU stage, with the existing gpu_degrade sides).
+# `fonts` and `texts` name the split a set draws from (data/font_families_ms.yaml, data/wiki.py); a `_dev` set uses fonts and articles the
+# `_train` set never touches. Render with: uv run python -m gen.ms_lines configs/lines-ms-v1.yaml OUT [SET ...]
+name: lines-ms-v1
+seed: 20262001
+charsets: {cjk: data/charset-cjk-v1.txt, arab: data/charset-arab-v1.txt, hebr: data/charset-hebr-v1.txt, indic: data/charset-indic-v1.txt}
+mixes:
+  train: {book: 0.55, numbers: 0.12, mixed: 0.15, uniform: 0.12, short: 0.06}
+sets:
+  zhhans_train:
+    lang: zh-Hans
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  zhhans_dev:
+    lang: zh-Hans
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  zhhant_train:
+    lang: zh-Hant
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  zhhant_dev:
+    lang: zh-Hant
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  ja_train:
+    lang: ja
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  ja_dev:
+    lang: ja
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  ko_train:
+    lang: ko
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  ko_dev:
+    lang: ko
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  ar_train:
+    lang: ar
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  ar_dev:
+    lang: ar
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  fa_train:
+    lang: fa
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  fa_dev:
+    lang: fa
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  ur_train:
+    lang: ur
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  ur_dev:
+    lang: ur
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  he_train:
+    lang: he
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  he_dev:
+    lang: he
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  hi_train:
+    lang: hi
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  hi_dev:
+    lang: hi
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  bn_train:
+    lang: bn
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  bn_dev:
+    lang: bn
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  ta_train:
+    lang: ta
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  ta_dev:
+    lang: ta
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  te_train:
+    lang: te
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  te_dev:
+    lang: te
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  gu_train:
+    lang: gu
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  gu_dev:
+    lang: gu
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  pa_train:
+    lang: pa
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  pa_dev:
+    lang: pa
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  kn_train:
+    lang: kn
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  kn_dev:
+    lang: kn
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  ml_train:
+    lang: ml
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  ml_dev:
+    lang: ml
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
+  or_train:
+    lang: or
+    n: 6000
+    fonts: train
+    texts: train
+    mix: train
+  or_dev:
+    lang: or
+    n: 1500
+    fonts: dev
+    texts: dev
+    mix: train
