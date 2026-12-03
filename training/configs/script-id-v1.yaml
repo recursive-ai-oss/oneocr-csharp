@@ -1,0 +1,40 @@
+# Script identifier script-id-v1 (same layers as v0, retrained with page-stage-like crops): which recognizer family reads a line. 16 classes (Latin/Greek/Cyrillic, zh-Hans, zh-Hant, ja, ko, Arabic script,
+# Hebrew and the nine Indic scripts), 32 px input, conv + mean over columns + linear. Exact-truth line packs only: the multi-script packs (the first
+# two shards of each language's train set and its rare pack) and the Latin-family packs of gen/id_latin.py. Selected on dev crops.
+# Run: uv run python -m train.script_id configs/script-id-v1.yaml
+name: script-id-v1
+seed: 1594
+data:
+  roots: ["${HOME}/oneocr/u156/lines-ms-v1", "${HOME}/oneocr/u159/latin/packs"]
+  kinds: [train, rare]
+  classes:
+    latn: [latn]
+    zh-Hans: [zhhans]
+    zh-Hant: [zhhant]
+    ja: [ja]
+    ko: [ko]
+    arab: [ar, fa, ur]
+    hebr: [he]
+    hi: [hi]
+    bn: [bn]
+    ta: [ta]
+    te: [te]
+    gu: [gu]
+    pa: [pa]
+    kn: [kn]
+    ml: [ml]
+    or: [or]
+  # make renderer crops look like the page stage's: pieces of one to four characters, extra margin, neighbour slivers, Latin page furniture
+  # (bullets, rules, specks) labelled Latin, and more vertical lines (stored a quarter turn counter-clockwise, as the page stage feeds them)
+  augment: {window: 0.2, margin: 0.5, sliver: 0.2, distractor: 0.15, vertical_share: 0.3}
+  dev_root: ${HOME}/oneocr/u159/dev
+run_dir: ${HOME}/oneocr/u159/runs/script-id-v1
+train:
+  steps: 20000
+  batch: 256
+  lr: 0.003
+  warmup: 300
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 2000
+  ckpt_every: 1000

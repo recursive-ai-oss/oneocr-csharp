@@ -41,12 +41,74 @@ def has_script_letter(text: str, cls: str) -> bool:
     return any(script_of(c) in want for c in text)
 
 
+def distractor(rng: random.Random, h: int = 48) -> np.ndarray:
+    """Marks the page stage hands the identifier that are not text in any script: a bullet, a rule, a dash run, a few specks. They are
+    Latin-page furniture, so they carry the Latin label (the identifier must not name another script for them)."""
+    w = rng.randint(h // 2, 6 * h)
+    c = np.full((h, w), 255, dtype=np.uint8)
+    ink = rng.randint(0, 90)
+    kind = rng.choice(("bullet", "rule", "dashes", "specks", "underscore"))
+    yy, xx = np.mgrid[0:h, 0:w]
+    if kind == "bullet":
+        r = rng.uniform(0.08, 0.22) * h
+        cx, cy = rng.uniform(r + 1, max(r + 2, w - r - 1)), h / 2 + rng.uniform(-0.1, 0.1) * h
+        c[(xx - cx) ** 2 + (yy - cy) ** 2 <= r * r] = ink
+    elif kind == "rule":
+        t0 = rng.randint(1, 3)
+        y0 = rng.randint(h // 3, 2 * h // 3)
+        c[y0 : y0 + t0, :] = ink
+    elif kind == "underscore":
+        y0 = rng.randint(2 * h // 3, h - 4)
+        c[y0 : y0 + rng.randint(1, 3), rng.randint(0, w // 4) :] = ink
+    elif kind == "dashes":
+        y0, x0 = rng.randint(h // 3, 2 * h // 3), 2
+        while x0 < w - 6:
+            n = rng.randint(h // 6, h // 2)
+            c[y0 : y0 + 2, x0 : x0 + n] = ink
+            x0 += n + rng.randint(3, h // 2)
+    else:
+        for _ in range(rng.randint(1, 6)):
+            s = rng.randint(1, 3)
+            y0, x0 = rng.randint(0, h - s), rng.randint(0, max(0, w - s))
+            c[y0 : y0 + s, x0 : x0 + s] = ink
+    return c
+
+
+def augment(c: np.ndarray, rng: random.Random, aug: dict, cls: int) -> np.ndarray:
+    """Makes a renderer crop look like what the page stage cuts: short pieces of a line, extra margin, a sliver of a neighbouring line."""
+    h, w = c.shape
+    if LABELS[cls][0] == "latn" and rng.random() < aug.get("distractor", 0.0):
+        return distractor(rng, h)
+    if rng.random() < aug.get("window", 0.0) and w > 2 * h:  # one to four characters, about one em each
+        n = int(rng.randint(1, 4) * h * rng.uniform(0.8, 1.1))
+        s = rng.randint(0, w - n)
+        win = c[:, s : s + n]
+        if win.min() < 160:  # a window that landed in a gap says nothing: keep the whole line then
+            c = win
+    bg = int(np.median(np.concatenate([c[0], c[-1]])))
+    if rng.random() < aug.get("margin", 0.0):
+        left, right = rng.randint(0, h // 2), rng.randint(0, h // 2)
+        c = np.pad(c, ((0, 0), (left, right)), constant_values=bg)
+    if rng.random() < aug.get("sliver", 0.0):
+        c = np.array(c)
+        ink = int(c.min())
+        thick = rng.randint(1, 3)
+        x0 = rng.randint(0, max(0, c.shape[1] // 2))
+        x1 = rng.randint(x0 + 1, c.shape[1])
+        if rng.random() < 0.5:
+            c[:thick, x0:x1] = ink
+        else:
+            c[-thick:, x0:x1] = ink
+    return c
+
+
 class IdPacks:
     def __init__(self, items: list[tuple[Path, str]]):
         self.mms: list[np.memmap] = []
         self.rows: list[tuple[int, int, int, int]] = []  # pack, offset, h, w
         self.cls: list[int] = []
         self.by_class: dict[int, list[int]] = {}
+        self.vertical: dict[int, list[int]] = {}  # lines stored turned a quarter turn counter-clockwise, as the page stage feeds them
         self.packs: list[dict] = []
         names = [n for n, _ in LABELS]
         for d, cls in items:
@@ -57,16 +119,22 @@ class IdPacks:
                 if not has_script_letter(r["text"], cls):
                     continue
                 self.by_class.setdefault(names.index(cls), []).append(len(self.rows))
+                if r.get("vertical"):
+                    self.vertical.setdefault(names.index(cls), []).append(len(self.rows))
                 self.rows.append((len(self.mms) - 1, r["off"], r["h"], r["w"]))
                 self.cls.append(names.index(cls))
 
-    def batch(self, idx: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
-        wmax = max(self.rows[i][3] for i in idx)
-        x = np.full((len(idx), 1, 48, wmax), 255, dtype=np.uint8)
-        for k, i in enumerate(idx):
+    def batch(self, idx: list[int], rng: random.Random | None = None, aug: dict | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+        crops = []
+        for i in idx:
             p, off, h, w = self.rows[i]
-            x[k, 0, :, :w] = self.mms[p][off : off + h * w].reshape(h, w)
-        return torch.from_numpy(x), torch.tensor([self.rows[i][3] for i in idx])
+            c = np.array(self.mms[p][off : off + h * w].reshape(h, w))
+            crops.append(augment(c, rng, aug, self.cls[i]) if aug else c)
+        wmax = max(c.shape[1] for c in crops)
+        x = np.full((len(idx), 1, 48, wmax), 255, dtype=np.uint8)
+        for k, c in enumerate(crops):
+            x[k, 0, :, : c.shape[1]] = c
+        return torch.from_numpy(x), torch.tensor([c.shape[1] for c in crops])
 
 
 def pack_dirs(root: Path, prefix: str, kinds: tuple[str, ...]) -> list[Path]:
@@ -110,7 +178,10 @@ def evaluate(model: ScriptID, sets, device: str = "cuda") -> dict:
         keep = [i for i, r in enumerate(data.rows) if has_script_letter(r["text"], cls)]
         right = np.array([pred[i] == names.index(cls) for i in keep])
         # routing only needs the family recognizer: zh-Hans and zh-Hant share one (script Hani), so mixing them up is harmless
-        fam_ok += int(sum(LABELS[pred[i]][1] == LABELS[names.index(cls)][1] for i in keep))
+        famr = np.array([LABELS[pred[i]][1] == LABELS[names.index(cls)][1] for i in keep])
+        fam_ok += int(famr.sum())
+        if cls == "latn":  # other scripts named for Latin lines, at the routing confidence the page stage uses
+            res.setdefault("latin_false_alarm_0.9", float(np.mean([pred[i] != 0 and conf[i] >= 0.9 for i in keep])))
         res["languages"][lang] = {"lines": len(keep), "acc": float(right.mean()) if len(keep) else None,
                                   "confident_share": float(np.mean([conf[i] >= 0.5 for i in keep])) if keep else None}  # fmt: skip
         tot += len(keep)
@@ -121,13 +192,14 @@ def evaluate(model: ScriptID, sets, device: str = "cuda") -> dict:
             for k in ("all", "mixed" if r["src"] == "mixed" else "plain", "vertical" if r["vertical"] else "horizontal",
                       "short(<=3 letters)" if letters <= 3 else "4-8 letters" if letters <= 8 else "9+ letters",
                       "scan" if r["degr"] == "heldout" else "clean"):
-                a = res["kinds"].setdefault(k, [0, 0, 0])
+                a = res["kinds"].setdefault(k, [0, 0, 0, 0])
                 a[0] += int(right[n])
                 a[1] += 1
                 a[2] += int(conf[i] >= 0.5 and right[n])
+                a[3] += int(famr[n])
     res["acc"] = ok / max(1, tot)
     res["family_acc"] = fam_ok / max(1, tot)
-    res["kinds"] = {k: {"acc": a[0] / a[1], "lines": a[1], "confident_and_right": a[2] / a[1]} for k, a in res["kinds"].items()}
+    res["kinds"] = {k: {"acc": a[0] / a[1], "family_acc": a[3] / a[1], "lines": a[1], "confident_and_right": a[2] / a[1]} for k, a in res["kinds"].items()}
     return res
 
 
@@ -225,10 +297,14 @@ def main() -> None:
         print(rec, flush=True)
 
     run_loss = 0.0
+    aug = cfg["data"].get("augment") or {}
     while step < stop:
         rng = random.Random(seed * 7919 + step)
-        idx = [rng.choice(v) for _, v in sorted(train.by_class.items()) for _ in range(per)]
-        x, w = train.batch(idx)
+        idx = []
+        for ci, v in sorted(train.by_class.items()):
+            vv = train.vertical.get(ci)
+            idx += [rng.choice(vv) if vv and rng.random() < aug.get("vertical_share", 0.0) else rng.choice(v) for _ in range(per)]
+        x, w = train.batch(idx, rng, aug)
         y = torch.tensor([train.cls[i] for i in idx], device=dev)
         gen.manual_seed(seed * 1_000_003 + step)
         gx, gw, _ = degrade(x.to(dev), w.to(dev), side, gen)
