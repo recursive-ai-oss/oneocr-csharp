@@ -45,6 +45,8 @@ def combos(lang: str, cat: str) -> list[tuple[str, int]]:
 
 
 def run_page(img: Path, model: str, psm: int, out_base: Path) -> None:
+    if out_base.with_suffix(".json").exists():  # the sidecar is written last: a page that has it is complete, so a cut-off run resumes by page
+        return
     env = dict(os.environ, OMP_THREAD_LIMIT="1", LD_LIBRARY_PATH=f"{LIBS}:{os.environ.get('LD_LIBRARY_PATH', '')}")
     subprocess.run([TESS, "--tessdata-dir", TESSDATA, str(img), str(out_base), "-l", model, "--psm", str(psm), "-c", "tessedit_create_txt=1",
                     "-c", "tessedit_create_tsv=1"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=600)
