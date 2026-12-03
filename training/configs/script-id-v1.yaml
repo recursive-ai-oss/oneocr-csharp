@@ -25,12 +25,12 @@ data:
     ml: [ml]
     or: [or]
   # make renderer crops look like the page stage's: pieces of one to four characters, extra margin, neighbour slivers, Latin page furniture
-  # (bullets, rules, specks) labelled Latin, and more vertical lines (stored a quarter turn counter-clockwise, as the page stage feeds them)
-  augment: {window: 0.2, margin: 0.5, sliver: 0.2, distractor: 0.15, vertical_share: 0.3}
+  # (bullets, rules, specks) labelled Latin, small soft faint text (all classes alike, so it is not a Latin cue), and more vertical lines (stored a quarter turn counter-clockwise, as the page stage feeds them)
+  augment: {window: 0.2, margin: 0.5, sliver: 0.2, lowres: 0.35, distractor: 0.15, vertical_share: 0.3, latin_weight: 3}
   dev_root: ${HOME}/oneocr/u159/dev
 run_dir: ${HOME}/oneocr/u159/runs/script-id-v1
 train:
-  steps: 20000
+  steps: 11000
   batch: 256
   lr: 0.003
   warmup: 300

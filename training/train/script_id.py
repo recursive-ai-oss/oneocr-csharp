@@ -21,6 +21,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import yaml
+from PIL import Image
 
 from data.families_ms import FAMILIES, script_of
 from degrade.gpu import degrade
@@ -81,10 +82,20 @@ def augment(c: np.ndarray, rng: random.Random, aug: dict, cls: int) -> np.ndarra
         return distractor(rng, h)
     if rng.random() < aug.get("window", 0.0) and w > 2 * h:  # one to four characters, about one em each
         n = int(rng.randint(1, 4) * h * rng.uniform(0.8, 1.1))
+        n = min(n, w)
         s = rng.randint(0, w - n)
         win = c[:, s : s + n]
         if win.min() < 160:  # a window that landed in a gap says nothing: keep the whole line then
             c = win
+    if rng.random() < aug.get("lowres", 0.0):  # small, soft, faint, noisy text as on receipts, phone photos and small screen text
+        f = rng.uniform(1.5, 5.0)
+        im = Image.fromarray(c).resize((max(4, int(c.shape[1] / f)), max(4, int(h / f))), Image.BILINEAR).resize((c.shape[1], h), Image.BICUBIC)
+        a = np.asarray(im).astype(np.float32)
+        lo, hi = float(a.min()), float(a.max())
+        contrast = rng.uniform(0.25, 1.0)
+        a = hi - (hi - a) * contrast
+        a += np.random.default_rng(rng.randint(0, 2**31)).normal(0, rng.uniform(0, 14), a.shape)
+        c = np.clip(a, 0, 255).astype(np.uint8)
     bg = int(np.median(np.concatenate([c[0], c[-1]])))
     if rng.random() < aug.get("margin", 0.0):
         left, right = rng.randint(0, h // 2), rng.randint(0, h // 2)
@@ -116,7 +127,7 @@ class IdPacks:
             self.mms.append(np.memmap(d / "clean.u8", dtype=np.uint8, mode="r"))
             self.packs.append({"dir": d.name, "class": cls, "lines": len(rows), "labels_sha256": sha256_file(d / "labels.jsonl")})
             for r in rows:
-                if not has_script_letter(r["text"], cls):
+                if cls != "latn" and not has_script_letter(r["text"], cls):  # digits-only Latin lines (prices, numbers) are Latin page text too
                     continue
                 self.by_class.setdefault(names.index(cls), []).append(len(self.rows))
                 if r.get("vertical"):
@@ -303,7 +314,7 @@ def main() -> None:
         idx = []
         for ci, v in sorted(train.by_class.items()):
             vv = train.vertical.get(ci)
-            idx += [rng.choice(vv) if vv and rng.random() < aug.get("vertical_share", 0.0) else rng.choice(v) for _ in range(per)]
+            idx += [rng.choice(vv) if vv and rng.random() < aug.get("vertical_share", 0.0) else rng.choice(v) for _ in range(per * (aug.get("latin_weight", 1) if ci == 0 else 1))]
         x, w = train.batch(idx, rng, aug)
         y = torch.tensor([train.cls[i] for i in idx], device=dev)
         gen.manual_seed(seed * 1_000_003 + step)
