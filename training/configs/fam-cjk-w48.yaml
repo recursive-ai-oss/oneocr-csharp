@@ -26,7 +26,7 @@ run_dir: ${HOME}/oneocr/u159/runs/fam-cjk-w48
 train:
   steps: 12000
   batch: 96
-  accum: 2
+  accum: 4
   lr: 0.002
   warmup: 600
   weight_decay: 0.01
