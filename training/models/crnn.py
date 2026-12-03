@@ -43,7 +43,13 @@ def output_length(width: int, config: dict) -> int:
     return width
 
 
-def conv_out_height(config: dict, height: int = INPUT_HEIGHT) -> int:
+def input_height(config: dict) -> int:
+    """Crop height the model reads: 32 unless the config says otherwise (`input_height`; the script-family recognizers use 48)."""
+    return int(config.get("input_height", INPUT_HEIGHT))
+
+
+def conv_out_height(config: dict, height: int | None = None) -> int:
+    height = input_height(config) if height is None else height
     for c in config["conv"]:
         kh, ph = c["kernel"][0], c["padding"][0]
         height = height + 2 * ph - kh + 1
@@ -92,6 +98,9 @@ class CRNN(nn.Module):
             out, _ = nn.utils.rnn.pad_packed_sequence(out, batch_first=True, total_length=seq.shape[1])
         else:
             out, _ = self.lstm(seq)
+        if self.config.get("fc_fp32"):  # a 12k-class output layer keeps full-precision logits under autocast
+            with torch.autocast("cuda", enabled=False):
+                return self.fc(out.float())
         return self.fc(out)
 
 
@@ -184,7 +193,7 @@ def load_folded(config: dict, tensors: dict[str, torch.Tensor]) -> CRNN:
 
 def macs_per_column(config: dict) -> dict:
     """Multiply-accumulates per output column (one LSTM time step = 4 input columns), by part."""
-    cin, h = 1, INPUT_HEIGHT
+    cin, h = 1, input_height(config)
     cols = 1.0  # input columns of the current layer per output column
     for c in config["conv"]:
         if c["pool"]:

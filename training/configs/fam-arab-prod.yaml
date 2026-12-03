@@ -1,0 +1,36 @@
+# Script-family recognizer, production run continued from the bake-off checkpoint (see the candidate config for the layer graph).
+# Exact-truth line packs only (the bake-off checkpoint itself started from random weights); selection on dev lines (dev fonts, dev articles) only.
+# Run in resumable chunks: uv run python -m train.family configs/fam-arab-prod.yaml --until STEP
+name: fam-arab-prod
+seed: 1592
+init_from: ${HOME}/oneocr/u159/runs/fam-arab-b32/best.pt
+family: arab
+charset: data/charset-arab-v1.txt
+model:
+  input_height: 32
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+  lstm: {hidden: 192, layers: 2}
+data:
+  root: ${HOME}/oneocr/u156/lines-ms-v1
+  train_sets: [ar_train, ar_rare, fa_train, fa_rare, ur_train, ur_rare]
+  repeat: {}
+  visual_order: true
+  dev_root: ${HOME}/oneocr/u159/dev/arab
+  dev_langs: [ar, fa, ur]
+run_dir: ${HOME}/oneocr/u159/runs/fam-arab-prod
+train:
+  steps: 50000
+  batch: 128
+  lr: 0.0015
+  warmup: 600
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 5000
+  ckpt_every: 1000
+  eval_lines: 500

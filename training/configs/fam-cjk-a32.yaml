@@ -1,0 +1,36 @@
+# Script-family recognizer, CJK bake-off candidate a32: crnn-v0 layer graph, 32 px input, BiLSTM 2x192, 12,419 classes (charset-cjk-v1).
+# One model for zh-Hans, zh-Hant, ja and ko; selection on dev lines (dev fonts, dev articles) only.
+# Run in resumable chunks: uv run python -m train.family configs/fam-cjk-a32.yaml --until STEP
+name: fam-cjk-a32
+seed: 159
+family: cjk
+charset: data/charset-cjk-v1.txt
+model:
+  input_height: 32
+  fc_fp32: true
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+  lstm: {hidden: 192, layers: 2}
+data:
+  root: ${HOME}/oneocr/u156/lines-ms-v1
+  train_sets: [zhhans_train, zhhans_rare, zhhant_train, zhhant_rare, ja_train, ja_rare, ko_train, ko_rare]
+  repeat: {zhhans_rare: 2, zhhant_rare: 2, ja_rare: 2, ko_rare: 2}
+  dev_root: ${HOME}/oneocr/u159/dev/cjk
+  dev_langs: [zh-Hans, zh-Hant, ja, ko]
+run_dir: ${HOME}/oneocr/u159/runs/fam-cjk-a32
+train:
+  steps: 12000
+  batch: 96
+  accum: 2
+  lr: 0.002
+  warmup: 600
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 2000
+  ckpt_every: 1000
+  eval_lines: 500

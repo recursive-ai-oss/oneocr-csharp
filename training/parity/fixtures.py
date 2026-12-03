@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from PIL import Image
 
 from export.container import read_container
 from models.crnn import FoldedReference as CrnnReference
@@ -67,7 +68,12 @@ def main() -> None:
     floor: dict[str, dict] = {}
     for r in pick(rows, a.n, a.max_width):
         png = out / "lines" / (r["id"] + ".png")
-        shutil.copyfile(data / "images" / (r["id"] + ".png"), png)
+        want_h = manifest["input"]["height"]
+        with Image.open(data / "images" / (r["id"] + ".png")) as im:  # crops of another height are scaled the way the library scales a line
+            im = im.convert("L")
+            if im.height != want_h:
+                im = im.resize((max(1, round(im.width * want_h / im.height)), want_h), Image.BICUBIC)
+            im.save(png)
         x = torch.from_numpy(normalize(load_gray(png)))[None, None]
         o32, o64 = ref32.forward(x), ref64.forward(x)
         layers = [("input", x[0])] + list(o32.items())
@@ -87,7 +93,7 @@ def main() -> None:
                 big = o64[name].abs() > 1e-3
                 if big.any():
                     s["max_rel_above_1e-3"] = max(s["max_rel_above_1e-3"], float(rel[big].max()))
-        lines.append({"id": r["id"], "png": f"lines/{png.name}", "text": r["text"], "width": r["w"],
+        lines.append({"id": r["id"], "png": f"lines/{png.name}", "text": r["text"], "width": int(Image.open(png).width),
                       "decoded": greedy_decode(o32["fc"], charset), "layers": entries})  # fmt: skip
     v1_entry = {}
     if a.model_v1:
