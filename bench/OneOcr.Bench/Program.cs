@@ -634,6 +634,18 @@ internal static class Program
             engine = engine.WithDetector(detectorFile);
         }
 
+        if (o.TryGetValue("models", out string? modelsDir))
+        {
+            // --models DIR: the recognizers for other scripts installed in DIR (see OcrEngine.WithInstalledRecognizers).
+            engine = engine.WithInstalledRecognizers(modelsDir);
+        }
+
+        foreach (string family in (o.TryGetValue("families", out string? familyFiles) ? familyFiles : string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // --families FILE,FILE: recognizers for other scripts.
+            engine = engine.WithRecognizer(family);
+        }
+
         double loadMs = clock.Elapsed.TotalMilliseconds;
         if (Int(o, "trace", 0) != 0)
         {

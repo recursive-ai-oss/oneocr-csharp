@@ -7,7 +7,8 @@
 
     Pack step:
       dotnet pack src/OneOcr.Models.Family -p:OneOcrFamilyName=Cjk -p:OneOcrFamilyModelFile=/path/to/cjk.onm
-    The package id is RecursiveAI.OneOcr.Models.<OneOcrFamilyName>. The hash file is written from the file given, so it records what was packed.
+    The package id is RecursiveAI.OneOcr.Models.<OneOcrFamilyName>. The file must match the SHA-256 that families.json pins for that family
+    (-p:OneOcrFamilyUnpinned=true skips the check for a development build). The hash file is written from the file given, so it records what was packed.
     Weights are never checked in.
   -->
   <PropertyGroup>
@@ -32,6 +33,13 @@
     <GetFileHash Files="$(OneOcrFamilyModelFile)" Algorithm="SHA256" HashEncoding="hex">
       <Output TaskParameter="Items" ItemName="_FamilyHash" />
     </GetFileHash>
+    <PropertyGroup>
+      <_FamilyManifest>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/families.json'))</_FamilyManifest>
+      <_FamilyPinnedSha>$([System.Text.RegularExpressions.Regex]::Match('$(_FamilyManifest)', '"family"\s*:\s*"$(OneOcrFamilyName)"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_FamilyPinnedSha>
+      <_FamilyActualSha>%(_FamilyHash.FileHash)</_FamilyActualSha>
+    </PropertyGroup>
+    <Error Condition="'$(OneOcrFamilyUnpinned)' != 'true' And '$(_FamilyPinnedSha)' == ''" Text="families.json has no pin for the family '$(OneOcrFamilyName)'." />
+    <Error Condition="'$(OneOcrFamilyUnpinned)' != 'true' And '$(_FamilyActualSha.ToLowerInvariant())' != '$(_FamilyPinnedSha)'" Text="OneOcrFamilyModelFile hashes to $(_FamilyActualSha), but families.json pins $(_FamilyPinnedSha) for '$(OneOcrFamilyName)'. Nothing was packed." />
     <PropertyGroup>
       <_FamilyFile>$(IntermediateOutputPath)$(OneOcrFamilyName.ToLowerInvariant()).onm</_FamilyFile>
     </PropertyGroup>
