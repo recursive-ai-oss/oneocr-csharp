@@ -41,14 +41,15 @@ internal static class MsRun
             }
         }
 
-        if (o.ContainsKey("lines"))
-        {
-            return RunLines(o, engine, degree);
-        }
-
         if (o.TryGetValue("identifier", out string? identifier))
         {
             engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifier));
+        }
+
+        CropDump.Install(o);
+        if (o.ContainsKey("lines"))
+        {
+            return RunLines(o, engine, degree);
         }
 
         double loadMs = clock.Elapsed.TotalMilliseconds;
@@ -76,6 +77,7 @@ internal static class MsRun
                 }
 
                 clock.Restart();
+                CropDump.Page = id;
                 var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages };
                 OcrPage page = engine.OcrPages(path, options)[0];
                 times.Add((id, clock.Elapsed.TotalMilliseconds));
@@ -178,7 +180,9 @@ internal static class MsRun
             }
 
             string id = $"{set}-{pageNo++:D4}";
-            OcrPage page = engine.Ocr(Image.FromPixels<Gray8>(px, pw, ph), new OcrOptions { MaxDegreeOfParallelism = degree, Languages = [lang] });
+            // Collecting crops needs the probing pass, which a language hint would skip.
+            CropDump.Page = id;
+            OcrPage page = engine.Ocr(Image.FromPixels<Gray8>(px, pw, ph), new OcrOptions { MaxDegreeOfParallelism = degree, Languages = CropDump.On ? null : [lang] });
             File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(truthDir, id + ".txt"), string.Join('\n', batch.Select(static b => b.Text)), new UTF8Encoding(false));
             WriteSidecar(Path.Combine(outDir, id + ".json"), page);

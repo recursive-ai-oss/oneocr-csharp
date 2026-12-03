@@ -711,32 +711,7 @@ internal static class Program
             OneOcr.Layout.ScriptRouting.VoteLog = (other, total, decisive, lines) => Console.WriteLine(FormattableString.Invariant($"vote {other:F0} {total:F0} {decisive} {lines}"));
         }
 
-        string? cropDump = o.TryGetValue("cropdump", out string? cropDir) ? cropDir : null;
-        string cropPage = string.Empty;
-        int cropCount = 0;
-        if (cropDump is not null)
-        {
-            // --cropdump DIR: every crop the identifier sees in the probing pass is written to DIR/<page>-<n>.png, with one JSONL line
-            // (page, n, vertical, width, height) in DIR/crops.jsonl. Needs --families and --identifier, since only then is there a probing pass.
-            Directory.CreateDirectory(cropDump);
-            string index = Path.Combine(cropDump, "crops.jsonl");
-            OneOcr.Layout.ScriptRouting.CropLog = (gray, w, h, vertical) =>
-            {
-                int n = System.Threading.Interlocked.Increment(ref cropCount);
-                var px = new Gray8[w * h];
-                for (int i = 0; i < px.Length; i++)
-                {
-                    px[i] = new Gray8(gray[i]);
-                }
-
-                string name = $"{cropPage}-{n:D5}";
-                Image.FromPixels<Gray8>(px, w, h).Save(Path.Combine(cropDump, name + ".png"));
-                lock (index)
-                {
-                    File.AppendAllText(index, FormattableString.Invariant($"{{\"page\":\"{cropPage}\",\"n\":{n},\"file\":\"{name}.png\",\"vertical\":{(vertical ? "true" : "false")},\"width\":{w},\"height\":{h}}}\n"));
-                }
-            };
-        }
+        CropDump.Install(o);
 
         double loadMs = clock.Elapsed.TotalMilliseconds;
         if (Int(o, "trace", 0) != 0)
@@ -787,7 +762,7 @@ internal static class Program
                 }
 
                 Image image = Image.Load(path);
-                cropPage = id;
+                CropDump.Page = id;
                 // Decoding is lazy; touching the first pixel row is not enough to pay for all of it, so the page is decoded by the
                 // engine's own pixel read and this number is only the header work.
                 double decodeMs = clock.Elapsed.TotalMilliseconds;
