@@ -194,9 +194,9 @@ internal sealed class ScriptRouting
 
     /// <summary>
     /// The routing for a page the vote called a page of other scripts: a line the identifier is not sure of (under <see cref="DecisiveConfidence"/>) is read by the
-    /// Latin-family recognizers and by the recognizers of the scripts that hold at least <see cref="CompeteShare"/> of the page's vote weight, not by every
-    /// installed one. Faint or noisy lines on a page of Japanese text were otherwise read by the Arabic or Indic recognizer, which found letters in the grain
-    /// with more confidence than the right recognizer had in the line.
+    /// installed recognizers except the ones in <see cref="ShareGated"/>, which take part only when their scripts hold at least <see cref="CompeteShare"/> of the
+    /// page's vote weight. Faint or noisy lines on a page of Japanese text were otherwise read by the Hebrew recognizer, which found letters in the grain
+    /// with more confidence than the right recognizer had in the line (Japanese scans with all four families: 8.28 % CER, 3.89 % with this rule, CJK alone 4.23 %).
     /// </summary>
     public ScriptRouting Restricted(ProbeResult seen)
     {
@@ -214,7 +214,10 @@ internal sealed class ScriptRouting
                 }
             }
 
-            competes[f] = Families[f].IsLatinFamily || (total > 0 && w >= CompeteShare * total);
+            // Only a recognizer on the gated list needs its share: on the pages measured, an Arabic or Indic recognizer taking an unsure strip
+            // helps (it reads the specks the noise rule then drops), while the Hebrew one reads grain as letters and keeps it.
+            bool gated = Families[f].Scripts.Any(static c => ShareGated.Contains(c));
+            competes[f] = Families[f].IsLatinFamily || !gated || (total > 0 && w >= CompeteShare * total);
         }
 
         var copy = (ScriptRouting)MemberwiseClone();
@@ -224,6 +227,9 @@ internal sealed class ScriptRouting
 
     /// <summary>The share of a page's vote weight a script needs for its recognizer to compete for the lines the identifier is unsure of.</summary>
     internal static double CompeteShare = 0.1;
+
+    /// <summary>The scripts whose recognizers compete for unsure lines only when they hold <see cref="CompeteShare"/> of the vote.</summary>
+    internal static readonly string[] ShareGated = ["Hebr"];
 
     /// <summary>The recognizers, the engine's own first.</summary>
     public IReadOnlyList<LineRecognizer> Families { get; }
