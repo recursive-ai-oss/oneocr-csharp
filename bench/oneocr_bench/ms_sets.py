@@ -35,11 +35,11 @@ from PIL import Image
 TRAINING = Path(os.environ.get("ONEOCR_TRAINING", Path(__file__).resolve().parents[2] / "training"))
 sys.path.insert(0, str(TRAINING))
 
-from gen.ms_lines import FontBook  # noqa: E402
-from gen.ms_text import LANGS, Corpus  # noqa: E402
-from pages import ms  # noqa: E402
+from gen.ms_lines import FontBook
+from gen.ms_text import LANGS, Corpus
+from pages import ms
 
-from .degrade import degrade_scan, move_words  # noqa: E402
+from .degrade import degrade_scan
 
 CATEGORIES = ("clean", "scan", "mixed")
 VERTICAL = ("ja", "zh-Hant")
@@ -58,6 +58,16 @@ def set_names() -> dict[str, tuple[str, str]]:
         if lang in VERTICAL:
             out[f"ms-{key(lang)}-vertical"] = (lang, "vertical")
     return out
+
+
+def root_sets(root) -> dict[str, tuple[str, str]]:
+    """The sets of a cut as (language, category): from its manifest when it has one (real-page cuts add their own rows), else the generated names."""
+    mf = Path(root) / "manifest.json"
+    if mf.exists():
+        sets = json.loads(mf.read_text()).get("sets")
+        if sets:
+            return {n: (m["lang"], m["category"]) for n, m in sets.items()}
+    return set_names()
 
 
 INK_REL, INK_MIN = 0.3, 12
@@ -129,14 +139,18 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
         layout = {"vertical": "vertical", "mixed": "mixed"}.get(cat) or LAYOUT_CYCLE[i % len(LAYOUT_CYCLE)]
         if cat == "mixed" and i % 4 == 3:
             layout = "table"
+        page_fonts, font_missing = fonts_split, 0
         for attempt in range(12):
             seed = page_seed(base, name, i, attempt)
+            if font_missing >= 3:
+                page_fonts = "dev"  # the sealed font of some scripts lacks glyphs the sealed texts use (Gujarati): that page takes the dev font
             if attempt >= 6 and layout in ("table", "form", "two_col"):
                 layout = "plain"  # a layout that keeps failing for this text is replaced by plain prose
             try:
-                spec = ms.plan_page(lang, layout, split, fonts_split, seed, corpus, book)
+                spec = ms.plan_page(lang, layout, split, page_fonts, seed, corpus, book)
                 img, truth = r.render(spec)
-            except RuntimeError:
+            except RuntimeError as exc:
+                font_missing += "font for" in str(exc)
                 continue
             if len(truth["words"]) < 20:
                 continue
@@ -146,7 +160,7 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
         t = flatten(truth)
         add_ink(t["words"], img)
         pid = f"{name.split('-', 1)[1]}-{i:03d}"
-        t.update(id=pid, set=name, category=cat, seed=seed, font_split=fonts_split, text_split=split)
+        t.update(id=pid, set=name, category=cat, seed=seed, font_split=page_fonts, text_split=split)
         if cat == "scan":
             rng = random.Random(seed)
             nrng = np.random.default_rng(seed)
@@ -167,9 +181,10 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
         (out / "truth" / f"{pid}.txt").write_text(t["text"], encoding="utf-8")
         for ln in t["lines"]:
             line_hashes.append(sha(ln["text"].encode()))
-        entries.append({"id": pid, "layout": layout, "font": t["font"], "lines": len(t["lines"]), "words": len(t["words"]),
+        entries.append({"id": pid, "layout": layout, "font": t["font"], "font_split": page_fonts, "lines": len(t["lines"]), "words": len(t["words"]),
                         "image_sha256": sha(payload), "truth_sha256": sha(tb)})
-    return {"set": name, "lang": lang, "script": L.script, "category": cat, "count": count, "font_split": fonts_split, "pages": entries,
+    return {"set": name, "lang": lang, "script": L.script, "category": cat, "count": count, "font_split": fonts_split,
+            "pages_with_dev_font": sum(1 for e in entries if e["font_split"] != fonts_split), "pages": entries,
             "line_sha256": sorted(set(line_hashes))}
 
 
@@ -228,7 +243,7 @@ def merge(a) -> None:
         top.setdefault("sets", {})
         for d in sorted(part.glob("ms-*")):
             m = json.loads((d / "manifest.json").read_text())
-            top["sets"][d.name] = {k: m[k] for k in ("lang", "script", "category", "count", "font_split")}
+            top["sets"][d.name] = {k: m[k] for k in ("lang", "script", "category", "count", "font_split", "pages_with_dev_font") if k in m}
             d.rename(root / d.name)
         for p in [part / "manifest.json", part / ".tmp"]:
             if p.is_dir():

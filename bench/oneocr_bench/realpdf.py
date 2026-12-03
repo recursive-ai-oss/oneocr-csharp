@@ -213,7 +213,7 @@ def columns(words: list[dict], width: float) -> int:
     return 1 + gutters
 
 
-def judge(path: Path, page: int, truth_page: dict, classify=None) -> tuple[dict | None, str, dict]:
+def judge(path: Path, page: int, truth_page: dict, classify=None, min_words: int = 150, clean_words: tuple[int, int] = (250, 900)) -> tuple[dict | None, str, dict]:
     """Apply the acceptance rules to one page; returns (candidate or None, reason, measurements).
 
     `classify(raw_words, info)` replaces the clean/layout page-class rule (the financial cut keeps number-heavy pages); it returns the
@@ -223,7 +223,7 @@ def judge(path: Path, page: int, truth_page: dict, classify=None) -> tuple[dict 
     _, phys = poppler_words(path, page, False)
     if not raw or size[0] <= 0:
         return None, "no text", info
-    if len(raw) < 150:
+    if len(raw) < min_words:
         return None, "too few words", info
     if any(w["b"][2] - w["b"][0] < 1.0 or w["b"][3] - w["b"][1] < 2.0 for w in raw):
         return None, "degenerate word box", info
@@ -319,7 +319,7 @@ def judge(path: Path, page: int, truth_page: dict, classify=None) -> tuple[dict 
             return None, "too few amounts", info
     elif cols >= 2 or (h_rules >= 4 and v_rules >= 2):
         klass = "layout"
-    elif cols == 1 and h_rules + v_rules <= 2 and 250 <= len(raw) <= 900:
+    elif cols == 1 and h_rules + v_rules <= 2 and clean_words[0] <= len(raw) <= clean_words[1]:
         klass = "clean"
     else:
         return None, "neither clean nor layout", info

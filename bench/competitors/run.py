@@ -15,7 +15,8 @@ entry point and recognising it; model load is reported on its own.
 Variants (names from each project's public documentation):
   paddle: v5-mobile = PP-OCRv5_mobile_det + PP-OCRv5_mobile_rec, v5-server = PP-OCRv5_server_det + PP-OCRv5_server_rec,
           v5-mobile-en = PP-OCRv5_mobile_det + en_PP-OCRv5_mobile_rec, v5-server-en = PP-OCRv5_server_det + en_PP-OCRv5_mobile_rec,
-          v6-default = the package's default pipeline (PP-OCRv6_medium).
+          v6-default = the package's default pipeline (PP-OCRv6_medium), lang:CODE = the package's own recognizer for a language
+          (documented codes: ch, chinese_cht, japan, korean, ar, fa, ur, hi, ta, te ...) with everything else at its defaults.
           The multilingual v5 recognizers leave out the spaces between words on small or degraded lines ("stillamiable,still");
           the project's documentation describes the English v5 recognizer as the one that fixes omitted spaces, so the -en
           variants are the fair English rows. The multilingual rows stay for reference.
@@ -73,6 +74,8 @@ def load_paddle(variant: str, threads: int, det_side: int):
         kw |= dict(text_detection_model_name="PP-OCRv5_mobile_det", text_recognition_model_name="en_PP-OCRv5_mobile_rec")
     elif variant == "v5-server-en":
         kw |= dict(text_detection_model_name="PP-OCRv5_server_det", text_recognition_model_name="en_PP-OCRv5_mobile_rec")
+    elif variant.startswith("lang:"):
+        kw["lang"] = variant[5:]  # the package's documented `lang` argument: its recognizer for that language, stock detector
     elif variant != "v6-default":
         raise SystemExit(f"unknown paddle variant {variant}")
     ocr = PaddleOCR(**kw)

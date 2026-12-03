@@ -20,7 +20,7 @@ func fail(_ message: String) -> Never {
 }
 
 var pages = "", out = ""
-var level = "accurate", correction = false, cpuOnly = false, lang = "en-US"
+var level = "accurate", correction = false, cpuOnly = false, lang = "en-US", listOnly = false
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
     let a = args.removeFirst()
@@ -35,10 +35,17 @@ while !args.isEmpty {
     case "--correction": correction = value() == "on"
     case "--cpu-only": cpuOnly = true
     case "--lang": lang = value()
+    case "--list": listOnly = true
     default: fail("unknown argument \(a)")
     }
 }
-if pages.isEmpty || out.isEmpty || !["accurate", "fast"].contains(level) { fail("usage: vision-ocr --pages DIR --out DIR [--level accurate|fast] [--correction on|off] [--cpu-only] [--lang en-US]") }
+if listOnly {  // the recognition languages the installed Vision accepts at this level (public API), one per line
+    let r = VNRecognizeTextRequest()
+    r.recognitionLevel = level == "accurate" ? .accurate : .fast
+    print(((try? r.supportedRecognitionLanguages()) ?? []).joined(separator: "\n"))
+    exit(0)
+}
+if pages.isEmpty || out.isEmpty || !["accurate", "fast"].contains(level) { fail("usage: vision-ocr --pages DIR --out DIR [--level accurate|fast] [--correction on|off] [--cpu-only] [--lang en-US] | --list [--level L]") }
 
 let fm = FileManager.default
 try fm.createDirectory(atPath: out, withIntermediateDirectories: true)

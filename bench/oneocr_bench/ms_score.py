@@ -158,11 +158,11 @@ def pct(v: float | None) -> str:
 
 
 def table(a) -> None:
-    from .ms_sets import set_names
+    from .ms_sets import root_sets
 
     rows = ["| set | CER % | WER % | order % | CER seq % | CER script % | pages |", "|---|---|---|---|---|---|---|"]
     out = {}
-    for name, (lang, _cat) in set_names().items():
+    for name, (lang, _cat) in root_sets(a.truth_root).items():
         td = Path(a.truth_root) / name / "truth"
         hd = Path(a.hyp_root) / name
         if not td.exists() or not hd.exists():

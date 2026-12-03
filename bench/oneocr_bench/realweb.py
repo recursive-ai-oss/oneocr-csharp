@@ -53,7 +53,7 @@ sup.reference,.mw-editsection,.mw-cite-backlink{visibility:hidden !important}
 """
 
 # Words as the page shows them: visible ones only, with the hit test's verdict on each rectangle.
-EXTRACT_JS = r"""([W, H, css]) => {
+EXTRACT_JS = r"""([W, H, css, blockLevel]) => {
   const out = [], ids = new Map(), fonts = {};
   const partials = [];
   const stats = {hidden: 0, partial: 0, outside: 0, pua: 0, controls: 0, shadow: 0, copyright: 0};
@@ -147,10 +147,12 @@ EXTRACT_JS = r"""([W, H, css]) => {
         let v = verdictOf(el, rect);
         if (v === 'visible') { const c = clipped(el, rect); v = c === 0 ? 'visible' : c === 1 ? 'hidden' : 'partial'; }
         if (v !== 'visible') { stats[v]++; if (v === 'partial') partials.push([p.y0, p.y1]); continue; }
-        if (!ids.has(el)) ids.set(el, ids.size);
+        let owner = el;  // text runs split by inline links and emphasis belong to one block (one printed line group), not one per element
+        if (blockLevel) while (owner.parentElement && getComputedStyle(owner).display.startsWith('inline')) owner = owner.parentElement;
+        if (!ids.has(owner)) ids.set(owner, ids.size);
         const fam = cs.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
         fonts[fam] = (fonts[fam] || 0) + 1;
-        const o = {t: p.s, x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, b: ids.get(el)};
+        const o = {t: p.s, x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, b: ids.get(owner)};
         if (p.split) { o.split = true; o.part = p.part; }
         out.push(o);
       }
@@ -220,6 +222,8 @@ def capture_one(ctx, entry: dict, k: int, out: Path, pid: str, set_name: str) ->
         with contextlib.suppress(PlaywrightTimeout):  # some pages never go idle; the freeze below is what matters
             page.wait_for_load_state("networkidle", timeout=10000)
         page.add_style_tag(content=FREEZE_CSS)
+        if entry.get("css"):  # per-entry rules (the multi-script rows hide page chrome and set a pinned font)
+            page.add_style_tag(content=entry["css"])
         page.evaluate("document.fonts.ready")
         total = page.evaluate("document.documentElement.scrollHeight")
         for y in range(0, int(total), int(h * 0.8)):  # trigger lazy content, then come back
@@ -231,7 +235,7 @@ def capture_one(ctx, entry: dict, k: int, out: Path, pid: str, set_name: str) ->
         page.evaluate("y => window.scrollTo(0, y)", pos)
         page.wait_for_timeout(600)
         page.evaluate("document.fonts.ready")
-        res = page.evaluate(EXTRACT_JS, [w, h, FREEZE_CSS])
+        res = page.evaluate(EXTRACT_JS, [w, h, FREEZE_CSS, bool(entry.get("block_level"))])
         words, stats = res["words"], res["stats"]
         if stats["hidden"] > 0.15 * (len(res["words"]) + stats["hidden"]):
             return None, f"{stats['hidden']} covered or clipped words"
@@ -239,7 +243,8 @@ def capture_one(ctx, entry: dict, k: int, out: Path, pid: str, set_name: str) ->
             return None, "copyright or permission notice in the text"
         if stats["pua"] > 30:
             return None, f"icon text {stats['pua']}"
-        if len(words) < 60:
+        min_words = entry.get("min_words", 60)
+        if len(words) < min_words:
             return None, f"only {len(words)} words"
         if any(x["x0"] < -0.5 or x["x1"] > w + 0.5 for x in words):
             return None, "words cross the left or right edge"
@@ -254,10 +259,10 @@ def capture_one(ctx, entry: dict, k: int, out: Path, pid: str, set_name: str) ->
             return None, "no clean row to cut at"
         # a partly covered word (a sticky bar, a popover) is no truth: the cut must leave every such word outside the crop
         inside = [p for p in res["partials"] if p[1] > top and p[0] < bot]
-        if inside:
+        if len(inside) > entry.get("max_partial", 0):  # a few such words stay on the page but out of the truth; the rows that allow it say so
             return None, f"{len(inside)} partly covered words inside the cut"
         words = [x for x in words if x["y0"] >= top and x["y1"] <= bot]
-        if len(words) < 60:
+        if len(words) < min_words:
             return None, f"only {len(words)} words in the cut"
         png = page.screenshot(animations="disabled")  # the whole viewport; cut below, so clip coordinates are never in doubt
         title = page.title()
