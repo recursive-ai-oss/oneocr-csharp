@@ -639,3 +639,27 @@ scored against or tuned on until a release check.
 - **Check and run.** `seal verify ROOT --avoid-text <earlier eval roots>` checks hashes, truth structure, image sizes, ink boxes
   against pixels and overlap with earlier sets, printing counts only. `gate --sealed ROOT [--dry-run]` is the usual gate on that
   root; its `gate.md` is headed as sealed. `--dry-run` lists the files and runs nothing.
+
+## Multi-script sets (CJK, Arabic script, Hebrew, Indic)
+
+Seventeen languages, three captures each (`clean` 300 dpi pages, `scan` with the scan degradation, `mixed` with Latin words and figures
+inside the text) plus `vertical` columns for Japanese and Traditional Chinese: 53 sets of 30 pages, named `ms-<lang>-<capture>`. Pages are
+rendered in Chromium from open fonts (a split the training lines never use) and Wikipedia articles of their own split; truth is the
+browser's geometry in logical order. See `training/data/ms_dataset_card.md`.
+
+```
+cd training && PYTHONPATH=../bench uv run python -m oneocr_bench.ms_sets cut --name ms-dev-v1 --split dev --seeds ../bench/ms-dev-seeds.json --out DIR
+python -m oneocr_bench.ms_sets merge|lock|overlap ...      # parts of a cut, SHA256SUMS + read-only, shared lines and fonts of two cuts
+python -m oneocr_bench.ms_view SET_DIR PAGE_ID out.png      # draw the truth boxes on a page
+python -m oneocr_bench.ms_score selftest DIR                # truth against itself, nothing, and 5% noise; normalisation folds
+python -m oneocr_bench.ms_score table --truth-root DIR --hyp-root HYP
+python -m oneocr_bench.ms_tess run|report --root DIR --out RESULTS   # Tesseract (stock tessdata_best models, black box)
+```
+
+`ms_score.py` normalises truth and hypothesis alike (NFC, typographic and full-width folds, digits of every script to ASCII, Arabic
+presentation forms and marks, Hebrew points) and reports CER for every script, WER only for scripts that separate words (not zh, ja),
+reading order (word sequence for spaced scripts; for zh and ja the part of the character-sequence error a bag of characters does not
+explain), CER on the page's own script and on the rest, and ECE where the hypothesis has confidences. `score.py` is untouched, so the
+Latin metrics do not change. Tesseract is run per set with page-segmentation modes 3, 4, 6, 11 (vertical: its `_vert` models with 5, 3, 6),
+and with `+eng` on the mixed sets; the table takes the best value of each metric. `ms-dev-v1-baselines.md` holds the dev rows.
+The sealed cut is made with `--seeds env:NAME`, so its seed is in no file here.

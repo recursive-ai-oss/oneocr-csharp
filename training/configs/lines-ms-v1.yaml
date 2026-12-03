@@ -1,0 +1,421 @@
+# Multi-script line sets (clean packs; degradation happens in the GPU stage, with the existing gpu_degrade sides). A set of more than `shard`
+# lines is written as packs <set>-s00, <set>-s01, ... so an interrupted run resumes. `_train` is the recognizer training set, `_calib` the
+# calibration set (own articles, dev fonts), `_dev` the selection set (dev fonts and articles).
+# `fonts` and `texts` name the split a set draws from (data/font_families_ms.yaml, data/wiki.py); a `_dev` set uses fonts and articles the
+# `_train` set never touches. Render with: uv run python -m gen.ms_lines configs/lines-ms-v1.yaml OUT [SET ...]
+name: lines-ms-v1
+seed: 20262001
+shard: 20000
+charsets: {cjk: data/charset-cjk-v1.txt, arab: data/charset-arab-v1.txt, hebr: data/charset-hebr-v1.txt, indic: data/charset-indic-v1.txt}
+mixes:
+  train: {book: 0.55, numbers: 0.12, mixed: 0.15, uniform: 0.12, short: 0.06}
+  rare: {uniform: 0.7, symbols: 0.25, short: 0.05}
+sets:
+  zhhans_train:
+    lang: zh-Hans
+    n: 120000
+    fonts: train
+    texts: train
+    mix: train
+  zhhans_calib:
+    lang: zh-Hans
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  zhhans_dev:
+    lang: zh-Hans
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  zhhant_train:
+    lang: zh-Hant
+    n: 120000
+    fonts: train
+    texts: train
+    mix: train
+  zhhant_calib:
+    lang: zh-Hant
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  zhhant_dev:
+    lang: zh-Hant
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  ja_train:
+    lang: ja
+    n: 120000
+    fonts: train
+    texts: train
+    mix: train
+  ja_calib:
+    lang: ja
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  ja_dev:
+    lang: ja
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  ko_train:
+    lang: ko
+    n: 120000
+    fonts: train
+    texts: train
+    mix: train
+  ko_calib:
+    lang: ko
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  ko_dev:
+    lang: ko
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  ar_train:
+    lang: ar
+    n: 80000
+    fonts: train
+    texts: train
+    mix: train
+  ar_calib:
+    lang: ar
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  ar_dev:
+    lang: ar
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  fa_train:
+    lang: fa
+    n: 80000
+    fonts: train
+    texts: train
+    mix: train
+  fa_calib:
+    lang: fa
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  fa_dev:
+    lang: fa
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  ur_train:
+    lang: ur
+    n: 80000
+    fonts: train
+    texts: train
+    mix: train
+  ur_calib:
+    lang: ur
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  ur_dev:
+    lang: ur
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  he_train:
+    lang: he
+    n: 80000
+    fonts: train
+    texts: train
+    mix: train
+  he_calib:
+    lang: he
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  he_dev:
+    lang: he
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  hi_train:
+    lang: hi
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  hi_calib:
+    lang: hi
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  hi_dev:
+    lang: hi
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  bn_train:
+    lang: bn
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  bn_calib:
+    lang: bn
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  bn_dev:
+    lang: bn
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  ta_train:
+    lang: ta
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  ta_calib:
+    lang: ta
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  ta_dev:
+    lang: ta
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  te_train:
+    lang: te
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  te_calib:
+    lang: te
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  te_dev:
+    lang: te
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  gu_train:
+    lang: gu
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  gu_calib:
+    lang: gu
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  gu_dev:
+    lang: gu
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  pa_train:
+    lang: pa
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  pa_calib:
+    lang: pa
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  pa_dev:
+    lang: pa
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  kn_train:
+    lang: kn
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  kn_calib:
+    lang: kn
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  kn_dev:
+    lang: kn
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  ml_train:
+    lang: ml
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  ml_calib:
+    lang: ml
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  ml_dev:
+    lang: ml
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  or_train:
+    lang: or
+    n: 60000
+    fonts: train
+    texts: train
+    mix: train
+  or_calib:
+    lang: or
+    n: 3000
+    fonts: dev
+    texts: calib
+    mix: train
+  or_dev:
+    lang: or
+    n: 2000
+    fonts: dev
+    texts: dev
+    mix: train
+  zhhans_rare:
+    lang: zh-Hans
+    n: 60000
+    fonts: train
+    texts: train
+    mix: rare
+  zhhant_rare:
+    lang: zh-Hant
+    n: 60000
+    fonts: train
+    texts: train
+    mix: rare
+  ja_rare:
+    lang: ja
+    n: 60000
+    fonts: train
+    texts: train
+    mix: rare
+  ko_rare:
+    lang: ko
+    n: 30000
+    fonts: train
+    texts: train
+    mix: rare
+  ar_rare:
+    lang: ar
+    n: 15000
+    fonts: train
+    texts: train
+    mix: rare
+  fa_rare:
+    lang: fa
+    n: 15000
+    fonts: train
+    texts: train
+    mix: rare
+  ur_rare:
+    lang: ur
+    n: 15000
+    fonts: train
+    texts: train
+    mix: rare
+  he_rare:
+    lang: he
+    n: 15000
+    fonts: train
+    texts: train
+    mix: rare
+  hi_rare:
+    lang: hi
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  bn_rare:
+    lang: bn
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  ta_rare:
+    lang: ta
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  te_rare:
+    lang: te
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  gu_rare:
+    lang: gu
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  pa_rare:
+    lang: pa
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  kn_rare:
+    lang: kn
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  ml_rare:
+    lang: ml
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare
+  or_rare:
+    lang: or
+    n: 10000
+    fonts: train
+    texts: train
+    mix: rare

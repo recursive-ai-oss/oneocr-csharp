@@ -103,7 +103,7 @@ def build() -> None:
                 print(f"NO LICENCE FILE {fam}", file=sys.stderr)
                 continue
             lic_text = http(raw_url(repo, commit, f"{d}/{fam}/{lic_files[0]}"))
-            mark_ok = LICENSE_MARKS[lic].lower() in lic_text.decode("utf-8", "replace").lower()
+            mark_ok = LICENSE_MARKS[lic].lower() in lic_text.decode("utf-8", "replace").lower().replace(",", "")  # some files write "License, Version 1.1"
             first_line = lic_text.decode("utf-8", "replace").splitlines()[0].strip()
             if not mark_ok:
                 print(f"LICENCE TEXT MISMATCH {fam}: expected {lic}", file=sys.stderr)
