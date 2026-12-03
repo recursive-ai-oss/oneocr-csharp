@@ -443,3 +443,78 @@ public class InstalledFamiliesTests
         }
     }
 }
+
+public class ScriptUnitTests
+{
+    private static byte[] Container(string? scripts, string? calibration = null) =>
+        TestContainerWriter.Write("crnn-v0", TestModels.Small.Height, ["<blank>", "a"], TestModels.ConfigJson(TestModels.Small with { Classes = 2 }), TestModels.RandomTensors(TestModels.Small with { Classes = 2 }, 3), calibrationJson: calibration, scriptsJson: scripts);
+
+    [Theory]
+    [InlineData("\u05D0\u05D1\u05D2 123 \u05D3\u05D4", true)]
+    [InlineData("\u0627\u0644\u0639\u0631\u0628\u064A\u0629 2024", true)]
+    [InlineData("plain text 12", false)]
+    public void VisualAndLogicalOrderAreInversesOnALine(string logical, bool rtl)
+    {
+        string visual = OneOcr.Scripts.BidiText.ToVisual(logical, rtl);
+        Assert.Equal(logical, OneOcr.Scripts.BidiText.ToLogical(visual, rtl));
+        Assert.Equal(rtl, OneOcr.Scripts.BidiText.HasRightToLeft(logical));
+    }
+
+    [Fact]
+    public void BracketsAreMirroredInARightToLeftRun()
+    {
+        // Typed "(אב)" is shown ")בא(" glyph by glyph, which the mirrored glyphs make read "(בא)" from the right.
+        string visual = OneOcr.Scripts.BidiText.ToVisual("(\u05D0\u05D1)", true);
+        Assert.Equal(")\u05D1\u05D0(".Replace(")", "\u0000").Replace("(", ")").Replace("\u0000", "("), visual);
+    }
+
+    [Theory]
+    [InlineData("ja", new[] { "Hani", "Hira", "Kana" })]
+    [InlineData("zh-Hant-TW", new[] { "Hani" })]
+    [InlineData("ar", new[] { "Arab" })]
+    [InlineData("he", new[] { "Hebr" })]
+    [InlineData("sr-Latn", new[] { "Latn" })]
+    public void LanguageTagsMapToScripts(string tag, string[] scripts)
+    {
+        string[]? got = OneOcr.Scripts.ScriptCodes.ForLanguage(tag);
+        Assert.NotNull(got);
+        Assert.Subset(new HashSet<string>(got!), new HashSet<string>(scripts));
+        Assert.Null(OneOcr.Scripts.ScriptCodes.ForLanguage("not a tag"));
+    }
+
+    [Fact]
+    public void ContainerScriptsAreValidatedAndDefaultToTheLatinFamily()
+    {
+        Assert.Equal(["Latn", "Grek", "Cyrl"], ModelContainer.Parse(Container(null)).Scripts);
+        Assert.Equal(["Hani", "Hira"], ModelContainer.Parse(Container("[\"Hani\",\"Hira\"]")).Scripts);
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(Container("[]")));
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(Container("[\"han\"]")));
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(Container("[\"Hani\",\"Hani\"]")));
+        string many = "[" + string.Join(",", Enumerable.Range(0, 40).Select(static i => "\"A" + (char)('a' + (i % 26)) + (char)('a' + (i / 26)) + "a\"")) + "]";
+        Assert.Throws<OcrLimitException>(() => ModelContainer.Parse(Container(many)));
+    }
+
+    [Fact]
+    public void CalibrationIsKeyedByScriptCode()
+    {
+        string cal = "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Hebr\":{\"x\":[0,1],\"y\":[0,0.5]}}}";
+        ModelContainer c = ModelContainer.Parse(Container("[\"Hebr\"]", cal));
+        Assert.NotNull(c.Calibration);
+        Assert.Equal(0.25f, c.Calibration!.Apply("Hebr", 0.5f), 4);
+        Assert.Equal(0.5f, c.Calibration.Apply("Arab", 0.5f), 4);
+    }
+
+    [Fact]
+    public void TheScriptOfAWordSurvivesTheJsonRoundTripAndLatinPagesCarryNone()
+    {
+        OcrPage page = SearchablePdfWriterTests.Page(["abc def"], 0);
+        Assert.DoesNotContain("\"script\"", OcrPageJson.ToJson([page]), StringComparison.Ordinal);
+        OcrPage tagged = SearchablePdfScriptTests.HebrewPage();
+        string json = OcrPageJson.ToJson([tagged]);
+        Assert.Contains("\"script\":\"Hebr\"", json.Replace(" ", string.Empty), StringComparison.Ordinal);
+        OcrPage back = OcrPageJson.Parse(json)[0];
+        Assert.Equal("Hebr", back.Blocks[0].Lines[0].Words[0].Script);
+        Assert.Null(back.Blocks[0].Lines[0].Words[1].Script);
+        Assert.True(back.Blocks[0].Lines[0].IsRightToLeft);
+    }
+}

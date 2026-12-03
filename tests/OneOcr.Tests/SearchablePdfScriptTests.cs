@@ -9,7 +9,7 @@ public class SearchablePdfScriptTests
     private const string Alef = "\u05D0\u05D1\u05D2", Dalet = "\u05D3\u05D4";
 
     // Words are in logical order and lie right to left on the page: the first word typed is the rightmost.
-    private static OcrPage HebrewPage()
+    internal static OcrPage HebrewPage()
     {
         string[] words = [Alef, "123", Dalet];
         var list = new List<OcrWord>();
