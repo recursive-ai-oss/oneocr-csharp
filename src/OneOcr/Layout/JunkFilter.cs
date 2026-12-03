@@ -56,6 +56,40 @@ internal sealed record JunkParameters(
 /// </summary>
 internal static class JunkFilter
 {
+    /// <summary>A strip read for a script beyond Latin that holds only marks, or one or two characters, and whose words are all under this confidence is grain.</summary>
+    internal const float GrainConfidence = 0.9f;
+
+    /// <summary>The same for a strip of one or two characters with a letter in it: a lone glyph read from a speck is never confident.</summary>
+    internal const float FragmentConfidence = 0.5f;
+
+    /// <summary>
+    /// Whether a strip read by a family recognizer is grain of a scanned page: only punctuation and symbols with no confident word, or at
+    /// most two characters none of them confident. The recognizer has to read specks as something. A line of real text has a letter or
+    /// digit and more than two characters, or is read with confidence.
+    /// </summary>
+    internal static bool IsMarkOnlyStrip(OrderStrip strip)
+    {
+        if (strip.Words.Count == 0)
+        {
+            return false;
+        }
+
+        bool letters = false;
+        int length = 0;
+        float best = 0;
+        foreach (OcrWord word in strip.Words)
+        {
+            best = Math.Max(best, word.Confidence);
+            foreach (System.Text.Rune rune in word.Text.EnumerateRunes())
+            {
+                length++;
+                letters |= System.Text.Rune.IsLetterOrDigit(rune);
+            }
+        }
+
+        return letters ? length <= 2 && best < FragmentConfidence : best < GrainConfidence;
+    }
+
     /// <summary>
     /// Drops noise words from <paramref name="strips"/>: the unsure words of small lines, and lone dots and ticks that are unsure.
     /// Entries become null when no word is left. Returns how many words were dropped.

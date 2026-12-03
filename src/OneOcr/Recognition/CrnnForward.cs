@@ -141,15 +141,30 @@ internal static class CrnnForward
     /// </summary>
     public static float[]? ConvStack(
         CrnnModel model, KernelPath path, int degree, BufferPool<float> pool, float[] input, int width, OcrLimits limits, ForwardTrace? trace,
-        out int steps, CancellationToken cancellationToken)
+        out int steps, CancellationToken cancellationToken) =>
+        ConvStack(
+            model.Conv, model.Input.Height, w =>
+            {
+                CheckElements(limits, (long)w * 4 * model.Hidden);
+                CheckElements(limits, (long)w * 2 * model.Hidden);
+                CheckElements(limits, (long)w * model.Classes);
+            },
+            path, degree, pool, input, width, limits, trace, out steps, cancellationToken);
+
+    /// <summary>
+    /// The same convolution stack for any list of blocks over a <c>[1, height, width]</c> input; <paramref name="checkSequence"/> checks what the
+    /// caller will allocate for a sequence of the given length before anything is allocated for the line.
+    /// </summary>
+    public static float[]? ConvStack(
+        ConvBlock[] conv, int height, Action<int> checkSequence, KernelPath path, int degree, BufferPool<float> pool, float[] input, int width,
+        OcrLimits limits, ForwardTrace? trace, out int steps, CancellationToken cancellationToken)
     {
-        int height = model.Input.Height;
         trace?.Add("input", input.AsSpan(0, height * width), 1, height, width);
 
         int h = height, w = width;
-        ConvBlock first = model.Conv[0];
+        ConvBlock first = conv[0];
         CheckElements(limits, (long)(h + (2 * first.PadH)) * (w + (2 * first.PadW)));
-        foreach (ConvBlock b in model.Conv)
+        foreach (ConvBlock b in conv)
         {
             int ch = h + (2 * b.PadH) - b.KernelH + 1;
             int cw = w + (2 * b.PadW) - b.KernelW + 1;
@@ -172,9 +187,7 @@ internal static class CrnnForward
             CheckElements(limits, (long)b.Out * (h + (2 * b.PadH)) * (w + (2 * b.PadW)));
         }
 
-        CheckElements(limits, (long)w * 4 * model.Hidden);
-        CheckElements(limits, (long)w * 2 * model.Hidden);
-        CheckElements(limits, (long)w * model.Classes);
+        checkSequence(w);
 
         long stamp = System.Diagnostics.Stopwatch.GetTimestamp();
         void Lap(string name)
@@ -203,15 +216,15 @@ internal static class CrnnForward
                 }
             }
 
-            for (int i = 0; i < model.Conv.Length; i++)
+            for (int i = 0; i < conv.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ConvBlock b = model.Conv[i];
+                ConvBlock b = conv[i];
                 int hp = h + (2 * b.PadH), wp = w + (2 * b.PadW);
                 int ch = hp - b.KernelH + 1, cw = wp - b.KernelW + 1;
                 int oh = ch / b.PoolH, ow = cw / b.PoolW;
-                int nextPadH = i + 1 < model.Conv.Length ? model.Conv[i + 1].PadH : 0;
-                int nextPadW = i + 1 < model.Conv.Length ? model.Conv[i + 1].PadW : 0;
+                int nextPadH = i + 1 < conv.Length ? conv[i + 1].PadH : 0;
+                int nextPadW = i + 1 < conv.Length ? conv[i + 1].PadW : 0;
                 int nextWp = ow + (2 * nextPadW);
                 float[] next = Rent(pool, (long)(oh + (2 * nextPadH)) * nextWp * b.Out);
                 long convClock = StageClock.Start();

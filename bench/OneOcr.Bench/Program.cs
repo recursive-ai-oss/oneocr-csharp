@@ -82,6 +82,9 @@ internal static class Program
             "reach" => WordReach.Run(options),
             "truthcrop" => TruthCrop.Run(options),
             "profile" => Profile(options),
+            "ms" => MsRun.Run(options),
+            "scriptid-parity" => ScriptIdParity(options),
+            "randomfamily" => RandomFamily(options),
             _ => 2,
         };
     }
@@ -479,6 +482,70 @@ internal static class Program
         return 0;
     }
 
+    // OneOcr.Bench scriptid-parity --dir PARITY_DIR: reads the identifier's fixtures (fixtures.json plus raw float32 files written by the exporter) and
+    // compares the C# logits and probabilities with the reference ones for every line.
+    private static int ScriptIdParity(Dictionary<string, string> o)
+    {
+        string dir = Need(o, "dir");
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "fixtures.json")));
+        var id = LineScriptIdentifier.Load(Path.Combine(dir, doc.RootElement.GetProperty("model").GetString()!));
+        double temperature = doc.RootElement.GetProperty("temperature").GetDouble();
+        double worstLogit = 0, worstProb = 0;
+        int lines = 0, answers = 0;
+        foreach (JsonElement line in doc.RootElement.GetProperty("lines").EnumerateArray())
+        {
+            float[] Read(string name)
+            {
+                string file = line.GetProperty("layers").EnumerateArray().First(l => l.GetProperty("name").GetString() == name).GetProperty("file").GetString()!;
+                byte[] raw = File.ReadAllBytes(Path.Combine(dir, file));
+                var v = new float[raw.Length / 4];
+                Buffer.BlockCopy(raw, 0, v, 0, raw.Length);
+                return v;
+            }
+
+            float[] input = Read("input"), expected = Read("fc");
+            int width = input.Length / 32;
+            var gray = new byte[input.Length];
+            for (int i = 0; i < gray.Length; i++)
+            {
+                gray[i] = (byte)Math.Round(((input[i] * 0.5) + 0.5) * 255);
+            }
+
+            float[] got = id.Logits(gray, width, 32);
+            for (int k = 0; k < expected.Length; k++)
+            {
+                worstLogit = Math.Max(worstLogit, Math.Abs(got[k] - expected[k]));
+            }
+
+            double max = expected.Max();
+            double[] e = expected.Select(l => Math.Exp((l - max) / temperature)).ToArray();
+            float[] p = id.Probabilities(gray, width, 32);
+            for (int k = 0; k < p.Length; k++)
+            {
+                worstProb = Math.Max(worstProb, Math.Abs(p[k] - (e[k] / e.Sum())));
+            }
+
+            answers += Array.IndexOf(p, p.Max()) == Array.IndexOf(expected, expected.Max()) ? 1 : 0;
+            lines++;
+        }
+
+        Console.WriteLine($"{lines} lines, same answer on {answers}, max |logit error| {worstLogit:E2}, max |probability error| {worstProb:E2}");
+        return 0;
+    }
+
+    // OneOcr.Bench randomfamily --out FILE --scripts Hebr[,Arab] --text FILE [--seed N]
+    // A random-weight recognizer for a script family, with a charset made of the characters in --text: it exercises loading, routing and the
+    // page path before trained weights exist (the text it reads is garbage).
+    private static int RandomFamily(Dictionary<string, string> o)
+    {
+        var chars = File.ReadAllText(Need(o, "text")).EnumerateRunes().Where(static r => !Rune.IsWhiteSpace(r)).Select(static r => r.ToString()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var shape = OneOcr.Tests.TestModels.Full with { Classes = chars.Count + 2 };
+        string[] charset = ["<blank>", .. chars, " "];
+        string scripts = "[" + string.Join(",", Need(o, "scripts").Split(',').Select(static c => "\"" + c + "\"")) + "]";
+        File.WriteAllBytes(Need(o, "out"), OneOcr.Tests.TestContainerWriter.Write("crnn-v0", shape.Height, charset, OneOcr.Tests.TestModels.ConfigJson(shape), OneOcr.Tests.TestModels.RandomTensors(shape, Int(o, "seed", 3)), scriptsJson: scripts));
+        return 0;
+    }
+
     private static OneOcr.Layout.JunkParameters ParseJunk(string spec)
     {
         string[] p = spec.Split(':');
@@ -619,6 +686,33 @@ internal static class Program
             engine = engine.WithDetector(detectorFile);
         }
 
+        if (o.TryGetValue("models", out string? modelsDir))
+        {
+            // --models DIR: the recognizers for other scripts installed in DIR (see OcrEngine.WithInstalledRecognizers).
+            engine = engine.WithInstalledRecognizers(modelsDir);
+        }
+
+        foreach (string family in (o.TryGetValue("families", out string? familyFiles) ? familyFiles : string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // --families FILE,FILE: recognizers for other scripts.
+            engine = engine.WithRecognizer(family);
+        }
+
+        if (o.TryGetValue("identifier", out string? identifierFile))
+        {
+            // --identifier FILE: a script-id-v0 model that decides which recognizer reads each line.
+            engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
+        }
+
+        if (Int(o, "idlog", 0) != 0)
+        {
+            // --idlog 1: one line per identified line on stdout of the probing pass: script, confidence, width (the pages' own output is not affected).
+            OneOcr.Layout.ScriptRouting.ProbeLog = (script, confidence, width) => Console.WriteLine(FormattableString.Invariant($"id {script} {confidence:F3} {width}"));
+            OneOcr.Layout.ScriptRouting.VoteLog = (other, total, decisive, lines) => Console.WriteLine(FormattableString.Invariant($"vote {other:F0} {total:F0} {decisive} {lines}"));
+        }
+
+        CropDump.Install(o);
+
         double loadMs = clock.Elapsed.TotalMilliseconds;
         if (Int(o, "trace", 0) != 0)
         {
@@ -668,6 +762,7 @@ internal static class Program
                 }
 
                 Image image = Image.Load(path);
+                CropDump.Page = id;
                 // Decoding is lazy; touching the first pixel row is not enough to pay for all of it, so the page is decoded by the
                 // engine's own pixel read and this number is only the header work.
                 double decodeMs = clock.Elapsed.TotalMilliseconds;

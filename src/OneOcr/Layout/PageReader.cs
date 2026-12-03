@@ -48,7 +48,59 @@ internal static partial class PageReader
                 junk, respace, digits, separators, cancellationToken, routing);
         }
 
-        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: routing is { IsPlain: false });
+        bool scripts = routing is { IsPlain: false };
+        if (routing is { HasLanguages: true })
+        {
+            // The call's languages replace the vote: Latin-only languages take the path of an engine with no other recognizer.
+            if (!routing.LanguagesNeedFamily)
+            {
+                scripts = false;
+                routing = routing.LatinOnly();
+            }
+        }
+        else if (routing is { Identifier: not null, Families.Count: > 1 })
+        {
+            // With an identifier the page decides first: one identification-only pass over its lines is a vote weighted by line width and
+            // confidence. A page the vote calls Latin takes the path of an engine with no other recognizer (no family reads it and the
+            // page-level rules for other scripts do not run), so it reads exactly as it does without them. Only a page of other scripts
+            // routes its lines to the families and gets columns of vertical text, joined line pieces and marks around lines.
+            first ??= detector.Detect(gray.AsSpan(0, checked(width * height)), width, height, pixelPool, resizers, degree, cancellationToken);
+            var seen = new ScriptRouting.ProbeResult();
+            Probe(routing.AsProbe(seen));
+            scripts = seen.NonLatin;
+            ScriptRouting.VoteLog?.Invoke(seen.OtherWeight, seen.TotalWeight, seen.DecisiveLines, seen.Lines);
+            if (!scripts)
+            {
+                routing = routing.LatinOnly();
+            }
+
+            void Probe(ScriptRouting probe)
+            {
+                // The page rules for columns of vertical text run here too: without them a vertical page shows the identifier horizontal pieces
+                // of columns, which no vote can read.
+                // The line finder erases ruling lines from the pixels it is given, and the real pass must find the tables on the page as it was,
+                // so the probe works on a copy.
+                Gray8[] copy = pixelPool.Rent(checked((long)width * height));
+                gray.AsSpan(0, width * height).CopyTo(copy);
+                LocatedPage probed = DetectorLines.Locate(detector, copy, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
+                try
+                {
+                    List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
+                    List<StripLine> split = TableStructure.SplitStrips(
+                        probed.Strips, grids, PixelSpans.AsBytes(probed.Gray.AsSpan(0, probed.Width * probed.Height)), probed.Width, probed.Height, probed.Threshold, probed.InkIsBright);
+                    ReadStrips(
+                        recognizer, limits, pixelPool, resizers, probed.Gray, probed.Width, probed.Height, split, probed.Threshold, probed.InkIsBright,
+                        probed.Regions, probed.Notes, grids, pageIndex, dpi, degree, false, null, false, false, false, cancellationToken, probe);
+                }
+                finally
+                {
+                    probed.Release(pixelPool);
+                    pixelPool.Return(copy);
+                }
+            }
+        }
+
+        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: scripts);
         try
         {
             long clock = StageClock.Start();
@@ -689,9 +741,18 @@ internal static partial class PageReader
         {
             // The noise rules know Latin spelling and the sizes of Latin letters; strips read for other scripts are not shown to them.
             bool anyOther = false;
-            foreach (OrderStrip? r in read)
+            for (int i = 0; i < read.Length; i++)
             {
-                anyOther |= r is { NonLatin: true };
+                if (read[i] is { NonLatin: true } other)
+                {
+                    anyOther = true;
+                    if (JunkFilter.IsMarkOnlyStrip(other))
+                    {
+                        // Grain on a scanned page reads as a stray mark in any script; real marks of these scripts sit beside letters.
+                        read[i] = null;
+                        junkWords++;
+                    }
+                }
             }
 
             if (!anyOther)

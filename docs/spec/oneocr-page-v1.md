@@ -585,6 +585,9 @@ the confidence bound of 0.2 and the clean-page gate (the first version lost reca
 of the contained-fragment rule (two-letter words such as `If` and `be` were dropped on real forms). `OcrOptions.DropNoise = false` turns the filter off. Pages from a PDF text layer or an LLM are not
 filtered.
 
+**Strips read by a family recognizer** (a recognizer whose scripts do not include Latin) skip rules 1–4, which know Latin spelling and letter sizes. They have one rule of their own, applied before the others, on every page: a strip is dropped when (a) it holds no letter or digit and no word of it has confidence 0.9 or more, or (b) it holds at most two characters and no word has confidence 0.5 or more. A recognizer must read every speck as something, and on scans the specks come out as isolated marks and single glyphs at low confidence; real lines of these scripts have letters, more than two characters, or are read with confidence. Pages read with Latin recognizers only are not touched.
+
+
 ## Stray accents
 
 On a badly scanned page a speck above or below a letter is read as part of it: the network writes `thé` for `the`, `dọwn` for
@@ -657,7 +660,10 @@ to its scripts (`ja` Hani, Hira, Kana; `zh` Hani; `ko` Hang, Hani; `ar`, `fa`, `
 an explicit script subtag such as `sr-Latn` uses it). Only recognizers that cover one of those scripts read the page. A tag no installed recognizer covers
 gives a warning (`OCR114`). Per line, an optional script identifier (`IScriptIdentifier`, given the line's pixels) decides the script when its
 confidence is at least 0.5; otherwise the allowed recognizers read the line in install order (the Latin-family one first) and the reading with the
-highest calibrated confidence (words weighted by length) wins, a recognizer after the first being tried only while the best so far is below 0.95.
+highest calibrated confidence (words weighted by length) wins, a recognizer after the first being tried only while the best so far is below 0.95. A family recognizer (one that does not read Latin) takes a line from a recognizer that already read it only when its reading holds a character of its own scripts, so digits, bullets and Latin words that a wide model reads with a little more confidence stay with the Latin recognizer.
+With an identifier and more than one recognizer, the page decides first. One identification-only pass over the page's lines (nothing is read) casts a vote: each line adds its width times the identifier's confidence to the script it names. The page is a page of other scripts when lines named in a script beyond Latin, Greek and Cyrillic hold at least 20% of the weight, or when at least three such lines are named with confidence 0.9 and hold 5%. A page the vote calls Latin is read exactly as it is with only the Latin recognizer installed: no other recognizer reads it and the page rules for other scripts (columns of vertical text, joined line pieces, marks around lines, the noise rule for family strips) do not run. On a page of other scripts, a line named in a script beyond Latin, Greek and Cyrillic with confidence 0.9 goes to the recognizer for that script; every other line competes as it does without an identifier. When the call gives `Languages`, they replace the vote: tags that no installed non-Latin recognizer reads give the Latin path, any other tag gives the routing above. Without an identifier a family recognizer takes a line only when its reading holds a character of its own scripts.
+
+A half turn the Latin recognizer asks for in the classical orientation decision is overruled when another installed recognizer reads the page's sample lines upright with more confidence than the Latin recognizer reads them turned: the Latin recognizer reads text in a script it does not know as confident noise either way up.
 A line whose script no allowed recognizer covers is left unread and counted in one `OCR114` warning naming the script; a vertical line with
 no vertical-capable recognizer gives `OCR115`. A line is never read by a recognizer that does not know its script.
 

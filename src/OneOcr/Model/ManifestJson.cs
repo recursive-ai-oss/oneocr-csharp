@@ -67,6 +67,20 @@ internal sealed class CrnnConfigDto
     public required int Classes { get; init; }
 }
 
+internal sealed class ScriptIdConfigDto
+{
+    public required List<ConvDto> Conv { get; init; }
+    public required int Classes { get; init; }
+    public required List<ScriptLabelDto> Labels { get; init; }
+    public double Temperature { get; init; } = 1.0;
+}
+
+internal sealed class ScriptLabelDto
+{
+    public required string Name { get; init; }
+    public required string Script { get; init; }
+}
+
 internal sealed class ConvDto
 {
     public required int Out { get; init; }
@@ -211,6 +225,7 @@ internal sealed class DocExtractConfigDto
 [JsonSerializable(typeof(PostprocessDto))]
 [JsonSerializable(typeof(ManifestDto))]
 [JsonSerializable(typeof(CrnnConfigDto))]
+[JsonSerializable(typeof(ScriptIdConfigDto))]
 [JsonSerializable(typeof(CalibrationDto))]
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = false)]
 internal sealed partial class ManifestJsonContext : JsonSerializerContext

@@ -1,0 +1,293 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using OneImage;
+using OneOcr;
+
+// OneOcr.Bench ms --root DIR --out DIR [--sets a,b] [--families FILE,FILE] [--models DIR] [--languages ar,he | --hint 1]
+//                 [--identifier FILE] [--degree N] [--resume 1]
+//
+// Reads the pages of the multi-script evaluation sets under --root (<set>/pages/*.png) and writes what bench/oneocr_bench/ms_score.py reads:
+// <out>/<set>/<page>.txt (page text, logical order) and <page>.json ({"words":[{text,conf}], "lines":[{text,conf}]}; the scorer uses the
+// words of spaced scripts and the lines of the others), plus <out>/<set>/timing.json (per page milliseconds).
+// Recognizers: the bundled models (and any installed beside the application) plus every --families file and every model in --models. --languages sets the hint for every page; --hint 1 gives each set
+// its own language from the set's manifest. Without either the engine decides per line. --sets keeps sets whose name contains one of the
+// comma-separated parts. --resume 1 skips pages already written, so a long run can go in several chunks.
+internal static class MsRun
+{
+    public static int Run(Dictionary<string, string> o)
+    {
+        string root = o.TryGetValue("root", out string? r) ? r : o.ContainsKey("lines") ? string.Empty : throw new ArgumentException("missing --root");
+        string outRoot = o.TryGetValue("out", out string? ou) ? ou : throw new ArgumentException("missing --out");
+        int degree = o.TryGetValue("degree", out string? d) ? int.Parse(d, CultureInfo.InvariantCulture) : 0;
+        bool resume = o.ContainsKey("resume");
+        string[]? only = o.TryGetValue("sets", out string? s) ? s.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
+        string[]? languages = o.TryGetValue("languages", out string? l) ? l.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
+        bool hint = o.ContainsKey("hint");
+
+        var clock = Stopwatch.StartNew();
+        OcrEngine engine = OcrEngine.LoadBundled();
+        if (o.TryGetValue("models", out string? dir))
+        {
+            engine = engine.WithInstalledRecognizers(dir);
+        }
+
+        if (o.TryGetValue("families", out string? families))
+        {
+            foreach (string f in families.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                engine = engine.WithRecognizer(f);
+            }
+        }
+
+        if (o.TryGetValue("identifier", out string? identifier))
+        {
+            engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifier));
+        }
+
+        CropDump.Install(o);
+        if (o.ContainsKey("lines"))
+        {
+            return RunLines(o, engine, degree);
+        }
+
+        double loadMs = clock.Elapsed.TotalMilliseconds;
+        Dictionary<string, string> langOf = ReadLanguages(root);
+        Directory.CreateDirectory(outRoot);
+        foreach (string setDir in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
+        {
+            string set = Path.GetFileName(setDir);
+            string pagesDir = Path.Combine(setDir, "pages");
+            if (!Directory.Exists(pagesDir) || (only is not null && !only.Any(set.Contains)))
+            {
+                continue;
+            }
+
+            string[]? setLanguages = languages ?? (hint && langOf.TryGetValue(set, out string? lang) ? [lang] : null);
+            string outDir = Path.Combine(outRoot, set);
+            Directory.CreateDirectory(outDir);
+            var times = new List<(string Id, double Ms)>();
+            foreach (string path in Directory.GetFiles(pagesDir).Where(static f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+            {
+                string id = Path.GetFileNameWithoutExtension(path);
+                if (resume && File.Exists(Path.Combine(outDir, id + ".json")))
+                {
+                    continue;
+                }
+
+                clock.Restart();
+                CropDump.Page = id;
+                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages };
+                OcrPage page = engine.OcrPages(path, options)[0];
+                times.Add((id, clock.Elapsed.TotalMilliseconds));
+                File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
+                WriteSidecar(Path.Combine(outDir, id + ".json"), page);
+            }
+
+            if (times.Count > 0)
+            {
+                WriteTiming(Path.Combine(outDir, "timing.json"), degree, loadMs, times);
+            }
+
+            Console.WriteLine($"{set}: {times.Count} pages, {(times.Count == 0 ? 0 : times.Average(t => t.Ms)):F0} ms/page");
+        }
+
+        return 0;
+    }
+
+    // --lines PACKDIR --set NAME --lang TAG [--count N]: reads line crops of a training-style pack (labels.jsonl + clean.u8: 8-bit rows, w*h bytes at
+    // `off`) through the page stage, ten to a page with a white margin, and writes the same files as a page run plus
+    // <out>/<set>/truth/<id>.txt and <out>/manifest.json, so ms_units.py can pair units with outcomes. N lines are taken at an even stride.
+    private static int RunLines(Dictionary<string, string> o, OcrEngine engine, int degree)
+    {
+        string pack = o["lines"], set = o.TryGetValue("set", out string? sn) ? sn : throw new ArgumentException("missing --set");
+        string lang = o.TryGetValue("lang", out string? ln) ? ln : throw new ArgumentException("missing --lang");
+        int count = o.TryGetValue("count", out string? c) ? int.Parse(c, CultureInfo.InvariantCulture) : 400;
+        string outRoot = o["out"];
+        string outDir = Path.Combine(outRoot, set), truthDir = Path.Combine(outDir, "truth");
+        Directory.CreateDirectory(truthDir);
+        string[] labels = File.ReadAllLines(Path.Combine(pack, "labels.jsonl"));
+        using FileStream data = File.OpenRead(Path.Combine(pack, "clean.u8"));
+        // --vertical 1 takes the pack's vertical lines instead: stored turned counter-clockwise (text left to right), they are turned back and set as
+        // columns, first line rightmost, as vertical text is read.
+        bool vertical = o.ContainsKey("vertical");
+        const int Margin = 60, PerPage = 10;
+        int step = Math.Max(1, labels.Length / count);
+        int done = 0, pageNo = 0;
+        var batch = new List<(byte[] Crop, int W, int H, string Text)>();
+        for (int i = 0; i <= labels.Length; i += step)
+        {
+            if (i < labels.Length && done < count)
+            {
+                using JsonDocument doc = JsonDocument.Parse(labels[i]);
+                JsonElement e = doc.RootElement;
+                int w = e.GetProperty("w").GetInt32(), h = e.GetProperty("h").GetInt32();
+                if ((e.TryGetProperty("vertical", out JsonElement v) && v.GetBoolean()) == vertical)
+                {
+                    var crop = new byte[w * h];
+                    data.Seek(e.GetProperty("off").GetInt64(), SeekOrigin.Begin);
+                    data.ReadExactly(crop);
+                    batch.Add((crop, w, h, e.GetProperty("text").GetString()!));
+                    done++;
+                }
+            }
+
+            if (batch.Count == 0 || (batch.Count < PerPage && i < labels.Length && done < count))
+            {
+                continue;
+            }
+
+            // A page of up to ten lines, as the page stage sees them in a document: white ground, a margin, a gap of half a line between lines.
+            int pw, ph;
+            if (vertical)
+            {
+                pw = (2 * Margin) + batch.Sum(static b => b.H + (b.H / 2));
+                ph = (2 * Margin) + batch.Max(static b => b.W);
+            }
+            else
+            {
+                pw = batch.Max(static b => b.W) + (2 * Margin);
+                ph = (2 * Margin) + batch.Sum(static b => b.H + (b.H / 2));
+            }
+
+            var px = new Gray8[pw * ph];
+            Array.Fill(px, new Gray8(255));
+            int top = Margin, right = pw - Margin;
+            foreach ((byte[] crop, int w, int h, _) in batch)
+            {
+                bool dark = crop.Average(static b => (double)b) < 128;
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        byte b = crop[(y * w) + x];
+                        var g = new Gray8(dark ? (byte)(255 - b) : b);
+                        if (vertical)
+                        {
+                            // A clockwise quarter turn: the line's start ends up at the top of its column.
+                            px[((Margin + x) * pw) + (right - h) + (h - 1 - y)] = g;
+                        }
+                        else
+                        {
+                            px[((top + y) * pw) + Margin + x] = g;
+                        }
+                    }
+                }
+
+                top += h + (h / 2);
+                right -= h + (h / 2);
+            }
+
+            string id = $"{set}-{pageNo++:D4}";
+            // Collecting crops needs the probing pass, which a language hint would skip.
+            CropDump.Page = id;
+            OcrPage page = engine.Ocr(Image.FromPixels<Gray8>(px, pw, ph), new OcrOptions { MaxDegreeOfParallelism = degree, Languages = CropDump.On ? null : [lang] });
+            File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(truthDir, id + ".txt"), string.Join('\n', batch.Select(static b => b.Text)), new UTF8Encoding(false));
+            WriteSidecar(Path.Combine(outDir, id + ".json"), page);
+            if (page.Words.Count == 0)
+            {
+                Console.WriteLine($"{id}: nothing read ({pw}x{ph}); " + string.Join("; ", page.Diagnostics.Select(static d => d.Code + " " + d.Message)));
+            }
+
+            batch.Clear();
+        }
+
+        string manifest = Path.Combine(outRoot, "manifest.json");
+        var sets = File.Exists(manifest) ? JsonDocument.Parse(File.ReadAllText(manifest)).RootElement.GetProperty("sets").EnumerateObject().ToDictionary(static p => p.Name, static p => p.Value.GetProperty("lang").GetString()!) : [];
+        sets[set] = lang;
+        File.WriteAllText(manifest, "{\"sets\":{" + string.Join(",", sets.Select(static p => "\"" + p.Key + "\":{\"lang\":\"" + p.Value + "\"}")) + "}}");
+        Console.WriteLine($"{set}: {done} lines on {pageNo} pages");
+        return 0;
+    }
+
+    // The language of each set, from the evaluation root's manifest.json when it has one, else from the set's name (ms-<language>-<category>).
+    private static Dictionary<string, string> ReadLanguages(string root)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        string manifest = Path.Combine(root, "manifest.json");
+        if (File.Exists(manifest))
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(manifest));
+            if (doc.RootElement.TryGetProperty("sets", out JsonElement sets))
+            {
+                foreach (JsonProperty p in sets.EnumerateObject())
+                {
+                    if (p.Value.TryGetProperty("lang", out JsonElement lang) && lang.GetString() is { } tag)
+                    {
+                        map[p.Name] = tag;
+                    }
+                }
+            }
+        }
+
+        foreach (string dir in Directory.GetDirectories(root))
+        {
+            string name = Path.GetFileName(dir);
+            string[] parts = name.Split('-');
+            if (!map.ContainsKey(name) && parts.Length >= 3)
+            {
+                map[name] = parts[1] switch { "zhhans" => "zh-Hans", "zhhant" => "zh-Hant", var k => k };
+            }
+        }
+
+        return map;
+    }
+
+    private static void WriteSidecar(string path, OcrPage page)
+    {
+        using var stream = File.Create(path);
+        using var w = new Utf8JsonWriter(stream);
+        w.WriteStartObject();
+        w.WriteStartArray("words");
+        foreach (OcrWord word in page.Words)
+        {
+            w.WriteStartObject();
+            w.WriteString("text", word.Text);
+            w.WriteNumber("conf", word.Confidence);
+            w.WriteNumber("raw", word.RawConfidence);
+            w.WriteNumber("chars", word.Text.EnumerateRunes().Count());
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("lines");
+        foreach (OcrBlock block in page.Blocks)
+        {
+            foreach (OcrLine line in block.Lines)
+            {
+                w.WriteStartObject();
+                w.WriteString("text", line.Text);
+                w.WriteNumber("conf", line.Confidence);
+                w.WriteNumber("raw", line.Words.Count == 0 ? 0 : line.Words.Sum(static x => (double)x.RawConfidence * x.Text.Length) / Math.Max(1, line.Words.Sum(static x => x.Text.Length)));
+                w.WriteNumber("chars", line.Words.Sum(static x => x.Text.EnumerateRunes().Count()));
+                w.WriteEndObject();
+            }
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static void WriteTiming(string path, int degree, double loadMs, List<(string Id, double Ms)> times)
+    {
+        using var stream = File.Create(path);
+        using var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+        w.WriteStartObject();
+        w.WriteNumber("degree", degree);
+        w.WriteNumber("model_load_ms", Math.Round(loadMs, 1));
+        w.WriteNumber("mean_page_ms", times.Count == 0 ? 0 : Math.Round(times.Average(t => t.Ms), 1));
+        w.WriteStartArray("pages");
+        foreach ((string id, double ms) in times)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", id);
+            w.WriteNumber("ocr_ms", Math.Round(ms, 1));
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+}

@@ -653,6 +653,7 @@ python -m oneocr_bench.ms_sets merge|lock|overlap ...      # parts of a cut, SHA
 python -m oneocr_bench.ms_view SET_DIR PAGE_ID out.png      # draw the truth boxes on a page
 python -m oneocr_bench.ms_score selftest DIR                # truth against itself, nothing, and 5% noise; normalisation folds
 python -m oneocr_bench.ms_score table --truth-root DIR --hyp-root HYP
+ONEOCR_WEIGHTS=DIR bench/scripts/ms_table.sh --root DEV_DIR --out RUN_DIR [--models DIR | --families FILE,..] [--sets ms-ja,ms-ko] [--hint] [--resume]   # our page table beside the Tesseract rows
 python -m oneocr_bench.ms_tess run|report --root DIR --out RESULTS   # Tesseract (stock tessdata_best models, black box)
 ```
 
