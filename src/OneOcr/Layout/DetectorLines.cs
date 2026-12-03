@@ -106,11 +106,13 @@ internal static class DetectorLines
     /// </summary>
     /// <remarks>
     /// <c>first</c> is a detection already made on exactly these pixels (used instead of detecting again); <c>turn</c> is false when the
-    /// caller has already turned the page upright, so the head is not acted on.
+    /// caller has already turned the page upright, so the head is not acted on. <c>scripts</c> is true when an installed recognizer reads a
+    /// script beyond Latin, Greek and Cyrillic: columns of vertical text are then looked for, line pieces cut apart at the gaps between
+    /// characters are joined, and the ink band of a line keeps the marks that float above and below it (see <see cref="ColumnFinder"/>).
     /// </remarks>
     public static LocatedPage Locate(
         IPageDetector detector, Gray8[] gray, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken,
-        PageDetection? first = null, bool turn = true, (int Level, bool InkIsBright)? known = null)
+        PageDetection? first = null, bool turn = true, (int Level, bool InkIsBright)? known = null, bool scripts = false)
     {
         var notes = new List<OcrDiagnostic>();
         int count = checked(width * height);
@@ -145,6 +147,15 @@ internal static class DetectorLines
             (int threshold, bool inkIsBright) = owns ? LineFinder.Binarize(work, count, degree) : known ?? LineFinder.Binarize(work, count, degree);
             var strips = new List<StripLine>(detection.Lines.Count);
             ReadOnlySpan<byte> page = Kernels.PixelSpans.AsBytes(work.AsSpan(0, count));
+            if (scripts)
+            {
+                List<DetectedLine> arranged = ColumnFinder.Apply(detection.Lines, page, width, height, threshold, inkIsBright);
+                if (!ReferenceEquals(arranged, detection.Lines))
+                {
+                    detection = detection.WithLines(arranged);
+                }
+            }
+
             // Only camera photos get line-by-line binarization (see LocalInk); null leaves every line to the page's.
             bool? darkInk = null;
             if (threshold >= 0 && detection.Sigma > LocalInk.MinPageNoise)
@@ -166,6 +177,7 @@ internal static class DetectorLines
             // Page lines the ink of a line may not be followed into (see ExtendEnds).
             (int[]? Left, int[]? Right) limits = EndGap > 0 ? NeighbourLimits(detection.Lines, width) : (null, null);
             int typicalBox = darkInk is null ? TypicalBoxHeight(detection.Lines) : 0;
+            (int Top, int Bottom)[]? columnLimits = scripts || detection.Lines.Exists(static l => l.Vertical) ? ColumnLimits(detection.Lines, height) : null;
             for (int i = 0; i < detection.Lines.Count; i++)
             {
                 if (StageTrace.On)
@@ -176,11 +188,8 @@ internal static class DetectorLines
                 int leaf = LeafOf(detection, i);
                 if (detection.Lines[i].Vertical)
                 {
-                    if (VerticalStrip(detection.Lines[i], page, width, height, threshold, inkIsBright, leaf) is { } column)
-                    {
-                        strips.Add(column);
-                    }
-
+                    (int top, int bottom) = columnLimits![i];
+                    strips.AddRange(VerticalStrips(detection.Lines[i], page, width, height, threshold, inkIsBright, leaf, top, bottom));
                     continue;
                 }
 
@@ -194,7 +203,7 @@ internal static class DetectorLines
                 if (typicalBox > 0 && detection.Lines[i].Bottom - detection.Lines[i].Top >= TallBand * typicalBox)
                 {
                     var cutFlag = new bool[1];
-                    local = InkBoxes(detection.Lines[i], page, width, height, threshold, inkIsBright, boxes, darkInk, limits.Left?[i] ?? 0, limits.Right?[i] ?? width, typicalBox, RowNeighbours(detection.Lines, i), cutFlag);
+                    local = InkBoxes(detection.Lines[i], page, width, height, threshold, inkIsBright, boxes, darkInk, limits.Left?[i] ?? 0, limits.Right?[i] ?? width, typicalBox, RowNeighbours(detection.Lines, i), cutFlag, scripts);
                     cut = cutFlag[0];
                 }
 
@@ -206,7 +215,7 @@ internal static class DetectorLines
 
                 if (boxes.Count == 0)
                 {
-                    local = InkBoxes(detection.Lines[i], page, width, height, threshold, inkIsBright, boxes, darkInk, limits.Left?[i] ?? 0, limits.Right?[i] ?? width, typicalBox);
+                    local = InkBoxes(detection.Lines[i], page, width, height, threshold, inkIsBright, boxes, darkInk, limits.Left?[i] ?? 0, limits.Right?[i] ?? width, typicalBox, null, null, scripts);
                 }
 
                 foreach (LineBox b in boxes)
@@ -234,42 +243,348 @@ internal static class DetectorLines
     }
 
     /// <summary>
+    /// For every detected line, the page rows a column of vertical text may be followed into: the lower edge of the nearest column above it
+    /// and the upper edge of the nearest below it that share its width (the page's edges when there is none). Entries for other lines are unused.
+    /// </summary>
+    internal static (int Top, int Bottom)[] ColumnLimits(List<DetectedLine> lines, int height)
+    {
+        var limits = new (int Top, int Bottom)[lines.Count];
+        for (int i = 0; i < lines.Count; i++)
+        {
+            limits[i] = (0, height);
+            if (!lines[i].Vertical)
+            {
+                continue;
+            }
+
+            DetectedLine a = lines[i];
+            double middle = (a.Top + a.Bottom) / 2;
+            for (int j = 0; j < lines.Count; j++)
+            {
+                DetectedLine b = lines[j];
+                if (j == i || !b.Vertical || Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left) < 0.5 * Math.Min(a.Right - a.Left, b.Right - b.Left))
+                {
+                    continue;
+                }
+
+                if (b.Top >= middle)
+                {
+                    limits[i].Bottom = Math.Min(limits[i].Bottom, (int)Math.Floor(b.Top));
+                }
+                else if (b.Bottom <= middle)
+                {
+                    limits[i].Top = Math.Max(limits[i].Top, (int)Math.Ceiling(b.Bottom));
+                }
+            }
+        }
+
+        return limits;
+    }
+
+    /// <summary>
     /// A column of vertical text: the ink inside the detected box, boxed tight, with the frame that turns it a quarter turn counter-clockwise
     /// (first character at the left). In that frame u runs down the page and v runs from the column's right edge to its left, so a pixel (i, j)
     /// of the turned line is the page pixel at (cx - j, cy + i). Null when the box holds no ink.
     /// </summary>
     internal static StripLine? VerticalStrip(DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, int leaf)
     {
+        List<StripLine> strips = VerticalStrips(line, page, width, height, threshold, inkIsBright, leaf, 0, height);
+        return strips.Count > 0 ? strips[0] : null;
+    }
+
+    /// <summary>
+    /// The columns inside a detected box, as <see cref="VerticalStrip"/> but looking at the ink the way <see cref="InkBoxes"/> does for a
+    /// horizontal line, turned: the columns of the box that hold most of the ink are the line (a neighbouring column's edge that reaches
+    /// into the box from its side is not), small bands inside the box beside the main one (ruby, small marks) stay with it, and the ends are
+    /// followed along the column through letter-sized gaps, never into the neighbouring column above or below (<paramref name="topLimit"/>,
+    /// <paramref name="bottomLimit"/>).
+    /// </summary>
+    internal static List<StripLine> VerticalStrips(
+        DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, int leaf, int topLimit, int bottomLimit)
+    {
+        var result = new List<StripLine>(1);
         if (threshold < 0)
         {
-            return null;
+            return result;
         }
 
         int x0 = Math.Clamp((int)Math.Floor(line.Left), 0, width), x1 = Math.Clamp((int)Math.Ceiling(line.Right), 0, width);
         int y0 = Math.Clamp((int)Math.Floor(line.Top), 0, height), y1 = Math.Clamp((int)Math.Ceiling(line.Bottom), 0, height);
-        int minX = int.MaxValue, maxX = -1, minY = int.MaxValue, maxY = -1;
+        if (x1 <= x0 || y1 <= y0)
+        {
+            return result;
+        }
+
+        int cols = x1 - x0;
+        var counts = new int[cols];
+        var firstRow = new int[cols];
+        var lastRow = new int[cols];
+        Array.Fill(firstRow, -1);
         for (int y = y0; y < y1; y++)
         {
-            for (int x = x0; x < x1; x++)
+            ReadOnlySpan<byte> row = page.Slice((y * width) + x0, cols);
+            for (int x = 0; x < cols; x++)
             {
-                byte v = page[(y * width) + x];
-                if (inkIsBright ? v > threshold : v <= threshold)
+                if (inkIsBright ? row[x] > threshold : row[x] <= threshold)
                 {
-                    minX = Math.Min(minX, x);
-                    maxX = Math.Max(maxX, x);
-                    minY = Math.Min(minY, y);
-                    maxY = Math.Max(maxY, y);
+                    counts[x]++;
+                    if (firstRow[x] < 0)
+                    {
+                        firstRow[x] = y;
+                    }
+
+                    lastRow[x] = y;
                 }
             }
         }
 
-        if (maxX < 0)
+        (int Min, int Max) Across(int from, int to)
         {
-            return null;
+            int min = int.MaxValue, max = -1;
+            for (int c = from; c <= to; c++)
+            {
+                if (firstRow[c] >= 0)
+                {
+                    min = Math.Min(min, firstRow[c]);
+                    max = Math.Max(max, lastRow[c]);
+                }
+            }
+
+            return (min, max);
         }
 
-        var box = new LineBox(minX, minY, maxX - minX + 1, maxY - minY + 1);
-        return new StripLine(box, leaf, VerticalFrame(box), Vertical: true);
+        int gap = Math.Max(2, (cols + 4) / 8);
+        var bands = new List<(int Start, int End, long Mass)>(2);
+        long bestMass = 0;
+        for (int c = 0; c < cols;)
+        {
+            if (counts[c] == 0)
+            {
+                c++;
+                continue;
+            }
+
+            int start = c, end = c, blank = 0;
+            long mass = 0;
+            for (; c < cols && blank <= gap; c++)
+            {
+                if (counts[c] == 0)
+                {
+                    blank++;
+                    continue;
+                }
+
+                blank = 0;
+                end = c;
+                mass += counts[c];
+            }
+
+            bands.Add((start, end, mass));
+            bestMass = Math.Max(bestMass, mass);
+        }
+
+        if (bands.Count == 0)
+        {
+            return result;
+        }
+
+        bands = AttachBands(bands, bestMass, cutIntoLines: false, cols, Across);
+        foreach ((int start, int end, long _) in bands)
+        {
+            (int minY, int maxY) = Across(start, end);
+            if (maxY < minY)
+            {
+                continue;
+            }
+
+            if (EndGap > 0)
+            {
+                ExtendEndsVertical(page, width, x0 + start, x0 + end, Math.Max(0, topLimit), Math.Min(height, bottomLimit), threshold, inkIsBright, ref minY, ref maxY);
+            }
+
+            var box = new LineBox(x0 + start, minY, end - start + 1, maxY - minY + 1);
+            result.Add(new StripLine(box, leaf, VerticalFrame(box), Vertical: true));
+        }
+
+        return result;
+    }
+
+    // ExtendEnds turned: the column's ink is followed up and down through gaps of up to EndGap column widths for at most EndReach widths.
+    private static void ExtendEndsVertical(ReadOnlySpan<byte> page, int width, int colFrom, int colTo, int topLimit, int bottomLimit, int threshold, bool inkIsBright, ref int minY, ref int maxY)
+    {
+        int bandWidth = colTo - colFrom + 1;
+        int gap = Math.Max(1, (int)Math.Round(EndGap * bandWidth));
+        int reach = (int)(EndReach * bandWidth);
+        int least = (int)Math.Ceiling(EndMin * bandWidth);
+
+        int last = maxY;
+        long ink = 0, inkAtLast = 0;
+        for (int y = maxY + 1; y < bottomLimit && y - last <= gap && y - maxY <= reach; y++)
+        {
+            int n = RowInk(page, width, y, colFrom, colTo, threshold, inkIsBright);
+            ink += n;
+            if (n > 0)
+            {
+                last = y;
+                inkAtLast = ink;
+            }
+        }
+
+        if (last - maxY >= least && IsLetterLike(inkAtLast, last - maxY, bandWidth))
+        {
+            maxY = last;
+        }
+
+        int first = minY;
+        ink = 0;
+        long inkAtFirst = 0;
+        for (int y = minY - 1; y >= topLimit && first - y <= gap && minY - y <= reach; y--)
+        {
+            int n = RowInk(page, width, y, colFrom, colTo, threshold, inkIsBright);
+            ink += n;
+            if (n > 0)
+            {
+                first = y;
+                inkAtFirst = ink;
+            }
+        }
+
+        if (minY - first >= least && IsLetterLike(inkAtFirst, minY - first, bandWidth))
+        {
+            minY = first;
+        }
+    }
+
+    private static int RowInk(ReadOnlySpan<byte> page, int width, int y, int colFrom, int colTo, int threshold, bool inkIsBright)
+    {
+        int n = 0;
+        ReadOnlySpan<byte> row = page.Slice((y * width) + colFrom, colTo - colFrom + 1);
+        foreach (byte v in row)
+        {
+            if (inkIsBright ? v > threshold : v <= threshold)
+            {
+                n++;
+            }
+        }
+
+        return n;
+    }
+
+    /// <summary>
+    /// How far from the main ink band, in band heights, a smaller band inside the detected box still belongs to the line as one of its marks
+    /// (the dots and vowel signs of Arabic, the marks above and below Indic and Hebrew letters).
+    /// </summary>
+    internal static double MarkReach = 0.75;
+
+    // Bands that are too light to count as lines (neighbouring lines' edges, by the rule above) but are the marks of a line: a light band that does not touch the
+    // detected box's edge (an ascender or descender of the neighbouring line comes in from the edge), lies within MarkReach heights of a kept band
+    // and does not stick out sideways beyond it is united with that band. Returns the bands with such marks folded in.
+    private static List<(int Start, int End, long Mass)> AttachBands(
+        List<(int Start, int End, long Mass)> bands, long bestMass, bool cutIntoLines, int rows, Func<int, int, (int Min, int Max)> sideways)
+    {
+        var keep = new List<(int Start, int End, long Mass)>(bands.Count);
+        var light = new List<(int Start, int End, long Mass)>();
+        foreach ((int start, int end, long mass) in bands)
+        {
+            if (cutIntoLines ? mass * 10 < bestMass : mass * 5 < bestMass * 2)
+            {
+                light.Add((start, end, mass));
+            }
+            else
+            {
+                keep.Add((start, end, mass));
+            }
+        }
+
+        if (keep.Count == 0 || light.Count == 0)
+        {
+            return bands;
+        }
+
+        foreach ((int start, int end, long mass) in light)
+        {
+            if (start < 1 || end > rows - 2)
+            {
+                continue;
+            }
+
+            int nearest = -1, distance = int.MaxValue;
+            for (int k = 0; k < keep.Count; k++)
+            {
+                int d = start > keep[k].End ? start - keep[k].End : keep[k].Start > end ? keep[k].Start - end : 0;
+                if (d < distance)
+                {
+                    distance = d;
+                    nearest = k;
+                }
+            }
+
+            (int ks, int ke, long km) = keep[nearest];
+            int size = ke - ks + 1;
+            if (distance > MarkReach * size)
+            {
+                continue;
+            }
+
+            (int dMin, int dMax) = sideways(start, end);
+            (int kMin, int kMax) = sideways(ks, ke);
+            int slack = Math.Max(1, size / 4);
+            if (dMin < kMin - slack || dMax > kMax + slack)
+            {
+                continue;
+            }
+
+            keep[nearest] = (Math.Min(ks, start), Math.Max(ke, end), km + mass);
+        }
+
+        keep.Sort((x, y) => x.Start.CompareTo(y.Start));
+        return keep;
+    }
+
+    // The bands of a horizontal line's box with its marks folded in (see AttachBands).
+    private static List<(int Start, int End, long Mass)> WithMarks(
+        List<(int Start, int End, long Mass)> bands, long bestMass, bool cutIntoLines, ReadOnlySpan<byte> page, int width, int x0, int x1, int y0, int rows, int threshold, bool inkIsBright)
+    {
+        ExtentsAcrossRows(page, width, x0, x1, y0, rows, threshold, inkIsBright, out int[] first, out int[] last);
+        return AttachBands(bands, bestMass, cutIntoLines, rows, (start, end) =>
+        {
+            int min = int.MaxValue, max = -1;
+            for (int r = start; r <= end; r++)
+            {
+                if (first[r] >= 0)
+                {
+                    min = Math.Min(min, first[r]);
+                    max = Math.Max(max, last[r]);
+                }
+            }
+
+            return (min, max);
+        });
+    }
+
+    // For each row of the box: the first and last column with ink (-1 when none).
+    private static void ExtentsAcrossRows(ReadOnlySpan<byte> page, int width, int x0, int x1, int y0, int rows, int threshold, bool inkIsBright, out int[] first, out int[] last)
+    {
+        first = new int[rows];
+        last = new int[rows];
+        for (int r = 0; r < rows; r++)
+        {
+            first[r] = -1;
+            last[r] = -1;
+            ReadOnlySpan<byte> row = page.Slice(((y0 + r) * width) + x0, x1 - x0);
+            for (int x = 0; x < row.Length; x++)
+            {
+                if (inkIsBright ? row[x] > threshold : row[x] <= threshold)
+                {
+                    if (first[r] < 0)
+                    {
+                        first[r] = x;
+                    }
+
+                    last[r] = x;
+                }
+            }
+        }
     }
 
     /// <summary>The frame that reads a column of vertical text as a horizontal line: x = cx - v, y = cy + u, with the column's ink as the line's ink box.</summary>
@@ -563,7 +878,7 @@ internal static class DetectorLines
 
     // The row of the deepest valley in rows [start, end] with at least `least` rows on each side, or -1 when no row is empty enough.
     // A row's depth is its ink over the weaker side's densest row; of equal depths the one nearest the middle wins.
-    private static int Valley(int[] counts, int start, int end, int least)
+    internal static int Valley(int[] counts, int start, int end, int least)
     {
         int cut = -1, centre = (start + end) / 2;
         double bestDepth = double.MaxValue;
@@ -626,7 +941,7 @@ internal static class DetectorLines
     // the page-wide one does not fit the line (see LocalInk), which the line's word boxes must then use too; null otherwise.
     internal static LocalInk? InkBoxes(
         DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, List<LineBox> result, bool? pageIsDarkInk = null,
-        int leftLimit = 0, int rightLimit = int.MaxValue, int typicalBox = 0, List<(double Top, double Bottom)>? neighbours = null, bool[]? cutFlag = null)
+        int leftLimit = 0, int rightLimit = int.MaxValue, int typicalBox = 0, List<(double Top, double Bottom)>? neighbours = null, bool[]? cutFlag = null, bool markSafe = false)
     {
         int x0 = Math.Clamp((int)Math.Floor(line.Left), 0, width), x1 = Math.Clamp((int)Math.Ceiling(line.Right), 0, width);
         int y0 = Math.Clamp((int)Math.Floor(line.Top), 0, height), y1 = Math.Clamp((int)Math.Ceiling(line.Bottom), 0, height);
@@ -718,6 +1033,11 @@ internal static class DetectorLines
                     {
                         bestMass = Math.Max(bestMass, m);
                     }
+                }
+
+                if (markSafe)
+                {
+                    bands = WithMarks(bands, bestMass, cutIntoLines, page, width, x0, x1, y0, rows, threshold, inkIsBright);
                 }
 
                 // The main band, and any other band that holds at least 40% as much ink (two lines the detector joined); a smaller

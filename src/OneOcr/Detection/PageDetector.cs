@@ -66,6 +66,10 @@ internal sealed class PageDetection
 
     /// <summary>Whether the rule chose its own text threshold for this page.</summary>
     public bool RuleApplied { get; init; }
+
+    /// <summary>This detection with <paramref name="lines"/> in place of its lines.</summary>
+    public PageDetection WithLines(List<DetectedLine> lines) =>
+        new() { Lines = lines, Regions = Regions, Quarter = Quarter, OrientationConfidence = OrientationConfidence, Sigma = Sigma, Junk = Junk, RuleApplied = RuleApplied };
 }
 
 /// <summary>Something that finds text lines, layout regions and the orientation of a gray page.</summary>

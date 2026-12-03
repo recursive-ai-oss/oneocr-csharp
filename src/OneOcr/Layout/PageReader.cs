@@ -48,7 +48,7 @@ internal static partial class PageReader
                 junk, respace, digits, separators, cancellationToken, routing);
         }
 
-        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known);
+        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: routing is { IsPlain: false });
         try
         {
             long clock = StageClock.Start();
