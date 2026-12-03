@@ -88,7 +88,8 @@ Word = {
   "confidence": <number>,             calibrated probability the word is exactly right
   "rawConfidence": <number>,          uncalibrated (mean of the characters' largest softmax probability)
   "chars": [ Char, ... ],             optional
-  "quad": [...]                       optional
+  "quad": [...],                      optional
+  "script": <string>                  optional, ISO 15924 code; see "Scripts"
 }
 
 Char = {
@@ -644,6 +645,53 @@ not read exactly, standard-mode fax: 49.8% as read before, 15.5% after the stret
 pass 12.2%, three 10.6%). Fine-mode fax is not smoothed because it is not stretched: smoothing every 1-bit page raised its misses from 1.3% to
 1.5%. Resolution alone is not the cause of the low-DPI misses: stretching every page below 270 dpi to 300 dpi changed scans by under 0.1
 point (200-dpi scans stay at 9.5%), so there is no scale step.
+
+## Scripts
+
+A page can be read by several recognizers: the Latin, Greek and Cyrillic one and any number of **family** recognizers (CJK, Arabic, Hebrew,
+Indic ...) whose container lists their `scripts` (`model-container-v1.md`). An engine with only the first one reads and routes exactly as
+before; nothing in this section applies to it, and its pages carry no `script` member.
+
+**Routing.** `OcrOptions.Languages` (BCP 47 tags, validated as tags; null or empty means no restriction) names the scripts a call reads: each tag maps
+to its scripts (`ja` Hani, Hira, Kana; `zh` Hani; `ko` Hang, Hani; `ar`, `fa`, `ur` Arab; `he` Hebr; `hi` Deva; ... and `en`, `fr` ... Latn; a tag with
+an explicit script subtag such as `sr-Latn` uses it). Only recognizers that cover one of those scripts read the page. A tag no installed recognizer covers
+gives a warning (`OCR114`). Per line, an optional script identifier (`IScriptIdentifier`, given the line's pixels) decides the script when its
+confidence is at least 0.5; otherwise the allowed recognizers read the line in install order (the Latin-family one first) and the reading with the
+highest calibrated confidence (words weighted by length) wins, a recognizer after the first being tried only while the best so far is below 0.95.
+A line whose script no allowed recognizer covers is left unread and counted in one `OCR114` warning naming the script; a vertical line with
+no vertical-capable recognizer gives `OCR115`. A line is never read by a recognizer that does not know its script.
+
+**`script` on words.** A word read by a family recognizer carries the ISO 15924 code of its dominant script (see the container spec for the rule);
+words of the Latin-family recognizer carry none. It is written only when set and read leniently (absent means unknown or Latin).
+
+**Word unit for unspaced scripts.** A word ends at a space class of the recognizer's charset. For characters of a script written without spaces
+(Han, Hiragana, Katakana, Thai), a word also ends where the empty stretch between two characters (CTC run to run) is wider than 0.6 em, em being
+2/3 of the line crop height: this is the bound OnePDF uses to cut such text layers into words, so a Chinese line is one word per phrase set apart
+by gaps rather than one word per line or per character. Hangul and every other script are spaced. Where a line mixes scripts
+(`中文 abc`), the same rule applies to the boundary of each pair.
+
+**Logical order.** A family recognizer's characters are in print order, left to right across the crop. For a line with right-to-left letters the
+words are put in logical order with UAX #9 (rules X1-L2 over the line's characters, direction chosen by the majority of strong letters, paired
+brackets mirrored, digits and Latin runs kept in reading order as embedded left-to-right runs); each word's box, quad and characters stay on the ink
+they came from, and `Chars` are kept only when the word's character order did not change. The line is `direction: "rtl"` when its paragraph direction is
+right to left. Text, Markdown and JSON hold logical order everywhere. A word's text is never in print order.
+
+**Vertical lines.** A detector may mark a line as vertical (a column). It is cut as the column turned a quarter turn counter-clockwise (the top of the
+page goes left), which makes it a horizontal line starting at the left whose crop is read like any other; its quad is that frame mapped back to the
+page: P0 at the top of the column's right edge, P1 at the bottom of the right edge, P2 at the bottom of the left edge, P3 at the top of the left edge,
+text running P0 to P1. `vertical` is true on such lines, `direction` is "ltr" (text runs top to bottom).
+
+**Reading order with right-to-left and vertical lines.** The ordinary analysis (see Reading order) reads left to right and top to bottom, so a page
+that has such lines is put into that frame and the result mapped back by index. On a page whose horizontal lines are mostly right to left, the page is
+mirrored left to right: words, which are in logical order, then run left to right in the analysis frame and columns come out right to left, the way an
+Arabic or Hebrew page is read. Vertical lines (columns read top to bottom, columns right to left) are turned a quarter turn counter-clockwise in the
+analysis frame, which makes each column a line and puts the rightmost column at the top. Horizontal and vertical lines of one page are analysed
+apart and their blocks merged by top edge, a horizontal block first on a tie. Tables are not inferred and paragraph splitting is not applied on pages
+or lines of these kinds.
+
+**Latin-only steps.** The word segmenter's joins and splits by frequency, separators from pixels, digit look-alikes, stray accents, the lone-digit and
+sign recovery and the noise filter's rules are defined for Latin, Greek and Cyrillic text and are not applied to lines a family recognizer read.
+Confidence reported for such a line uses the model's own curves.
 
 ## Indented JSON
 

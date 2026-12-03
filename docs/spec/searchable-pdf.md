@@ -28,6 +28,21 @@ word's quad (or box), measured from `O`. With `v` = P0 − P3 (the way up, full 
 has the corners `BL = O + lo·u`, `BR = O + hi·u`, `TL = BL + v`, `TR = BR + v`. All of this happens in page units and is then mapped to
 PDF user space (below).
 
+### Right-to-left and vertical words
+
+A page model holds words in logical order. A word with right-to-left letters is drawn in **print order**, the order a typeset PDF has: the
+word's characters are reordered by UAX #9 for the line's direction (paired brackets mirrored) so that the first glyph is at the left of the
+frame, and the text object is wrapped in marked content `/Span <</ActualText (logical text)>> BDC ... EMC`. Extraction and copy therefore
+return the logical text whether a reader follows the marked content or reads glyph order as a typesetter's bidi pass does (measured: OnePDF
+returns the logical text, words in page-model order). The glyph advances are uniform, so the word's width is spread evenly over its glyphs.
+Words are still written in the page's reading order, so a right-to-left line's first word is the rightmost on the page.
+
+A vertical line carries a `quad` in the frame of its crop, the column turned a quarter turn counter-clockwise (P0 at the top of the column's
+right edge, P1 at its bottom, text running from P0 down to P1). The word frame rules above apply unchanged in that frame: the text matrix
+runs the baseline down the page and the glyphs' up direction points right. Extraction groups an axis-aligned reader's lines on x, so a
+vertical word comes back as its own item; the text of a column is complete and each item lies inside the column's frame (tested). Columns are
+written right to left.
+
 ### User space
 
 `OcrPage.ToPdf` (`x' = A x + C y + E`, `y' = B x + D y + F`) maps page units to user space for a page that came from a PDF. For a page made from

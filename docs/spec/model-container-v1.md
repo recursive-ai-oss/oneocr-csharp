@@ -40,10 +40,12 @@ The manifest is strict JSON: no comments, no trailing commas, no duplicate membe
       "Greek": { "x": [0.0, 1.0], "y": [0.0, 1.0] }
     }
   },
+  "scripts": ["Latn", "Grek", "Cyrl"],
   "provenance": { }
 }
 ```
 
+- `scripts` (optional, `crnn-v0` recognizers): the scripts the model reads, as ISO 15924 four-letter codes (first letter upper case, three lower case: `Latn`, `Hani`, `Arab`, `Hebr`, `Deva`, ...). A reader rejects a non-array, an empty array, a non-string entry, a malformed or repeated code, and more than 32 entries. Absent means `["Latn", "Grek", "Cyrl"]`, which is what every file before this member reads. A model whose list holds `Latn` is a Latin-family model: it gets the Latin page steps (word joins, separators, noise rules). Any other model is a family model, and a page can be read with several of them (see `oneocr-page-v1.md`, "Scripts"). Charsets are per model; `charset-v1` never changes, and a family has its own charset file with its own index order.
 - `architecture` names the layer graph (below); a reader rejects any it doesn't know.
 - `input`: line crops are grayscale, scaled to `height` keeping aspect ratio; a pixel `p` in 0–255 becomes `x = p / 255` (`1 - p / 255` when `invert`), then `(x - mean) / std`, all in float32 with a correctly rounded division. `channels` is 1 for `crnn-v0`; `std` is positive.
 - `charset`: the output classes in order. Index 0 is the CTC blank; its text is a placeholder (the exporter writes `<blank>`) and is never output. Each other entry is a non-empty NFC string, usually one code point; entries, the blank placeholder included, are unique. (Readers do not check NFC; they check emptiness, uniqueness and length.)
@@ -125,7 +127,7 @@ A recognizer says how sure it is per character; users want the probability that 
 
 **Raw word confidence** (`"raw": "word-mean-max-run"`, the only value defined; any other is an error): the words of a line are the maximal sequences of runs whose characters are not whitespace. A character is whitespace when its charset entry is non-empty and consists only of whitespace code units (`char.IsWhiteSpace`-style: U+0020, U+00A0, U+2003 and the other Unicode White_Space characters). Spaces are not part of any word; a line with no non-space run has no words. The raw confidence of a word is the **mean** of its runs' probabilities, summed left to right in float32 and divided by the number of runs. A whole line's raw confidence (`RecognizedLine.Confidence`) uses the same rule over every run of the line, spaces included; it is 0 for an empty line.
 
-**Script of a word.** Count the word's letters (Unicode categories L*, by code point) in three groups: Greek (U+0370–03FF, U+1F00–1FFF), Cyrillic (U+0400–052F, U+1C80–1C8F, U+2DE0–2DFF, U+A640–A69F), Latin (every other letter). The script with the most letters wins; ties go to the first of Latin, Greek, Cyrillic. A word with no letters (digits, punctuation, symbols) is Latin.
+**Script of a word.** Count the word's letters (Unicode categories L*, by code point) in three groups: Greek (U+0370–03FF, U+1F00–1FFF), Cyrillic (U+0400–052F, U+1C80–1C8F, U+2DE0–2DFF, U+A640–A69F), Latin (every other letter). The script with the most letters wins; ties go to the first of Latin, Greek, Cyrillic. A word with no letters (digits, punctuation, symbols) is Latin. For a recognizer whose `scripts` lists others, the groups are the Unicode script of each letter (`Script` property, Unicode 17; Han, Hiragana, Katakana, Hangul, Arabic, Hebrew and the Indic scripts each their own code, Common and Inherited characters not counted); the most letters wins, ties go to the first of the model's `scripts`, and a word with no letters takes the model's first script. The curve used is the one keyed by that code (`Latn` and `Latin` are the same key).
 
 **Calibrated word confidence.** The manifest member:
 
@@ -133,7 +135,7 @@ A recognizer says how sure it is per character; users want the probability that 
 "calibration": { "raw": "word-mean-max-run", "scripts": { "Latin": { "x": [...], "y": [...] }, "Greek": {...}, "Cyrillic": {...} } }
 ```
 
-* `scripts` is an object whose names are exactly `Latin`, `Greek` or `Cyrillic` (case-sensitive, no duplicates). Any other name is an error. A script may be missing; its calibrated confidence is then its raw confidence. `scripts` may be empty.
+* `scripts` is an object whose names are `Latin`, `Greek` or `Cyrillic`, or an ISO 15924 code (`Latn`, `Grek`, `Cyrl`, `Hani`, `Hira`, `Kana`, `Hang`, `Arab`, `Hebr`, `Deva`, ...) (case-sensitive, no duplicates; a long name and its code are the same script, so both together are a duplicate). Any other name is an error. A family model's curves are keyed by code. A script may be missing; its calibrated confidence is then its raw confidence. `scripts` may be empty.
 * Each script has `x` and `y`, JSON arrays of numbers of equal length, between 1 and 64 knots (more is a limit error, `MaxCalibrationKnots`).
 * `x` is strictly increasing and every value is in [0, 1]; `y` is non-decreasing and every value is in [0, 1]. Numbers are IEEE doubles.
 * A version 1 file must have the `calibration` object; the reader rejects a file without it.
