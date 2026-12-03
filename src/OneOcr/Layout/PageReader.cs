@@ -76,7 +76,9 @@ internal static partial class PageReader
 
             void Probe(ScriptRouting probe)
             {
-                LocatedPage probed = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: false);
+                // The page rules for columns of vertical text run here too: without them a vertical page shows the identifier horizontal pieces
+                // of columns, which no vote can read.
+                LocatedPage probed = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
                 try
                 {
                     List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
