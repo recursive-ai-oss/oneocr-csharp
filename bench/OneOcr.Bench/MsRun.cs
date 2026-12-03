@@ -18,7 +18,7 @@ internal static class MsRun
 {
     public static int Run(Dictionary<string, string> o)
     {
-        string root = o.TryGetValue("root", out string? r) ? r : throw new ArgumentException("missing --root");
+        string root = o.TryGetValue("root", out string? r) ? r : o.ContainsKey("lines") ? string.Empty : throw new ArgumentException("missing --root");
         string outRoot = o.TryGetValue("out", out string? ou) ? ou : throw new ArgumentException("missing --out");
         int degree = o.TryGetValue("degree", out string? d) ? int.Parse(d, CultureInfo.InvariantCulture) : 0;
         bool resume = o.ContainsKey("resume");
@@ -39,6 +39,11 @@ internal static class MsRun
             {
                 engine = engine.WithRecognizer(f);
             }
+        }
+
+        if (o.ContainsKey("lines"))
+        {
+            return RunLines(o, engine, degree);
         }
 
         double loadMs = clock.Elapsed.TotalMilliseconds;
@@ -81,6 +86,86 @@ internal static class MsRun
             Console.WriteLine($"{set}: {times.Count} pages, {(times.Count == 0 ? 0 : times.Average(t => t.Ms)):F0} ms/page");
         }
 
+        return 0;
+    }
+
+    // --lines PACKDIR --set NAME --lang TAG [--count N]: reads line crops of a training-style pack (labels.jsonl + clean.u8: 8-bit rows, w*h bytes at
+    // `off`) through the page stage, ten to a page with a white margin, and writes the same files as a page run plus
+    // <out>/<set>/truth/<id>.txt and <out>/manifest.json, so ms_units.py can pair units with outcomes. N lines are taken at an even stride.
+    private static int RunLines(Dictionary<string, string> o, OcrEngine engine, int degree)
+    {
+        string pack = o["lines"], set = o.TryGetValue("set", out string? sn) ? sn : throw new ArgumentException("missing --set");
+        string lang = o.TryGetValue("lang", out string? ln) ? ln : throw new ArgumentException("missing --lang");
+        int count = o.TryGetValue("count", out string? c) ? int.Parse(c, CultureInfo.InvariantCulture) : 400;
+        string outRoot = o["out"];
+        string outDir = Path.Combine(outRoot, set), truthDir = Path.Combine(outDir, "truth");
+        Directory.CreateDirectory(truthDir);
+        string[] labels = File.ReadAllLines(Path.Combine(pack, "labels.jsonl"));
+        using FileStream data = File.OpenRead(Path.Combine(pack, "clean.u8"));
+        const int Margin = 60, PerPage = 10;
+        int step = Math.Max(1, labels.Length / count);
+        int done = 0, pageNo = 0;
+        var batch = new List<(byte[] Crop, int W, int H, string Text)>();
+        for (int i = 0; i <= labels.Length; i += step)
+        {
+            if (i < labels.Length && done < count)
+            {
+                using JsonDocument doc = JsonDocument.Parse(labels[i]);
+                JsonElement e = doc.RootElement;
+                int w = e.GetProperty("w").GetInt32(), h = e.GetProperty("h").GetInt32();
+                if (!(e.TryGetProperty("vertical", out JsonElement v) && v.GetBoolean()))
+                {
+                    var crop = new byte[w * h];
+                    data.Seek(e.GetProperty("off").GetInt64(), SeekOrigin.Begin);
+                    data.ReadExactly(crop);
+                    batch.Add((crop, w, h, e.GetProperty("text").GetString()!));
+                    done++;
+                }
+            }
+
+            if (batch.Count == 0 || (batch.Count < PerPage && i < labels.Length && done < count))
+            {
+                continue;
+            }
+
+            // A page of up to ten lines, as the page stage sees them in a document: white ground, a margin, a gap of half a line between lines.
+            int pw = batch.Max(static b => b.W) + (2 * Margin), ph = (2 * Margin) + batch.Sum(static b => b.H + (b.H / 2));
+            var px = new Gray8[pw * ph];
+            Array.Fill(px, new Gray8(255));
+            int top = Margin;
+            foreach ((byte[] crop, int w, int h, _) in batch)
+            {
+                bool dark = crop.Average(static b => (double)b) < 128;
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        byte b = crop[(y * w) + x];
+                        px[((top + y) * pw) + Margin + x] = new Gray8(dark ? (byte)(255 - b) : b);
+                    }
+                }
+
+                top += h + (h / 2);
+            }
+
+            string id = $"{set}-{pageNo++:D4}";
+            OcrPage page = engine.Ocr(Image.FromPixels<Gray8>(px, pw, ph), new OcrOptions { MaxDegreeOfParallelism = degree, Languages = [lang] });
+            File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(truthDir, id + ".txt"), string.Join('\n', batch.Select(static b => b.Text)), new UTF8Encoding(false));
+            WriteSidecar(Path.Combine(outDir, id + ".json"), page);
+            if (page.Words.Count == 0)
+            {
+                Console.WriteLine($"{id}: nothing read ({pw}x{ph}); " + string.Join("; ", page.Diagnostics.Select(static d => d.Code + " " + d.Message)));
+            }
+
+            batch.Clear();
+        }
+
+        string manifest = Path.Combine(outRoot, "manifest.json");
+        var sets = File.Exists(manifest) ? JsonDocument.Parse(File.ReadAllText(manifest)).RootElement.GetProperty("sets").EnumerateObject().ToDictionary(static p => p.Name, static p => p.Value.GetProperty("lang").GetString()!) : [];
+        sets[set] = lang;
+        File.WriteAllText(manifest, "{\"sets\":{" + string.Join(",", sets.Select(static p => "\"" + p.Key + "\":{\"lang\":\"" + p.Value + "\"}")) + "}}");
+        Console.WriteLine($"{set}: {done} lines on {pageNo} pages");
         return 0;
     }
 
