@@ -11,6 +11,7 @@ the text is NFC. Every label is the string the generator drew, never an OCR read
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
@@ -92,8 +93,14 @@ def label_of(drawn: str) -> str:
     return "".join(c for c in drawn if c not in FORMAT_CHARS)
 
 
+def is_calib_article(corpus: str, page: int) -> bool:
+    """One article in ten of the training split is set aside for calibration (its own text split: the recognizer never trains on it and it is
+    not a dev or sealed article either)."""
+    return int(hashlib.sha256(f"calib:{corpus}:{page}".encode()).hexdigest()[:8], 16) % 10 == 0
+
+
 class Corpus:
-    """Paragraphs of one language and split, loaded once."""
+    """Paragraphs of one language and split (train, calib, dev, sealed), loaded once."""
 
     def __init__(self, lang: Lang, split: str):
         self.lang = lang
@@ -102,13 +109,17 @@ class Corpus:
         with open(path, encoding="utf-8") as f:
             for line in f:
                 r = json.loads(line)
-                if r["split"] == split:
+                s = r["split"]
+                if s == "train":
+                    s = "calib" if is_calib_article(lang.corpus, r["page"]) else "train"
+                if s == split:
                     self.paras.append(format_text(r["text"]))
         if not self.paras:
             raise RuntimeError(f"no {split} paragraphs for {lang.code} in {path}")
         charset = charset_ms.load(HERE / "data" / f"charset-{lang.family}-v1.txt")
         self.charset = set(charset[1:])
         self.classes = [c for c in charset[1:] if unicodedata.category(c)[0] in "LM" and not c.isascii()]
+        self.symbols = [c for c in charset[1:] if unicodedata.category(c)[0] in "PS"]
 
 
 def window(rng: random.Random, para: str, lang: Lang) -> str:
@@ -185,6 +196,20 @@ def uniform_text(rng: random.Random, corpus: Corpus) -> str:
     return s
 
 
+def symbols_text(rng: random.Random, corpus: Corpus) -> str:
+    """Punctuation, currency, arrows and brackets among digits and Latin letters, so the symbol classes the wiki text lacks are seen."""
+    pool = corpus.symbols
+    parts = []
+    for _ in range(rng.randint(2, 7)):
+        r = rng.random()
+        parts.append(rng.choice(pool) if r < 0.55 else str(rng.randint(0, 999)) if r < 0.8 else rng.choice(LATIN_WORDS))
+    if rng.random() < 0.4:
+        o, c = rng.choice(["()", "[]", "{}", "<>", "\u300c\u300d" if corpus.lang.family == "cjk" else "\u00ab\u00bb"])
+        parts.insert(0, o)
+        parts.append(c)
+    return ("" if rng.random() < 0.4 else " ").join(parts)
+
+
 def sample_line(rng: random.Random, corpus: Corpus, mix: dict[str, float]) -> tuple[str, str]:
     """(drawn text, source kind)."""
     lang = corpus.lang
@@ -200,6 +225,8 @@ def sample_line(rng: random.Random, corpus: Corpus, mix: dict[str, float]) -> tu
         t = mixed_text(rng, para, lang)
     elif kind == "uniform":
         t = uniform_text(rng, corpus)
+    elif kind == "symbols":
+        t = symbols_text(rng, corpus)
     elif kind == "short":
         t = " ".join(para.split(" ")[: rng.randint(1, 2)]) if lang.spaced else para[: rng.randint(1, 4)]
     else:

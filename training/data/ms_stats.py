@@ -31,7 +31,32 @@ def counts(lang: str) -> Counter:
     return c
 
 
+def is_han(ch: str) -> bool:
+    return 0x3400 <= ord(ch) <= 0x9FFF or 0x20000 <= ord(ch) <= 0x2FA1F
+
+
+def cjk_corpus(target: float = 0.9999) -> None:
+    """Writes data/cjk_corpus_classes.txt: per language, the commonest ideographs that make up `target` of its ideograph occurrences in the
+    training paragraphs (the dev and sealed article splits are not read)."""
+    lines = [f"# ideographs covering {target} of the training-text ideograph occurrences per language; written by data.ms_stats --cjk-corpus"]
+    for code in ("zh-Hans", "zh-Hant", "ja", "ko"):
+        c = counts(code)
+        han = [(ch, n) for ch, n in c.most_common() if is_han(ch)]
+        total, acc, keep = sum(n for _, n in han), 0, []
+        for ch, n in han:
+            if acc / total >= target:
+                break
+            acc += n
+            keep.append(ch)
+        lines.append(f"{code}\t{''.join(keep)}")
+        print(code, "ideograph occurrences", total, "distinct", len(han), "kept", len(keep), flush=True)
+    (HERE / "cjk_corpus_classes.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    charset_ms.build()
+
+
 def main() -> None:
+    if "--cjk-corpus" in sys.argv:
+        cjk_corpus()
     if "--hangul-extra" in sys.argv:
         ks = charset_ms.hangul(False)
         c = counts("ko")

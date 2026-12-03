@@ -175,11 +175,46 @@ def table(a) -> None:
         Path(a.json).write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
 
 
+def selftest(root: Path) -> None:
+    """Truth against itself must score 0, against nothing 1, against a copy with a known share of characters replaced about that share;
+    folded renderings (Arabic presentation forms, other digit scripts, full-width forms) must cost nothing."""
+    import random
+    import tempfile
+
+    cases = {"ms-ar-clean": "ar", "ms-he-mixed": "he", "ms-hi-scan": "hi", "ms-ko-clean": "ko", "ms-zhhans-clean": "zh-Hans", "ms-ja-vertical": "ja"}
+    rng = random.Random(7)
+    for name, lang in cases.items():
+        td = root / name / "truth"
+        with tempfile.TemporaryDirectory() as tmp:
+            same, noisy = Path(tmp) / "same", Path(tmp) / "noisy"
+            same.mkdir()
+            noisy.mkdir()
+            for t in sorted(td.glob("*.txt")):
+                s = t.read_text(encoding="utf-8")
+                (same / t.name).write_text(s, encoding="utf-8")
+                pool = [c for c in s if not c.isspace()]
+                (noisy / t.name).write_text("".join(rng.choice(pool) if (not c.isspace() and rng.random() < 0.05) else c for c in s), encoding="utf-8")
+            r0, r1, r2 = (score_dir(td, d, lang) for d in (same, Path(tmp) / "missing", noisy))
+            assert r0["cer"] == 0 and r0["order"] == 0 and (r0["wer"] in (0, None)), (name, r0)
+            assert abs(r1["cer"] - 1.0) < 1e-9, (name, r1)
+            assert 0.02 < r2["cer"] < 0.08, (name, r2)
+            print(f"{name}: same cer {r0['cer']:.4f}, empty {r1['cer']:.4f}, 5% substitutions {r2['cer']:.4f} (wer {r2['wer']}, order {r2['order']:.4f})")
+    # renderings that must fold
+    assert normalize_ms("١٢٣ ﺍﻟﻣطر", "ar") == normalize_ms("123 المطر", "ar")
+    assert normalize_ms("ＡＢ１ あ", "ja") == normalize_ms("AB1あ", "ja")
+    assert normalize_ms("שָׁלוֹם", "he") == normalize_ms("שלום", "he")
+    assert normalize_ms("१२३", "hi") == ["123"]
+    print("normalisation folds: ok")
+
+
 def main() -> None:
     import argparse
 
     argv = sys.argv[1:]
     ap = argparse.ArgumentParser()
+    if argv and argv[0] == "selftest":
+        selftest(Path(argv[1]))
+        return
     if argv and argv[0] == "table":
         ap.add_argument("cmd")
         ap.add_argument("--truth-root", required=True)

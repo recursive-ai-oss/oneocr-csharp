@@ -7,6 +7,8 @@ repo: google/fonts
 commit: e7db6ca603fd4862010383ff17ffd6cc4ffac1c0
 max_files_per_family: 3
 never: []
+# kept out of the line and page generators (fonts.py still lists the family): bpmfiansui draws zhuyin beside each character, ink the label does not contain
+excluded: [bpmfiansui]
 families:
   train:
   - notoserifsc

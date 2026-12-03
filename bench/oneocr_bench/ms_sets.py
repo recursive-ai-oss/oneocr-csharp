@@ -213,6 +213,34 @@ def overlap(a) -> None:
                       "shared_font_families": len(fa & fb)}))
 
 
+def merge(a) -> None:
+    """Moves the sets of several partial cuts (run side by side) into one directory and writes its manifest."""
+    root = Path(a.dir)
+    top: dict = {}
+    for part in sorted(root.glob("part*")):
+        pm = json.loads((part / "manifest.json").read_text())
+        top.setdefault("name", pm["name"])
+        top.setdefault("split", pm["split"])
+        for k in ("chromium", "pillow", "numpy"):
+            top.setdefault(k, pm.get(k))
+        top.setdefault("sets", {})
+        for d in sorted(part.glob("ms-*")):
+            m = json.loads((d / "manifest.json").read_text())
+            top["sets"][d.name] = {k: m[k] for k in ("lang", "script", "category", "count", "font_split")}
+            d.rename(root / d.name)
+        for p in [part / "manifest.json", part / ".tmp"]:
+            if p.is_dir():
+                import shutil
+
+                shutil.rmtree(p)
+            elif p.exists():
+                p.unlink()
+        part.rmdir()
+    top["sets"] = dict(sorted(top["sets"].items()))
+    (root / "manifest.json").write_text(json.dumps(top, ensure_ascii=False, indent=1) + "\n")
+    print(len(top["sets"]), "sets")
+
+
 def lock(a) -> None:
     root = Path(a.dir)
     sums = []
@@ -242,6 +270,9 @@ def main() -> None:
     o.add_argument("dir_a")
     o.add_argument("dir_b")
     o.set_defaults(f=overlap)
+    g = sub.add_parser("merge")
+    g.add_argument("dir")
+    g.set_defaults(f=merge)
     k = sub.add_parser("lock")
     k.add_argument("dir")
     k.set_defaults(f=lock)

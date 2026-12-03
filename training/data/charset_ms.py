@@ -64,11 +64,28 @@ def codec_chars(codec: str, leads: range, trails: range, ideographs_only: bool =
     return out
 
 
-def han() -> set[str]:
+def han_full() -> set[str]:
+    """Every ideograph of the three standards (about 16k): the uncut draft."""
     gb = codec_chars("gb2312", range(0xB0, 0xF8), range(0xA1, 0xFF))
     big5 = codec_chars("big5", range(0xA4, 0xFA), range(0x40, 0xFF))
     jis = codec_chars("shift_jis", list(range(0x88, 0xA0)) + list(range(0xE0, 0xEB)), range(0x40, 0xFD))
     return gb | big5 | jis
+
+
+def corpus_classes() -> set[str]:
+    """Characters of the per-language lists that cover 99.99% of the non-ASCII corpus text (data/cjk_corpus_classes.txt, written by ms_stats)."""
+    p = HERE / "cjk_corpus_classes.txt"
+    return {c for line in p.read_text(encoding="utf-8").splitlines() if not line.startswith("#") for c in line.split("\t", 1)[-1] if _keep(ord(c))} if p.exists() else set()
+
+
+def han() -> set[str]:
+    """The ideograph classes: the frequent level of each national standard (GB 2312 level 1, Big5 frequently used, JIS X 0208 level 1) plus
+    whatever the per-language corpus lists need for 99.99% coverage. This keeps the CJK output layer near 10k classes."""
+    gb1 = codec_chars("gb2312", range(0xB0, 0xD8), range(0xA1, 0xFF))
+    big5 = codec_chars("big5", range(0xA4, 0xC6), range(0x40, 0xFF)) | codec_chars("big5", [0xC6], range(0x40, 0x7F))
+    jis1 = codec_chars("euc_jp", range(0xB0, 0xD0), range(0xA1, 0xFF))
+    corpus = {c for c in corpus_classes() if 0x3400 <= ord(c) <= 0x9FFF or 0x20000 <= ord(c) <= 0x2FA1F}
+    return gb1 | big5 | jis1 | corpus
 
 
 def hangul(all_syllables: bool) -> set[str]:
@@ -93,7 +110,8 @@ def scripts(all_hangul: bool = False) -> dict[str, dict[str, list[str]]]:
     hani = sorted(han(), key=ord)
     cjk_punct = rng((0x3000, 0x303F), (0xFF01, 0xFF5E), (0xFFE0, 0xFFE5), (0x2460, 0x2473), (0x2160, 0x216B), (0x2170, 0x217B),
                     (0x25A0, 0x25CF), (0x2605, 0x2606), (0x203B, 0x203B), (0x2025, 0x2025), (0x2032, 0x2033), (0x2103, 0x2103),
-                    (0x00B2, 0x00B3), (0x2227, 0x2228), (0x2260, 0x2261), (0x2264, 0x2265))
+                    (0x00B2, 0x00B3), (0x2227, 0x2228), (0x2260, 0x2261), (0x2264, 0x2265), (0x30FB, 0x30FB), (0x2027, 0x2027), (0x2500, 0x2500), (0x2015, 0x2015), (0x2010, 0x2010),
+                    (0xFF61, 0xFF65), (0x266A, 0x266A), (0x226A, 0x226B), (0x2194, 0x2194), (0x223C, 0x223C), (0x2640, 0x2642), (0x318D, 0x318D))
     cjk_punct = [c for c in cjk_punct if c not in {"\u3000"} and c not in COMMON]
     hira = rng((0x3041, 0x3096), (0x309D, 0x309E))
     kata = rng((0x30A1, 0x30FA), (0x30FC, 0x30FE), (0xFF66, 0xFF9F), (0x31F0, 0x31FF))

@@ -1,7 +1,8 @@
 """Multi-script line generator: clean packs for the GPU degradation stage, exact truth in logical order.
 
-  uv run python -m gen.ms_lines CONFIG OUT [SET ...]       # render the sets of a config into OUT/<set>/{clean.u8, labels.jsonl}
+  uv run python -m gen.ms_lines CONFIG OUT [SET ...]       # render the sets of a config into OUT/<set>[-sNN]/{clean.u8, labels.jsonl, RUN.json}
   uv run python -m gen.ms_lines sheet OUT SET [N]           # contact sheet (OUT/<set>/sheet.png and sheet.txt with the labels)
+  uv run python -m gen.ms_lines stats OUT FAMILY SET...     # class coverage of the packs of the named sets against a family's charset
 
 The output format is the Latin pipeline's clean pack (black text on white, height 48, rows concatenated in clean.u8, one JSON per line in
 labels.jsonl) plus language, script, font, direction and seed fields, so degrade.materialize and train.data.PackSet read it unchanged.
@@ -55,9 +56,10 @@ class FontBook:
         spec = yaml.safe_load((HERE / "data" / "font_families_ms.yaml").read_text(encoding="utf-8"))
         manifest = yaml.safe_load((HERE / "data" / "fonts_ms.yaml").read_text(encoding="utf-8"))["fonts"]
         self.groups = spec["scripts"]
+        excluded = set(spec.get("excluded") or [])  # families that draw ink the label does not contain (annotation fonts)
         self.files: dict[str, list[dict]] = {}
         for f in manifest:
-            if "Italic" in f["file"]:
+            if "Italic" in f["file"] or f["family"] in excluded:
                 continue
             self.files.setdefault(f["family"], []).append(f)
         self._cov: dict[str, frozenset[int]] = {}
@@ -185,40 +187,55 @@ def run_chunk(idxs: list[int]) -> list[dict | None]:
 
 
 def build(cfg_path: str, out: Path, only: set[str]) -> None:
+    """A set of more than `shard` lines (default 20,000) is written as packs `<set>-s00`, `<set>-s01`, ...: a pack that has its RUN.json is finished,
+    so an interrupted run resumes at the next shard. Line `idx` is the same line whatever the sharding (its randomness depends on the set name
+    and idx only)."""
     cfg = yaml.safe_load(Path(cfg_path).read_text(encoding="utf-8"))
+    shard = int(cfg.get("shard", 20000))
     for name, spec in cfg["sets"].items():
         if only and name not in only:
             continue
-        lang = LANGS[spec["lang"]]
-        d = out / name
-        d.mkdir(parents=True, exist_ok=True)
-        n = int(os.environ.get("MS_N", spec["n"]))
-        chunks = [list(range(s, min(s + 200, n))) for s in range(0, n, 200)]
-        with mp.get_context("fork").Pool(int(os.environ.get("MS_JOBS", "8")), initializer=init, initargs=(cfg_path, name)) as pool, \
-                open(d / "clean.u8", "wb") as binf, open(d / "labels.jsonl", "w", encoding="utf-8") as lab:
-            off, done, skipped = 0, 0, 0
-            for res in pool.imap(run_chunk, chunks):  # ordered, so the pack is the same whatever the worker count
-                for r in res:
-                    if r is None:
-                        skipped += 1
-                        continue
-                    pix = r.pop("pix")
-                    raw = pix.tobytes()
-                    binf.write(raw)
-                    row = {"id": f"{name}-{r['idx']:07d}", "text": r["text"], "w": pix.shape[1], "h": HEIGHT, "off": off, "font": r["font"],
-                           "sha256": hashlib.sha256(raw).hexdigest(), "lang": lang.code, "script": lang.script, "rtl": lang.rtl,
-                           "vertical": r["vertical"], "family": r["family"], "src": r["kind"], "fonts": spec["fonts"], "texts": spec["texts"]}
-                    if r["drawn"]:
-                        row["drawn"] = r["drawn"]
-                    if r["variation"]:
-                        row["variation"] = r["variation"]
-                    lab.write(json.dumps(row, ensure_ascii=False) + "\n")
-                    off += len(raw)
-                    done += 1
-        (d / "RUN.json").write_text(json.dumps({"config": os.path.basename(cfg_path), "seed": cfg["seed"], "set": name, "spec": spec, "lines": done,
-                                                "skipped": skipped, "pack_sha256": sha_file(d / "clean.u8"), "labels_sha256": sha_file(d / "labels.jsonl"),
-                                                "pillow": Image.__version__, "numpy": np.__version__}, indent=1, ensure_ascii=False) + "\n")
-        print(f"{name}: {done} lines, {skipped} skipped", flush=True)
+        n_all = int(os.environ.get("MS_N", spec["n"]))
+        for k, lo in enumerate(range(0, n_all, shard) if n_all > shard else [0]):
+            hi = min(lo + shard, n_all)
+            pack = f"{name}-s{k:02d}" if n_all > shard else name
+            if (out / pack / "RUN.json").exists():
+                print(pack, "done already", flush=True)
+                continue
+            build_pack(cfg, cfg_path, name, pack, spec, range(lo, hi), out)
+
+
+def build_pack(cfg: dict, cfg_path: str, name: str, pack: str, spec: dict, rows: range, out: Path) -> None:
+    lang = LANGS[spec["lang"]]
+    d = out / pack
+    d.mkdir(parents=True, exist_ok=True)
+    chunks = [list(range(s, min(s + 200, rows.stop))) for s in range(rows.start, rows.stop, 200)]
+    with mp.get_context("fork").Pool(int(os.environ.get("MS_JOBS", "8")), initializer=init, initargs=(cfg_path, name)) as pool, \
+            open(d / "clean.u8", "wb") as binf, open(d / "labels.jsonl", "w", encoding="utf-8") as lab:
+        off, done, skipped = 0, 0, 0
+        for res in pool.imap(run_chunk, chunks):  # ordered, so the pack is the same whatever the worker count
+            for r in res:
+                if r is None:
+                    skipped += 1
+                    continue
+                pix = r.pop("pix")
+                raw = pix.tobytes()
+                binf.write(raw)
+                row = {"id": f"{name}-{r['idx']:07d}", "text": r["text"], "w": pix.shape[1], "h": HEIGHT, "off": off, "font": r["font"],
+                       "sha256": hashlib.sha256(raw).hexdigest(), "lang": lang.code, "script": lang.script, "rtl": lang.rtl,
+                       "vertical": r["vertical"], "family": r["family"], "src": r["kind"], "fonts": spec["fonts"], "texts": spec["texts"]}
+                if r["drawn"]:
+                    row["drawn"] = r["drawn"]
+                if r["variation"]:
+                    row["variation"] = r["variation"]
+                lab.write(json.dumps(row, ensure_ascii=False) + "\n")
+                off += len(raw)
+                done += 1
+    (d / "RUN.json").write_text(json.dumps({"config": os.path.basename(cfg_path), "seed": cfg["seed"], "set": name, "pack": pack, "first_index": rows.start,
+                                            "spec": spec, "lines": done,
+                                            "skipped": skipped, "pack_sha256": sha_file(d / "clean.u8"), "labels_sha256": sha_file(d / "labels.jsonl"),
+                                            "pillow": Image.__version__, "numpy": np.__version__}, indent=1, ensure_ascii=False) + "\n")
+    print(f"{pack}: {done} lines, {skipped} skipped", flush=True)
 
 
 def sha_file(p: Path) -> str:
@@ -244,9 +261,42 @@ def sheet(out: Path, name: str, n: int = 40) -> None:
     (d / "sheet.txt").write_text("\n".join(f"{i}\t{r['family']}\t{'V' if r['vertical'] else ''}\t{r['text']}" for i, r in enumerate(rows)) + "\n", encoding="utf-8")
 
 
+def stats(out: Path, prefix: str) -> dict:
+    """Lines, characters, fonts and class frequencies over the packs of the sets whose name starts with `prefix` (e.g. `zhhans_train`)."""
+    from collections import Counter
+
+    chars: Counter = Counter()
+    fonts: set[str] = set()
+    lines, widths, vertical = 0, 0, 0
+    for d in sorted(out.glob(f"{prefix}*")):
+        if not (d / "RUN.json").exists():
+            continue
+        for line in (d / "labels.jsonl").open(encoding="utf-8"):
+            r = json.loads(line)
+            chars.update(r["text"])
+            fonts.add(r["family"])
+            lines += 1
+            widths += r["w"]
+            vertical += bool(r["vertical"])
+    return {"set": prefix, "lines": lines, "chars": sum(chars.values()), "mean_chars": round(sum(chars.values()) / max(lines, 1), 2),
+            "mean_width": round(widths / max(lines, 1)), "vertical": vertical, "font_families": len(fonts), "classes_seen": len(chars), "counts": chars}
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a and a[0] == "sheet":
+    if a and a[0] == "stats":  # stats OUT FAMILY SET_PREFIX...: class coverage of the training sets of a family
+        from collections import Counter
+
+        total: Counter = Counter()
+        for pre in a[3:]:
+            s = stats(Path(a[1]), pre)
+            total.update(s.pop("counts"))
+            print(json.dumps(s, ensure_ascii=False))
+        cs = charset_ms.load(HERE / "data" / f"charset-{a[2]}-v1.txt")[1:]
+        freq = [total.get(c, 0) for c in cs]
+        print(json.dumps({"family": a[2], "classes": len(cs), "unseen": sum(f == 0 for f in freq), "under_10": sum(f < 10 for f in freq),
+                          "under_50": sum(f < 50 for f in freq), "under_200": sum(f < 200 for f in freq), "chars": sum(freq)}))
+    elif a and a[0] == "sheet":
         sheet(Path(a[1]), a[2], int(a[3]) if len(a) > 3 else 40)
     else:
         build(a[0], Path(a[1]), set(a[2:]))

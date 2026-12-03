@@ -1,10 +1,10 @@
 {
  "cjk": {
-  "classes_with_blank": 19354,
+  "classes_with_blank": 12419,
   "by_script": {
-   "Zyyy": 353,
+   "Zyyy": 372,
    "Latn": 52,
-   "Hani": 16281,
+   "Hani": 9327,
    "Hira": 88,
    "Kana": 167,
    "Hang": 2412
