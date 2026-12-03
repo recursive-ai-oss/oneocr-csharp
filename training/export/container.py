@@ -36,6 +36,8 @@ def write_container(path: str | Path, manifest: dict, tensors: dict[str, np.ndar
     keys = ["architecture", "name", "version", "license", "input", "charset", "config"]
     if version == 1:
         keys.append("calibration")
+        if "scripts" in manifest:  # family recognizers name the ISO 15924 scripts they read
+            keys.append("scripts")
     full = {k: manifest[k] for k in keys}
     full["tensors"] = entries
     full["provenance"] = manifest.get("provenance", {})

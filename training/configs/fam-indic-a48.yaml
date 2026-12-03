@@ -1,0 +1,35 @@
+# Script-family recognizer, Indic (nine scripts) candidate a48: crnn-v0 layer graph, 48 px input, BiLSTM 2x192, charset charset-indic-v1.txt.
+# Trained from random initialisation on the exact-truth line packs only; selection on dev lines (dev fonts, dev articles) only.
+# Run in resumable chunks: uv run python -m train.family configs/fam-indic-a48.yaml --until STEP
+name: fam-indic-a48
+seed: 159
+family: indic
+charset: data/charset-indic-v1.txt
+model:
+  input_height: 48
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [0, 1], pool: null}
+  lstm: {hidden: 192, layers: 2}
+data:
+  root: ${HOME}/oneocr/u156/lines-ms-v1
+  train_sets: [hi_train, hi_rare, bn_train, bn_rare, ta_train, ta_rare, te_train, te_rare, gu_train, gu_rare, pa_train, pa_rare, kn_train, kn_rare, ml_train, ml_rare, or_train, or_rare]
+  repeat: {}
+  visual_order: false
+  dev_root: ${HOME}/oneocr/u159/dev/indic
+  dev_langs: [hi, bn, ta, te, gu, pa, kn, ml, or]
+run_dir: ${HOME}/oneocr/u159/runs/fam-indic-a48
+train:
+  steps: 10000
+  batch: 128
+  lr: 0.002
+  warmup: 600
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 2000
+  ckpt_every: 1000
+  eval_lines: 500

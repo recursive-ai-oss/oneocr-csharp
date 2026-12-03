@@ -41,9 +41,9 @@ _QLUM = [
 ]  # fmt: skip
 
 
-def out_width(w: int) -> int:
-    """Width of the 32 px crop made from a clean line w pixels wide (aspect kept, rounded half up, at least 1)."""
-    return max(1, int(w * OUT_H / IN_H + 0.5))
+def out_width(w: int, out_h: int = OUT_H) -> int:
+    """Width of the `out_h` px crop (32 unless a side asks for more) made from a clean line w pixels wide (aspect kept, rounded half up, at least 1)."""
+    return max(1, int(w * out_h / IN_H + 0.5))
 
 
 def _uniform(ranges, n: int, g: torch.Generator, dev) -> torch.Tensor:
@@ -500,18 +500,19 @@ def degrade(clean: torch.Tensor, widths: torch.Tensor, side: dict, g: torch.Gene
         cov, widths = crop_jitter(cov, widths, side["jitter"], g)
     if any(k in side["p"] for k in ("rule", "sliver_v", "sliver_h")):  # off in the configs of the earlier line sets
         cov = add_distractors(cov, widths, side["p"], g)
-    w32p = out_width(wp)
-    out = torch.empty(b, 1, OUT_H, w32p, dtype=torch.uint8, device=dev)
+    oh = int(side.get("out_h", OUT_H))  # model input height; the script-family recognizers read 48 px crops
+    w32p = out_width(wp, oh)
+    out = torch.empty(b, 1, oh, w32p, dtype=torch.uint8, device=dev)
     wh_all = params["src_h"].long()
     for wh in sorted(set(wh_all.tolist())):
         idx = (wh_all == wh).nonzero().squeeze(1)
         sub = {k: v[idx] for k, v in params.items()}
         luma = _degrade_group(cov[idx], sub, g, wh)
-        up = F.interpolate(luma, size=(OUT_H, w32p), mode="bicubic", antialias=True, align_corners=False)
+        up = F.interpolate(luma, size=(oh, w32p), mode="bicubic", antialias=True, align_corners=False)
         out[idx] = up.round().clamp(0, 255).to(torch.uint8)
-    w32 = torch.tensor([out_width(int(w)) for w in widths], device=dev).clamp(max=w32p)
+    w32 = torch.tensor([out_width(int(w), oh) for w in widths], device=dev).clamp(max=w32p)
     col = torch.arange(w32p, device=dev).view(1, -1).minimum((w32 - 1).view(-1, 1))
-    out = out.gather(3, col.view(b, 1, 1, w32p).expand(-1, 1, OUT_H, -1))
+    out = out.gather(3, col.view(b, 1, 1, w32p).expand(-1, 1, oh, -1))
     return out, w32.cpu(), params
 
 
