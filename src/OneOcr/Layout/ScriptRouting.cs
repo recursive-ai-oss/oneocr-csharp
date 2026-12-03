@@ -24,6 +24,12 @@ internal sealed class ScriptRouting
     /// </summary>
     internal static float StopConfidence = 0.95f;
 
+    /// <summary>The crop of one line as the identifier sees it: 8-bit gray rows at the first recognizer's input height.</summary>
+    internal delegate void CropLogger(ReadOnlySpan<byte> gray, int width, int height, bool vertical);
+
+    /// <summary>Receives the crop of every line a probing pass hands to the identifier, for collecting identifier training data; null in normal use.</summary>
+    internal static CropLogger? CropLog;
+
     /// <summary>Receives (script, confidence, width) for every line a probing pass identifies; a diagnostic hook for tuning, null in normal use.</summary>
     internal static Action<string?, float, int>? ProbeLog;
 
@@ -464,6 +470,7 @@ internal sealed class ScriptRouting
             }
 
             ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
+            CropLog?.Invoke(gray, primary[k].Width, primaryHeight, vertical[k]);
             ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
             ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
             bool other = !string.IsNullOrEmpty(guess.Script) && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0;
