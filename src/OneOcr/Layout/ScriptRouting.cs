@@ -42,15 +42,9 @@ internal sealed class ScriptRouting
 
     /// <summary>
     /// The page vote: every line adds its width times the identifier's confidence to the script it names. A page is read as a page of other
-    /// scripts when lines in scripts beyond Latin, Greek and Cyrillic hold at least this share of the total weight.
+    /// scripts when lines in scripts beyond Latin, Greek and Cyrillic hold at least this share of the total weight. Measured with the shipped identifier: on 1,590 generated pages in 53 non-Latin sets the first vote's share was never under 0.388, and on 13 Latin sets with every family installed the highest share was 0.15 (a degraded scan with a few lines named Korean and Arabic with confidence over 0.9, which an earlier second rule, three such lines holding 5 %, turned into a page of other scripts). The second rule is gone.
     /// </summary>
-    internal static double PageShare = 0.2;
-
-    /// <summary>A page is also read as a page of other scripts when at least this many of its lines are named as another script with <see cref="DecisiveConfidence"/> and hold <see cref="MinDecisiveShare"/> of the weight.</summary>
-    internal static int PageDecisiveLines = 3;
-
-    /// <summary>The share of the weight the decisive lines of <see cref="PageDecisiveLines"/> must hold.</summary>
-    internal static double MinDecisiveShare = 0.05;
+    internal static double PageShare = 0.3;
 
     /// <summary>Receives (otherWeight, totalWeight, decisiveLines, lines) once per page vote; a diagnostic hook for tuning, null in normal use.</summary>
     internal static Action<double, double, int, int>? VoteLog;
@@ -103,7 +97,7 @@ internal sealed class ScriptRouting
             {
                 lock (_gate)
                 {
-                    return _total > 0 && (_other >= PageShare * _total || (_decisive >= PageDecisiveLines && _other >= MinDecisiveShare * _total));
+                    return _total > 0 && _other >= PageShare * _total;
                 }
             }
         }
