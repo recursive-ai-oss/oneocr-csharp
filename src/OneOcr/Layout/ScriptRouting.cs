@@ -262,7 +262,7 @@ internal sealed class ScriptRouting
                     words = LogicalOrder.Apply(words, out rtl);
                 }
 
-                // A family recognizer must read the line in one of its own scripts, to take it from a recognizer that already read it:
+                // A family recognizer must read the line mostly in its own scripts to take it from a recognizer that already read it:
                 // digits, bullets, Latin words read with a few more points of confidence by a wide model are still
                 // better left to the Latin one.
                 float confidence = Confidence(words);
@@ -305,6 +305,11 @@ internal sealed class ScriptRouting
         return result;
     }
 
+    /// <summary>
+    /// Whether a reading holds a character of the family's own scripts. A line of digits, bullets or Latin words does not. (Requiring half
+    /// of the characters or two of them kept more Latin pages unchanged but cost 3 pp CER on scanned and mixed CJK pages, where real
+    /// lines carry digits and Latin runs beside the glyphs.)
+    /// </summary>
     private static bool HasOwnScript(LineWords line, LineRecognizer family)
     {
         foreach (RecognizedWord w in line.Words)
