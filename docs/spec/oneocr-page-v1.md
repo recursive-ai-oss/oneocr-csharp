@@ -699,8 +699,10 @@ analysis frame, which makes each column a line and puts the rightmost column at 
 apart and their blocks merged by top edge, a horizontal block first on a tie. Tables are not inferred and paragraph splitting is not applied on pages
 or lines of these kinds.
 
-A page takes this treatment only when it has a vertical strip that read as text, or when more than half of its horizontal strips that read as text are
-right to left. A strip that read as nothing (the remnant of a table rule, a speck), and a lone right-to-left strip on a page that otherwise reads left
+A page takes this treatment only when it has a vertical strip that read as text, or when more than half of its horizontal strips that have letters are
+right to left (strips of numbers and signs have no direction and do not vote, so the table of a right-to-left page, mostly numbers, still mirrors).
+In the analysis frame the horizontal lines get the table reading of any other page for tables without rules (including wrapped cells, below); a table's
+columns are numbered from the left of the frame, which is the start of a right-to-left row, and its cell boxes are mapped back to the page. A strip that read as nothing (the remnant of a table rule, a speck), and a lone right-to-left strip on a page that otherwise reads left
 to right (grain a recognizer of another script took for letters), do not decide it: such a page is arranged in the ordinary frame and reads its tables.
 
 **Cells that wrap, in tables without rules.** On a page with lines read by a recognizer for other scripts, a table that no rules cut into bands reads the

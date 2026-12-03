@@ -52,6 +52,18 @@ public class ScriptLayoutTests
         Assert.True(ScriptLayout.NeedsTransform(strips));
     }
 
+    [Fact]
+    public void Strips_of_numbers_do_not_vote_on_the_direction()
+    {
+        // The table of a right-to-left page: a right-to-left label in the first and last cell of a row, numbers between.
+        List<OrderStrip> strips =
+        [
+            Strip(0, 0, "אב", script: "Hebr"), Strip(100, 0, "12.5"), Strip(200, 0, "30-90"), Strip(300, 0, "גד", script: "Hebr"),
+            Strip(0, 20, "אב", script: "Hebr"), Strip(100, 20, "8814"), Strip(200, 20, "5.9%"), Strip(300, 20, "גד", script: "Hebr"),
+        ];
+        Assert.True(ScriptLayout.NeedsTransform(strips));
+    }
+
     private static OrderFragment Frag(int strip, double x, double y, int line) =>
         new() { Strip = strip, WordStart = 0, WordCount = 1, Line = line, Leaf = strip, X0 = x, X1 = x + 60, Top = y, Bot = y + 20, Base = y + 16, Size = 20 };
 
