@@ -299,4 +299,17 @@ public class JunkFilterTests
         Assert.Equal(["the", "then", "xyz"], strips[2]!.Words.Select(w => w.Text));
         Assert.Null(strips[1]);
     }
+
+    [Theory]
+    [InlineData("\u5F70\u3002", 0.30f, true)]   // marks and one letter, unsure: grain
+    [InlineData("\uFFE3\u201D", 0.45f, true)]    // only marks, unsure
+    [InlineData("\uFFE3\u201D", 0.95f, false)]   // only marks, sure (a real dash or bracket line)
+    [InlineData("\u8B5A", 0.09f, true)]           // one glyph read from a speck
+    [InlineData("\u4E2D\u56FD\u5E74", 0.30f, false)] // three characters stay even when unsure
+    [InlineData("92", 0.90f, false)]                // a confident number stays
+    public void FamilyStripsOfGrainAreRecognized(string text, float confidence, bool grain)
+    {
+        OrderStrip strip = Strip(0, 20, (text, confidence));
+        Assert.Equal(grain, JunkFilter.IsMarkOnlyStrip(strip));
+    }
 }

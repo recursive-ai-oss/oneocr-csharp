@@ -585,6 +585,9 @@ the confidence bound of 0.2 and the clean-page gate (the first version lost reca
 of the contained-fragment rule (two-letter words such as `If` and `be` were dropped on real forms). `OcrOptions.DropNoise = false` turns the filter off. Pages from a PDF text layer or an LLM are not
 filtered.
 
+**Strips read by a family recognizer** (a recognizer whose scripts do not include Latin) skip rules 1–4, which know Latin spelling and letter sizes. They have one rule of their own, applied before the others, on every page: a strip is dropped when (a) it holds no letter or digit and no word of it has confidence 0.9 or more, or (b) it holds at most two characters and no word has confidence 0.5 or more. A recognizer must read every speck as something, and on scans the specks come out as isolated marks and single glyphs at low confidence; real lines of these scripts have letters, more than two characters, or are read with confidence. Pages read with Latin recognizers only are not touched.
+
+
 ## Stray accents
 
 On a badly scanned page a speck above or below a letter is read as part of it: the network writes `thé` for `the`, `dọwn` for

@@ -128,6 +128,8 @@ internal static class MsRun
             w.WriteStartObject();
             w.WriteString("text", word.Text);
             w.WriteNumber("conf", word.Confidence);
+            w.WriteNumber("raw", word.RawConfidence);
+            w.WriteNumber("chars", word.Text.EnumerateRunes().Count());
             w.WriteEndObject();
         }
 
@@ -140,6 +142,8 @@ internal static class MsRun
                 w.WriteStartObject();
                 w.WriteString("text", line.Text);
                 w.WriteNumber("conf", line.Confidence);
+                w.WriteNumber("raw", line.Words.Count == 0 ? 0 : line.Words.Sum(static x => (double)x.RawConfidence * x.Text.Length) / Math.Max(1, line.Words.Sum(static x => x.Text.Length)));
+                w.WriteNumber("chars", line.Words.Sum(static x => x.Text.EnumerateRunes().Count()));
                 w.WriteEndObject();
             }
         }

@@ -689,9 +689,18 @@ internal static partial class PageReader
         {
             // The noise rules know Latin spelling and the sizes of Latin letters; strips read for other scripts are not shown to them.
             bool anyOther = false;
-            foreach (OrderStrip? r in read)
+            for (int i = 0; i < read.Length; i++)
             {
-                anyOther |= r is { NonLatin: true };
+                if (read[i] is { NonLatin: true } other)
+                {
+                    anyOther = true;
+                    if (JunkFilter.IsMarkOnlyStrip(other))
+                    {
+                        // Grain on a scanned page reads as a stray mark in any script; real marks of these scripts sit beside letters.
+                        read[i] = null;
+                        junkWords++;
+                    }
+                }
             }
 
             if (!anyOther)
