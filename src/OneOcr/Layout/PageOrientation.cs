@@ -79,14 +79,19 @@ internal sealed class ClassicalOrientation : IOrientationDetector
     private const int QuickLines = 3;
     private const double QuickSure = 0.85;
 
+    // Whether an installed recognizer reads text set top to bottom. A page of vertical columns has the sharper profile on the turned page,
+    // like a sideways page of horizontal text, and the Latin recognizer reads neither; with such a recognizer a page that is made of columns
+    // of stacked characters stays as it is.
+    private readonly bool _readsVertical;
     private readonly LineRecognizer _recognizer;
     private readonly BufferPool<Gray8> _pixels;
     private readonly BufferPool<byte> _masks;
     private readonly ResizerPool _resizers;
     private readonly OcrLimits _limits;
 
-    public ClassicalOrientation(LineRecognizer recognizer, BufferPool<Gray8> pixels, BufferPool<byte> masks, ResizerPool resizers, OcrLimits limits)
+    public ClassicalOrientation(LineRecognizer recognizer, BufferPool<Gray8> pixels, BufferPool<byte> masks, ResizerPool resizers, OcrLimits limits, bool readsVertical = false)
     {
+        _readsVertical = readsVertical;
         _recognizer = recognizer;
         _pixels = pixels;
         _masks = masks;
@@ -122,6 +127,12 @@ internal sealed class ClassicalOrientation : IOrientationDetector
         // Lines run along the direction with the much sharper profile. When the profiles are close (photographs, receipts, forms), the
         // upright direction is assumed and the other one is believed only if the recognizer reads it far better.
         double ratio = sideways.Contrast / flat.Contrast;
+        if (_readsVertical && ratio >= DecisiveRatio && ColumnFinder.PageIsVertical(bytes, page.Width, page.Height, threshold, inkIsBright))
+        {
+            trace?.Add($"axis 0: the page is set in vertical columns (contrast flat {flat.Contrast:F2} sideways {sideways.Contrast:F2})");
+            return 0;
+        }
+
         int first = ratio >= DecisiveRatio ? 1 : 0;
         if (ratio <= 1 / DecisiveRatio && PagePreparation.ActedSlope(flat) == 0 && AscendersAbove(page, cancellationToken))
         {

@@ -47,10 +47,27 @@ public sealed class OcrEngine
         _limits = limits;
         _pixels = pixels;
         _decoding = decoding;
-        _orientation = new ClassicalOrientation(recognizer, pixels, masks, resizers, limits);
+        _orientation = new ClassicalOrientation(recognizer, pixels, masks, resizers, limits, ReadsVertical(extras));
     }
 
     internal IOrientationDetector OrientationDetector => _orientation;
+
+    // Whether any of the recognizers reads a script that may be set vertically.
+    private static bool ReadsVertical(IReadOnlyList<LineRecognizer> recognizers)
+    {
+        foreach (LineRecognizer r in recognizers)
+        {
+            foreach (string code in r.Scripts)
+            {
+                if (ScriptCodes.CanBeVertical(code))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The bounds this engine enforces.</summary>
     public OcrLimits Limits => _limits;
