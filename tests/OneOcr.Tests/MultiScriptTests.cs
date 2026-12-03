@@ -446,6 +446,41 @@ public class InstalledFamiliesTests
     }
 
     [Fact]
+    public void AnInstalledFamilyReadsItsWeightsOnFirstUseAndOnlyFromTheFileThatWasChecked()
+    {
+        string dir = Dir();
+        try
+        {
+            byte[] data = Container("[\"Hani\"]");
+            Install(dir, "cjk", data);
+            OcrEngine engine = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithInstalledRecognizers(dir);
+            LineRecognizer lazy = engine.ExtraRecognizers[0];
+            LineRecognizer eager = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithRecognizer(ModelContainer.Parse(data)).ExtraRecognizers[0];
+            Assert.Equal(eager.InputHeight, lazy.InputHeight);
+
+            var pixels = new byte[TestModels.Small.Height * 64];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                pixels[i] = (byte)((i * 37) % 251);
+            }
+
+            LineWords a = lazy.RecognizeWords(pixels, 64, 1, CancellationToken.None);
+            LineWords b = eager.RecognizeWords(pixels, 64, 1, CancellationToken.None);
+            Assert.Equal(b.Text, a.Text);
+            Assert.Equal(b.RawConfidence, a.RawConfidence);
+
+            // A file that changed after it was added is not read.
+            OcrEngine second = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithInstalledRecognizers(dir);
+            File.WriteAllBytes(Path.Combine(dir, "cjk.onm"), Container("[\"Hani\",\"Hira\"]"));
+            Assert.Throws<OcrModelException>(() => second.ExtraRecognizers[0].RecognizeWords(pixels, 64, 1, CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void ADirectoryThatIsNotThereAddsNothingAndAWrongHashIsRefused()
     {
         OcrEngine engine = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer);

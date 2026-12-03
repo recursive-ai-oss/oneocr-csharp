@@ -67,9 +67,9 @@ public sealed class OcrLimits
     /// Most bytes of scratch memory each engine keeps for reuse between lines and calls, separately for the recognizer's
     /// activation buffers and the page and line pixel buffers. Memory in use is not counted, so peak memory is the working set of
     /// the lines being read plus at most this much. Reuse keeps repeated large allocations, and the garbage they leave, out of the
-    /// managed heap. Default 64 MiB; 0 keeps nothing.
+    /// managed heap. Default 160 MiB (a page of A4 at 300 dpi is 9 MB and a dense page needs a dozen such buffers at once, so less makes every page allocate them again); 0 keeps nothing.
     /// </summary>
-    public long MaxPooledBufferBytes { get; init; } = 64L * 1024 * 1024;
+    public long MaxPooledBufferBytes { get; init; } = 160L * 1024 * 1024;
 
     /// <summary>Largest character language model file, in bytes, that will be read. Default 16 MiB.</summary>
     public long MaxLanguageModelFileBytes { get; init; } = 16L * 1024 * 1024;

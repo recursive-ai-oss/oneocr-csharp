@@ -28,6 +28,9 @@ public sealed class OcrEngine
     private readonly bool _confirmTurns;
     private readonly OcrOptions _options;
     private readonly IReadOnlyList<LineRecognizer> _extras;
+
+    /// <summary>The recognizers added to the first one (for tests).</summary>
+    internal IReadOnlyList<LineRecognizer> ExtraRecognizers => _extras;
     private readonly IScriptIdentifier? _identifier;
 
     private static OcrEngine? s_default;
@@ -337,9 +340,12 @@ public sealed class OcrEngine
     public OcrEngine WithInstalledRecognizers(string? directory = null, OcrLimits? limits = null)
     {
         OcrEngine engine = this;
-        foreach (ModelContainer container in InstalledFamilies.Read(directory, limits ?? _limits))
+        OcrLimits use = limits ?? _limits;
+        foreach ((ModelContainer container, Func<ModelContainer> reload) in InstalledFamilies.ReadLazy(directory, use))
         {
-            engine = engine.WithRecognizer(container);
+            // The weights of an installed family are read again, and checked against the same hash, when a page first needs it.
+            var extra = new LineRecognizer(CrnnModel.FromContainer(container, use), use, engine._recognizer.UsedPath, engine._recognizer.ScratchPool, () => CrnnModel.FromContainer(reload(), use));
+            engine = new OcrEngine(engine._recognizer, engine._limits, engine._pixels, engine._masks, engine._resizers, engine._decoding, engine._detector, engine._confirmTurns, engine._options, [.. engine._extras, extra], engine._identifier ?? (extra.IsLatinFamily ? null : BundledIdentifier.Get()));
         }
 
         return engine;
