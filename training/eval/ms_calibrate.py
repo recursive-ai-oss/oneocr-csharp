@@ -102,7 +102,16 @@ def line_words(charset: list[str], height: int, logits: torch.Tensor, ref: str) 
     return words
 
 
-def samples(model, charset: list[str], root: Path, family: str, lang: str | None = None) -> dict[str, list[tuple[str, float, bool]]]:
+def line_unit(words: list[dict], ref: str, first: str) -> tuple[str, float, bool]:
+    """One unit per line for scripts written without spaces: the page stage emits a whole line as one unit there, so its confidence is
+    the character-weighted mean of the word confidences and it is right when the line equals the reference."""
+    text = "".join(w["text"] for w in words)
+    n = [len(w["text"]) for w in words]
+    raw = float(np.float32(sum(w["raw"] * k for w, k in zip(words, n)) / max(1, sum(n))))
+    return dominant_script(text, first), raw, text == "".join(ref.split())
+
+
+def samples(model, charset: list[str], root: Path, family: str, lang: str | None = None, units: str = "words") -> dict[str, list[tuple[str, float, bool]]]:
     """Per language: (script, raw confidence, right) for every hypothesis word of the crops under `root`."""
     fam = FAMILIES[family]
     height = input_height(model.config)
@@ -114,7 +123,11 @@ def samples(model, charset: list[str], root: Path, family: str, lang: str | None
         data = DevSet(root / lg, charset, height)
         rows = []
         for i, lg_ in logits_of(model, data):
-            for w in line_words(charset, height, lg_, data.texts[i]):
+            ws = line_words(charset, height, lg_, data.texts[i])
+            if units == "lines" and ws and dominant_script("".join(w["text"] for w in ws), first) in UNSPACED:
+                rows.append(line_unit(ws, data.texts[i], first))
+                continue
+            for w in ws:
                 rows.append((dominant_script(w["text"], first), w["raw"], w["right"]))
         out[lg] = rows
     return out
@@ -152,13 +165,15 @@ def main() -> None:
     ap.add_argument("--dev", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--report")
+    ap.add_argument("--units", choices=["words", "lines"], default="words",
+                    help="lines: scripts without spaces are calibrated per emitted line, as the page reports them")
     a = ap.parse_args()
     model, ck = load_model(a.checkpoint)
     charset = ck["charset"]
-    cal_samples = samples(model, charset, Path(a.calib), a.family)
+    cal_samples = samples(model, charset, Path(a.calib), a.family, units=a.units)
     cal = fit(cal_samples)
     Path(a.out).write_text(json.dumps(cal), encoding="utf-8")
-    dev_samples = samples(model, charset, Path(a.dev), a.family)
+    dev_samples = samples(model, charset, Path(a.dev), a.family, units=a.units)
     rep = {"curves": {s: len(c["x"]) for s, c in cal["scripts"].items()}, "calib_words": {k: len(v) for k, v in cal_samples.items()},
            "dev_ece": ece_by_language(dev_samples, cal)}  # fmt: skip
     print(json.dumps(rep, indent=1))
