@@ -46,8 +46,54 @@ internal sealed class ScriptRouting
     /// </summary>
     internal static double PageShare = 0.3;
 
+    /// <summary>
+    /// A decisive other-script line is confirmed when the recognizer of its script reads it with at least this calibrated confidence and at least one
+    /// character of its own scripts. Real text of a script reads at 0.9 or more; grain a Hebrew or Arabic recognizer finds letters in does not.
+    /// </summary>
+    internal static float VerifyConfidence = 0.9f;
+
+    /// <summary>
+    /// ... and the Latin recognizer reads the same crop with less than this confidence: a line that is really Latin, Greek or Cyrillic that the identifier
+    /// misnamed reads well under the Latin recognizer and is not confirmed, while characters of another script come out of it as unsure noise.
+    /// </summary>
+    internal static float VerifyLatinMax = 0.5f;
+
+    /// <summary>A confirming reading holds at least this many letters of the family's own scripts ...</summary>
+    internal const int VerifyMinLetters = 3;
+
+    /// <summary>
+    /// Whether a reading is substantial text of the family's scripts: at least <see cref="VerifyMinLetters"/> letters of them, and no fewer than
+    /// half of all its letters. A lone comma or mark read from a speck of a Latin page does not count (one such reading came with confidence 0.92).
+    /// </summary>
+    internal static bool IsConfirmedReading(LineWords line, IReadOnlyList<string> scripts)
+    {
+        int own = 0, letters = 0;
+        foreach (RecognizedWord w in line.Words)
+        {
+            foreach (System.Text.Rune r in w.Text.EnumerateRunes())
+            {
+                if (System.Text.Rune.IsLetter(r))
+                {
+                    letters++;
+                    if (scripts.Contains(ScriptCodes.Of(r)))
+                    {
+                        own++;
+                    }
+                }
+            }
+        }
+
+        return own >= VerifyMinLetters && 2 * own >= letters;
+    }
+
+    /// <summary>Confirmed lines that turn a page the share would call Latin into a page of other scripts.</summary>
+    internal static int MixedLines = 1;
+
     /// <summary>Receives (otherWeight, totalWeight, decisiveLines, lines) once per page vote; a diagnostic hook for tuning, null in normal use.</summary>
     internal static Action<double, double, int, int>? VoteLog;
+
+    /// <summary>Receives (script, family confidence, Latin confidence, confirmed, family reading) for every line a probing pass reads to confirm an identifier answer; a diagnostic hook for tuning, null in normal use.</summary>
+    internal static Action<string, float, float, bool, string>? VerifyLog;
 
     /// <summary>
     /// Whether a line an identifier names as Latin, Greek or Cyrillic is read by the Latin-family recognizers alone on a page of other
@@ -79,7 +125,7 @@ internal sealed class ScriptRouting
     {
         private readonly object _gate = new();
         private double _other, _total;
-        private int _lines, _decisive;
+        private int _lines, _decisive, _verified;
         private readonly Dictionary<string, double> _byScript = new(StringComparer.Ordinal);
 
         /// <summary>Weight of the lines the identifier named as each script (any confidence), by script name.</summary>
@@ -97,15 +143,30 @@ internal sealed class ScriptRouting
         /// <summary>Lines named as another script with at least <see cref="DecisiveConfidence"/>.</summary>
         public int DecisiveLines { get { lock (_gate) { return _decisive; } } }
 
-        /// <summary>Whether the page is read as a page of other scripts (see <see cref="PageShare"/>).</summary>
+        /// <summary>Lines the identifier named as another script with at least <see cref="DecisiveConfidence"/> and whose reading confirmed it (see <see cref="CountVerified"/>).</summary>
+        public int Verified { get { lock (_gate) { return _verified; } } }
+
+        /// <summary>
+        /// Whether the page is read as a page of other scripts: lines in scripts beyond Latin, Greek and Cyrillic hold at least <see cref="PageShare"/>
+        /// of the vote weight, or at least <see cref="MixedLines"/> lines were confirmed by a reading (a page of mixed scripts whose other-script
+        /// lines hold less than the share, such as a Chinese page with an English abstract or an English page with a Chinese table).
+        /// </summary>
         public bool NonLatin
         {
             get
             {
                 lock (_gate)
                 {
-                    return _total > 0 && _other >= PageShare * _total;
+                    return _total > 0 && (_other >= PageShare * _total || _verified >= MixedLines);
                 }
+            }
+        }
+
+        internal void AddVerified(int lines)
+        {
+            lock (_gate)
+            {
+                _verified += lines;
             }
         }
 
@@ -373,7 +434,7 @@ internal sealed class ScriptRouting
         int famCount = Families.Count;
         if (_probe is not null)
         {
-            return Probe(primary, vertical);
+            return Probe(primary, vertical, prepare, release, cancellationToken);
         }
         var result = new RoutedLine[n];
         var mask = new bool[n, famCount];
@@ -546,8 +607,9 @@ internal sealed class ScriptRouting
         return result;
     }
 
-    private RoutedLine[] Probe(ReadOnlySpan<LineImage> primary, bool[] vertical)
+    private RoutedLine[] Probe(ReadOnlySpan<LineImage> primary, bool[] vertical, Func<int, int, (Gray8[] Pixels, int Width)?> prepare, Action<Gray8[]> release, CancellationToken cancellationToken)
     {
+        List<(int Line, int Family)>? candidates = null;
         int primaryHeight = Families[0].InputHeight;
         var result = new RoutedLine[primary.Length];
         for (int k = 0; k < result.Length; k++)
@@ -563,10 +625,114 @@ internal sealed class ScriptRouting
             ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
             ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
             bool other = !string.IsNullOrEmpty(guess.Script) && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0;
-            _probe!.Add(other, other && guess.Confidence >= DecisiveConfidence, (double)primary[k].Width * guess.Confidence, guess.Script);
+            bool decisive = other && guess.Confidence >= DecisiveConfidence;
+            _probe!.Add(other, decisive, (double)primary[k].Width * guess.Confidence, guess.Script);
+            if (decisive)
+            {
+                for (int f = 1; f < Families.Count; f++)
+                {
+                    if (_allowed[f] && !Families[f].IsLatinFamily && Covers(Families[f], guess.Script!) && (!vertical[k] || CanBeVertical(Families[f])))
+                    {
+                        (candidates ??= []).Add((k, f));
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (candidates is not null)
+        {
+            _probe!.AddVerified(CountVerified(primary, candidates, prepare, release, cancellationToken));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Reads each candidate line with the recognizer of its script and with the Latin one, and counts the lines the family reads well in its own
+    /// script while the Latin recognizer cannot read them (see <see cref="VerifyConfidence"/>, <see cref="VerifyLatinMax"/>). The identifier alone is
+    /// not evidence enough: on Latin pages it names a few lines, mostly short or faint ones, as other scripts with confidence over 0.9.
+    /// </summary>
+    private int CountVerified(ReadOnlySpan<LineImage> primary, List<(int Line, int Family)> candidates, Func<int, int, (Gray8[] Pixels, int Width)?> prepare, Action<Gray8[]> release, CancellationToken cancellationToken)
+    {
+        int primaryHeight = Families[0].InputHeight;
+        var latinImages = new LineImage[candidates.Count];
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            latinImages[i] = primary[candidates[i].Line];
+        }
+
+        LineWords[] latin = Families[0].RecognizeWordsGroup(latinImages, cancellationToken, withChars: false);
+        int verified = 0;
+        for (int f = 1; f < Families.Count; f++)
+        {
+            var picked = new List<int>();
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i].Family == f)
+                {
+                    picked.Add(i);
+                }
+            }
+
+            if (picked.Count == 0)
+            {
+                continue;
+            }
+
+            LineRecognizer family = Families[f];
+            var images = new List<LineImage>(picked.Count);
+            var owned = new List<Gray8[]>(picked.Count);
+            var used = new List<int>(picked.Count);
+            foreach (int i in picked)
+            {
+                int k = candidates[i].Line;
+                if (family.InputHeight == primaryHeight)
+                {
+                    images.Add(primary[k]);
+                    used.Add(i);
+                }
+                else if (prepare(k, family.InputHeight) is { } cut)
+                {
+                    images.Add(new LineImage(cut.Pixels, cut.Width, primary[k].Vertical));
+                    owned.Add(cut.Pixels);
+                    used.Add(i);
+                }
+            }
+
+            try
+            {
+                if (images.Count == 0)
+                {
+                    continue;
+                }
+
+                LineWords[] read = family.RecognizeWordsGroup([.. images], cancellationToken, withChars: false);
+                for (int j = 0; j < used.Count; j++)
+                {
+                    LineWords words = read[j];
+                    float familyConfidence = Confidence(words), latinConfidence = Confidence(latin[used[j]]);
+                    bool confirmed = IsConfirmedReading(words, family.Scripts) && familyConfidence >= VerifyConfidence && latinConfidence < VerifyLatinMax;
+                    if (VerifyLog is { } log)
+                    {
+                        log(family.Scripts.Count > 0 ? family.Scripts[0] : string.Empty, familyConfidence, latinConfidence, confirmed, string.Join(" ", words.Words.Select(static w => w.Text)));
+                    }
+                    if (confirmed)
+                    {
+                        verified++;
+                    }
+                }
+            }
+            finally
+            {
+                foreach (Gray8[] rented in owned)
+                {
+                    release(rented);
+                }
+            }
+        }
+
+        return verified;
     }
 
     /// <summary>

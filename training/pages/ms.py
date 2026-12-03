@@ -73,7 +73,7 @@ EXTRACT_JS = """([unspaced, lang]) => {
       words = [];
       for (const w of wseg.segment(nd.data)) if (w.isWordLike) words.push([w.index, w.index + w.segment.length]);
     }
-    out.push({b: +el.dataset.b, kind: el.dataset.kind, dir: getComputedStyle(el).direction,
+    out.push({b: +el.dataset.b, kind: el.dataset.kind, dir: getComputedStyle(el).direction, latin: el.dataset.latin === '1',
               vertical: getComputedStyle(el).writingMode.startsWith('vertical'), cl: cl, words: words});
   }
   return out;
@@ -123,7 +123,11 @@ def sanitize(text: str, charset: set[str]) -> str:
     return "".join(c for c in text if c in charset or c in ms_text.FORMAT_CHARS)
 
 
-def plan_page(lang_code: str, layout: str, split_texts: str, split_fonts: str, seed: int, corpus: Corpus, book: FontBook) -> PageSpec:
+def plan_page(lang_code: str, layout: str, split_texts: str, split_fonts: str, seed: int, corpus: Corpus, book: FontBook,
+              latin: list[str] | None = None) -> PageSpec:
+    """`latin` (paragraphs of English prose) is required by the two bilingual layouts: `bilingual` is a page of the language with an English
+    title and abstract block under it; `bilingual_rev` is an English page with a block of the language (a heading and paragraphs, or a table).
+    Blocks of English carry `latin: True`; the page's language and direction stay those of the language, English blocks are set left to right."""
     lang = LANGS[lang_code]
     rng = random.Random(f"{seed}/{lang_code}/{layout}")
     vertical = layout == "vertical"
@@ -143,6 +147,35 @@ def plan_page(lang_code: str, layout: str, split_texts: str, split_fonts: str, s
             elif rng.random() < 0.25:
                 t = ms_text.to_digits(t, lang.digit_style, 1.0, rng)
             blocks.append({"kind": kind, "text": t})
+    elif layout in ("bilingual", "bilingual_rev"):
+        assert latin, "the bilingual layouts need English paragraphs"
+
+        def en(kind: str, lo: int, hi: int) -> dict:
+            for _ in range(200):
+                t = rng.choice(latin)
+                if lo <= len(t) <= hi:
+                    return {"kind": kind, "text": t, "latin": True}
+            return {"kind": kind, "text": rng.choice(latin)[:hi], "latin": True}
+
+        if layout == "bilingual":
+            blocks.append({"kind": "h", "text": paragraph(rng, corpus, 4, 28)})
+            for _ in range(rng.randint(2, 4)):
+                blocks.append({"kind": "p", "text": paragraph(rng, corpus, 80, 300)})
+            blocks.append(en("h2", 30, 90))
+            for _ in range(rng.randint(1, 2)):
+                blocks.append(en("p", 150, 450))
+        else:
+            blocks.append(en("h", 30, 90))
+            for _ in range(rng.randint(2, 3)):
+                blocks.append(en("p", 150, 450))
+            blocks.append({"kind": "h2", "text": paragraph(rng, corpus, 4, 24)})
+            if rng.random() < 0.5:
+                cols = rng.randint(3, 4)
+                blocks.append({"kind": "table", "header": [paragraph(rng, corpus, 3, 12) for _ in range(cols)],
+                               "rows": [[paragraph(rng, corpus, 3, 16) for _ in range(cols)] for _ in range(rng.randint(4, 8))]})
+            else:
+                for _ in range(rng.randint(2, 4)):
+                    blocks.append({"kind": "p", "text": paragraph(rng, corpus, 60, 300)})
     elif layout == "table":
         cols = rng.randint(3, 6)
         rows = rng.randint(10, 24)
@@ -163,6 +196,9 @@ def plan_page(lang_code: str, layout: str, split_texts: str, split_fonts: str, s
     cs = corpus.charset
     flat = ""
     for b in blocks:
+        if b.get("latin"):
+            flat += b["text"]
+            continue
         for k in ("text", "key", "value"):
             if k in b:
                 b[k] = sanitize(b[k], cs)
@@ -202,19 +238,21 @@ def build_html(spec: PageSpec, keep: int | None = None) -> tuple[str, int]:
     parts: list[str] = []
     n = 0
 
-    def blk(kind: str, text: str, tag: str = "p", extra: str = "") -> str:
+    def blk(kind: str, text: str, tag: str = "p", extra: str = "", latin: bool = False) -> str:
         nonlocal n
         n += 1
+        if latin:
+            extra += ' data-latin="1" lang="en" dir="ltr" style="text-align:left"'
         return f'<{tag} data-b="{n}" data-kind="{kind}"{extra}>{html.escape(text)}</{tag}>'
 
     for b in blocks:
         k = b["kind"]
         if k == "h":
-            parts.append(blk("heading", b["text"], "h1"))
+            parts.append(blk("heading", b["text"], "h1", latin=b.get("latin", False)))
         elif k == "h2":
-            parts.append(blk("heading", b["text"], "h2"))
+            parts.append(blk("heading", b["text"], "h2", latin=b.get("latin", False)))
         elif k == "p":
-            parts.append(blk("paragraph", b["text"]))
+            parts.append(blk("paragraph", b["text"], latin=b.get("latin", False)))
         elif k == "li":
             parts.append(blk("list", b["text"], "p", ' class="li"'))
         elif k == "kv":
@@ -391,8 +429,11 @@ def assemble(raw: list[dict], spec: PageSpec, lang, keep: int) -> dict:
                 w["box"] = [round(v * DPR, 1) for v in w["box"]]
                 flat_words.append({"text": w["text"], "box": w["box"], "block": bidx, "line": len(flat_lines)})
             flat_lines.append({"text": ln["text"], "box": ln["box"], "block": bidx, "words": len(ln["words"])})
-        blocks.append({"index": bidx, "kind": node["kind"], "direction": "rtl" if node["dir"] == "rtl" else "ltr", "vertical": vertical,
-                       "lines": blk_lines})
+        block = {"index": bidx, "kind": node["kind"], "direction": "rtl" if node["dir"] == "rtl" else "ltr", "vertical": vertical,
+                 "lines": blk_lines}
+        if node.get("latin"):
+            block["latin"] = True  # a block of English on a page of another language (bilingual layouts)
+        blocks.append(block)
     text = "\n".join(l["text"] for b in blocks for l in b["lines"] if l["text"])
     return {"lang": spec.lang, "script": lang.script, "direction": "rtl" if lang.rtl else "ltr", "vertical": page_vertical,
             "layout": spec.layout, "spaced": lang.spaced, "width": round(CSS_W * DPR), "height": round(CSS_H * DPR), "dpi": 300,

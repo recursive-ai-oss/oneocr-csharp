@@ -5,7 +5,7 @@ using System.Text;
 using OneImage;
 using OneOcr;
 
-// OneOcr.Bench ocrhash --pages DIR [--model F --detector F --wordlm F --wordfreq F] [--degree N] [--out FILE] [--dump DIR]
+// OneOcr.Bench ocrhash --pages DIR [--model F --detector F --wordlm F --wordfreq F --models DIR --families F,F --identifier F --mixedlines N] [--degree N] [--out FILE] [--dump DIR]
 //   One line per page: SHA-256 over the plain text, the page JSON and, for every word, the exact bits of its box and confidences.
 //   A change that must leave the output untouched leaves every line untouched. Set DOTNET_EnableAVX512F=0, DOTNET_EnableAVX2=0 or
 //   DOTNET_EnableHWIntrinsic=0 in the environment to run the other kernel paths.
@@ -42,6 +42,38 @@ internal static class OcrHash
         if (o.TryGetValue("wordfreq", out string? wordFreq))
         {
             engine = engine.WithWordFrequencies(OneOcr.Decoding.WordFrequencyModel.Load(wordFreq));
+        }
+
+        if (o.TryGetValue("models", out string? modelDir))
+        {
+            engine = engine.WithInstalledRecognizers(modelDir);
+        }
+
+        if (o.TryGetValue("families", out string? familyFiles))
+        {
+            foreach (string f in familyFiles.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                engine = engine.WithRecognizer(f);
+            }
+        }
+
+        if (o.TryGetValue("identifier", out string? identifierFile))
+        {
+            engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
+        }
+
+        if (o.TryGetValue("mixedlines", out string? mixedLines))
+        {
+            // --mixedlines N: confirmed other-script lines that turn a Latin-looking page (int.MaxValue switches the rule off).
+            OneOcr.Layout.ScriptRouting.MixedLines = int.Parse(mixedLines, CultureInfo.InvariantCulture);
+        }
+
+        var trace = new StringBuilder();
+        if (o.ContainsKey("verifylog"))
+        {
+            // --verifylog 1: per page, the share of other-script weight and every line the probing pass read to confirm an identifier answer (use degree 1).
+            OneOcr.Layout.ScriptRouting.VoteLog = (other, total, decisive, count) => trace.Append(FormattableString.Invariant($" share={(total > 0 ? other / total : 0):F3} decisive={decisive} lines={count}"));
+            OneOcr.Layout.ScriptRouting.VerifyLog = (script, family, latin, confirmed, text) => trace.Append(FormattableString.Invariant($" [{script} fam={family:F2} lat={latin:F2} {(confirmed ? "yes" : "no")} '{text}']"));
         }
 
         Span<byte> bits = stackalloc byte[8];
@@ -81,7 +113,8 @@ internal static class OcrHash
 
             byte[] digest = h.GetHashAndReset();
             all.AppendData(digest);
-            lines.Append(Path.GetFileNameWithoutExtension(file)).Append(' ').Append(Convert.ToHexString(digest)[..16]).Append('\n');
+            lines.Append(Path.GetFileNameWithoutExtension(file)).Append(' ').Append(Convert.ToHexString(digest)[..16]).Append(trace).Append('\n');
+            trace.Clear();
         }
 
         lines.Append("ALL ").Append(files.Length).Append(' ').Append(Convert.ToHexString(all.GetHashAndReset())[..16]).Append('\n');

@@ -52,6 +52,12 @@ internal static class MsRun
             engine = engine.WithScriptIdentifier(null);
         }
 
+        if (o.TryGetValue("mixedlines", out string? mixedLines))
+        {
+            // --mixedlines N: confirmed other-script lines that turn a page the vote calls Latin (int.MaxValue switches the rule off).
+            OneOcr.Layout.ScriptRouting.MixedLines = int.Parse(mixedLines, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("competeshare", out string? competeShare))
         {
             // --competeshare X: the vote share a script needs for its recognizer to compete for unsure lines (0 lets every installed recognizer compete).
