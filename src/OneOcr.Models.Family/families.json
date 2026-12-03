@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "families": [
-    { "family": "Cjk", "sha256": "c74d7e8336805a6280ef5888472a1dba3c68c195d5cc30d635bcda985bac93ce", "asset": "cjk-0.1.3.onm" },
+    { "family": "Cjk", "sha256": "7a6af795d862dbeb3cf9b98c3080fac280e5503b417bcdadf19ea3b87b5aed09", "asset": "cjk-0.1.4.onm" },
     { "family": "Arabic", "sha256": "e006e11d46f544d4619118d5d16769b7b26084cec7722249469373b89b94a9a3", "asset": "arabic-0.1.0.onm" },
     { "family": "Hebrew", "sha256": "86acf25151c22c7431fc79f9c2978eac3e06061b04be8c682598458273c00cb4", "asset": "hebrew-0.1.0.onm" },
     { "family": "Indic", "sha256": "207609a8b164662eefcc28e104e90c0b1fd3767d52c445b7b68d018aaf96a8d7", "asset": "indic-0.1.0.onm" }
