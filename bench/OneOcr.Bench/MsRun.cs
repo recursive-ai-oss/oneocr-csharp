@@ -52,6 +52,12 @@ internal static class MsRun
             engine = engine.WithScriptIdentifier(null);
         }
 
+        if (o.TryGetValue("competeshare", out string? competeShare))
+        {
+            // --competeshare X: the vote share a script needs for its recognizer to compete for unsure lines (0 lets every installed recognizer compete).
+            OneOcr.Layout.ScriptRouting.CompeteShare = double.Parse(competeShare, CultureInfo.InvariantCulture);
+        }
+
         CropDump.Install(o);
         // --latinlog 1: <out>/<set>/latin.tsv gets, per page, the confident share and character count of the Latin-first reading.
         (double Share, long Chars)? latinSeen = null;
