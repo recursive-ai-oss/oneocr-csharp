@@ -19,17 +19,27 @@ public class PageVoteTests
     }
 
     [Fact]
-    public void A_page_where_other_scripts_hold_a_fifth_of_the_weight_is_not()
+    public void A_page_where_other_scripts_hold_under_the_page_share_is_latin()
     {
         var vote = new ScriptRouting.ProbeResult();
         vote.Add(false, false, 800);
         vote.Add(true, false, 200);
+        Assert.False(vote.NonLatin);
+    }
+
+    [Fact]
+    public void A_page_where_other_scripts_hold_over_the_page_share_is_not()
+    {
+        var vote = new ScriptRouting.ProbeResult();
+        vote.Add(false, false, 650);
+        vote.Add(true, false, 350);
         Assert.True(vote.NonLatin);
     }
 
     [Fact]
-    public void Three_decisive_lines_with_a_twentieth_of_the_weight_turn_the_page()
+    public void Decisive_lines_alone_do_not_turn_a_latin_page()
     {
+        // A Latin page with a few confidently mis-identified lines must stay on the Latin path.
         var vote = new ScriptRouting.ProbeResult();
         for (int i = 0; i < 10; i++)
         {
@@ -38,10 +48,10 @@ public class PageVoteTests
 
         for (int i = 0; i < 3; i++)
         {
-            vote.Add(true, true, 200);
+            vote.Add(true, true, 600);
         }
 
-        Assert.True(vote.NonLatin);
+        Assert.False(vote.NonLatin);
     }
 
     [Fact]

@@ -176,8 +176,29 @@ internal static class Stripes
     }
 }
 
-public class MultiScriptTests
+public class MultiScriptTests : IDisposable
 {
+    // These tests are about the competition between recognizers for the lines of one page; the Latin-first look at the page has its own test.
+    public MultiScriptTests() => ScriptRouting.LatinFirstGate = false;
+
+    public void Dispose() => ScriptRouting.LatinFirstGate = true;
+
+    [Fact]
+    public void APageTheLatinRecognizerReadsWithConfidenceIsReadByItAlone()
+    {
+        ScriptRouting.LatinFirstGate = true;
+        Stripes.Stand latin = Latin(), chinese = Stripes.Family(["Hani"], ["\u4E2D", "a", "b"], 10);
+        byte[] px = Stripes.White(600, 160);
+        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
+        int e2 = Stripes.Row(px, 600, 100, 100, Stripes.Spaced(Levels(latin, "d", "e", "f")));
+        PageDetection detection = Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 100, e2 - 100, Stripes.Ink));
+        OcrPage withFamily = Stripes.Engine(latin, detection, chinese).Ocr(Stripes.PageImage(px, 600, 160), Stripes.Options());
+        OcrPage alone = Stripes.Engine(latin, detection).Ocr(Stripes.PageImage(px, 600, 160), Stripes.Options());
+
+        Assert.Equal("abc\ndef", alone.ToText());
+        Assert.Equal(alone.ToText(), withFamily.ToText());
+    }
+
     private static readonly string[] LatinChars = ["a", "b", "c", "d", "e", "f", "g", "h", " "];
     private static readonly string[] HebrewChars = ["\u05D0", "\u05D1", "\u05D2", "\u05D3", "\u05D4", " ", "1", "2", "3"];
 
@@ -417,6 +438,41 @@ public class InstalledFamiliesTests
             Install(dir, "cjk", Container("[\"Hani\",\"Hira\"]"));
             OcrEngine engine = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithInstalledRecognizers(dir);
             Assert.Equal(["Latn", "Grek", "Cyrl", "Hani", "Hira"], engine.Scripts);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void AnInstalledFamilyReadsItsWeightsOnFirstUseAndOnlyFromTheFileThatWasChecked()
+    {
+        string dir = Dir();
+        try
+        {
+            byte[] data = Container("[\"Hani\"]");
+            Install(dir, "cjk", data);
+            OcrEngine engine = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithInstalledRecognizers(dir);
+            LineRecognizer lazy = engine.ExtraRecognizers[0];
+            LineRecognizer eager = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithRecognizer(ModelContainer.Parse(data)).ExtraRecognizers[0];
+            Assert.Equal(eager.InputHeight, lazy.InputHeight);
+
+            var pixels = new byte[TestModels.Small.Height * 64];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                pixels[i] = (byte)((i * 37) % 251);
+            }
+
+            LineWords a = lazy.RecognizeWords(pixels, 64, 1, CancellationToken.None);
+            LineWords b = eager.RecognizeWords(pixels, 64, 1, CancellationToken.None);
+            Assert.Equal(b.Text, a.Text);
+            Assert.Equal(b.RawConfidence, a.RawConfidence);
+
+            // A file that changed after it was added is not read.
+            OcrEngine second = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithInstalledRecognizers(dir);
+            File.WriteAllBytes(Path.Combine(dir, "cjk.onm"), Container("[\"Hani\",\"Hira\"]"));
+            Assert.Throws<OcrModelException>(() => second.ExtraRecognizers[0].RecognizeWords(pixels, 64, 1, CancellationToken.None));
         }
         finally
         {

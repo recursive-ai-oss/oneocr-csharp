@@ -27,7 +27,7 @@ mkdir -p "$out"
 # ONEOCR_WEIGHTS: a directory holding the pinned files named in src/OneOcr.Models/models.json; they are embedded when the bench is built.
 w=()
 if [ -n "${ONEOCR_WEIGHTS:-}" ]; then
-  w=(-p:OneOcrModelFile="$ONEOCR_WEIGHTS/crnn-v0-0.7.3.onm" -p:OneOcrDetectorFile="$ONEOCR_WEIGHTS/dbnet-lite-v1-0.3.2.onm" -p:OneOcrLanguageModelFile="$ONEOCR_WEIGHTS/charlm-v1.bin" -p:OneOcrWordFrequencyFile="$ONEOCR_WEIGHTS/wordfreq-v2.bin")
+  w=(-p:OneOcrModelFile="$ONEOCR_WEIGHTS/crnn-v0-0.7.3.onm" -p:OneOcrDetectorFile="$ONEOCR_WEIGHTS/dbnet-lite-v1-0.3.2.onm" -p:OneOcrLanguageModelFile="$ONEOCR_WEIGHTS/charlm-v1.bin" -p:OneOcrWordFrequencyFile="$ONEOCR_WEIGHTS/wordfreq-v2.bin" -p:OneOcrScriptIdentifierFile="$ONEOCR_WEIGHTS/script-id-v1-0.3.0.onm")
 fi
 dotnet build "$repo/bench/OneOcr.Bench" -c Release -v quiet -clp:NoSummary ${w[@]+"${w[@]}"}
 ARGS=(ms --root "$root" --out "$out" --degree "$degree")

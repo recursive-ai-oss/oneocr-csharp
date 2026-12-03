@@ -69,10 +69,7 @@ internal static partial class PageReader
             Probe(routing.AsProbe(seen));
             scripts = seen.NonLatin;
             ScriptRouting.VoteLog?.Invoke(seen.OtherWeight, seen.TotalWeight, seen.DecisiveLines, seen.Lines);
-            if (!scripts)
-            {
-                routing = routing.LatinOnly();
-            }
+            routing = scripts ? routing.Restricted(seen) : routing.LatinOnly();
 
             void Probe(ScriptRouting probe)
             {
@@ -462,7 +459,7 @@ internal static partial class PageReader
                     pixels[k] = strips[index].Tilt is { } tilt
                         ? TiltedLines.Prepare(page, width, height, tilt, item.Crop, modelHeight, pixelPool, resizers, out int cropWidth)
                         : LinePreprocessor.Prepare(page, width, item.Crop, modelHeight, pixelPool, resizers, out cropWidth, item.BlankFrom, item.BlankTo);
-                    images[k] = new LineImage(pixels[k], cropWidth);
+                    images[k] = new LineImage(pixels[k], cropWidth, strips[index].Vertical);
                     StageClock.Stop("8c line crops", c0);
                 }
 
@@ -761,6 +758,8 @@ internal static partial class PageReader
             }
             else
             {
+                // On a page of other scripts the marks the detector cut from lines are large in absolute terms; see the rule.
+                junkWords += JunkFilter.DropSmallOnOtherScriptPage(read, junk);
                 var latinOnly = new OrderStrip?[read.Length];
                 for (int i = 0; i < read.Length; i++)
                 {

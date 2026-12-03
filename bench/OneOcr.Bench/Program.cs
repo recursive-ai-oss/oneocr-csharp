@@ -704,6 +704,11 @@ internal static class Program
             engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
         }
 
+        if (Int(o, "noidentifier", 0) != 0)
+        {
+            engine = engine.WithScriptIdentifier(null);
+        }
+
         if (Int(o, "idlog", 0) != 0)
         {
             // --idlog 1: one line per identified line on stdout of the probing pass: script, confidence, width (the pages' own output is not affected).

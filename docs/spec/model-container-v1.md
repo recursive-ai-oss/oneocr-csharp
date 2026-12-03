@@ -127,7 +127,7 @@ A line script identifier: it decides which family recognizer reads a line crop. 
 - `config`: `conv` (blocks as in `crnn-v0`; the stack must leave one row), `classes`, `labels` (one `{"name", "script"}` per class; `script` is the ISO 15924 code of the recognizer the class routes to, and several classes may share one), `temperature` (positive scalar).
 - Tensors: `conv.i.weight` `[out, cin, kh, kw]`, `conv.i.bias`, `fc.weight` `[classes, last conv width]`, `fc.bias`.
 - Computation: the convolution stack as `crnn-v0` gives `T` columns of `C` values (`T` = floor(width / 4) for the 5-block stack, a line too narrow to leave a column gives no answer). The mean over columns is a float32 sum left to right per channel divided by `T`. The logits are the linear layer over that mean through the 16-lane GEMM. The probabilities are `softmax(logits / temperature)` with the library's own `exp` and the maximum subtracted; the answer is the highest (lowest index on a tie) and its probability is the confidence. A model has no `calibration` member.
-- Use: an answer under 0.5 confidence is ignored. See `oneocr-page-v1.md`, Scripts, for how pages use it.
+- Use: an answer under 0.5 confidence is ignored. See `oneocr-page-v1.md`, Scripts, for how pages use it. The models package pins `script-id-v1` 0.3.0 (320,096 bytes, SHA-256 `f45dcaaf3c6d276c8e96b11a635430aafcdcb65281ec164e50bd8c1aed008f60`) in `models.json` with the role `script-identifier`, and the engine loads it with the first recognizer for another script.
 
 ## Calibration (version 1)
 
@@ -146,6 +146,7 @@ A recognizer says how sure it is per character; users want the probability that 
 ```
 
 * `scripts` is an object whose names are `Latin`, `Greek` or `Cyrillic`, or an ISO 15924 code (`Latn`, `Grek`, `Cyrl`, `Hani`, `Hira`, `Kana`, `Hang`, `Arab`, `Hebr`, `Deva`, ...) (case-sensitive, no duplicates; a long name and its code are the same script, so both together are a duplicate). Any other name is an error. A family model's curves are keyed by code. A script may be missing; its calibrated confidence is then its raw confidence. `scripts` may be empty.
+* A name may carry the suffix `:vertical` (`Hani:vertical`, `Latin:vertical`): the curve of words on vertical lines in that script. A word on a vertical line takes the `<script>:vertical` curve when the file has one and the script's own curve otherwise; a file with no `:vertical` names behaves as before. The suffixed name and the plain name are different entries (each may appear once), and both obey every rule below. At most 64 curves in all (plain and vertical together). The same holds for `report_calibration`.
 * Each script has `x` and `y`, JSON arrays of numbers of equal length, between 1 and 64 knots (more is a limit error, `MaxCalibrationKnots`).
 * `x` is strictly increasing and every value is in [0, 1]; `y` is non-decreasing and every value is in [0, 1]. Numbers are IEEE doubles.
 * A version 1 file must have the `calibration` object; the reader rejects a file without it.

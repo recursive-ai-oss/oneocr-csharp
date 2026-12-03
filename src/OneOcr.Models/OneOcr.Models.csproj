@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Model weights for RecursiveAI.OneOcr. The recognizer, the page detector and the word language model are embedded when the package is built with OneOcrModelFile, OneOcrDetectorFile, OneOcrLanguageModelFile and OneOcrWordFrequencyFile pointing at the pinned files (see models.json).</Description>
+    <Description>Model weights for RecursiveAI.OneOcr. The recognizer, the page detector, the word language model and the script identifier are embedded when the package is built with OneOcrModelFile, OneOcrDetectorFile, OneOcrLanguageModelFile, OneOcrWordFrequencyFile and OneOcrScriptIdentifierFile pointing at the pinned files (see models.json).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -9,7 +9,7 @@
   </ItemGroup>
 
   <!--
-    Pack step: dotnet pack src/OneOcr.Models -p:OneOcrModelFile=/path/to/recognizer.onm -p:OneOcrDetectorFile=/path/to/detector.onm -p:OneOcrLanguageModelFile=/path/to/charlm-v1.bin -p:OneOcrWordFrequencyFile=/path/to/wordfreq-v2.bin
+    Pack step: dotnet pack src/OneOcr.Models -p:OneOcrModelFile=/path/to/recognizer.onm -p:OneOcrDetectorFile=/path/to/detector.onm -p:OneOcrLanguageModelFile=/path/to/charlm-v1.bin -p:OneOcrWordFrequencyFile=/path/to/wordfreq-v2.bin -p:OneOcrScriptIdentifierFile=/path/to/script-id-v1-0.3.0.onm
     Each file must hash to the SHA-256 pinned for its role in models.json; the build stops otherwise. Without a property the package
     builds without that model (development builds), and BundledModels reports that it is absent. Weights are never checked in.
   -->
@@ -90,6 +90,26 @@
     <Error Condition="'$(_ActualShaW.ToLowerInvariant())' != '$(_PinnedShaW)'" Text="OneOcrWordFrequencyFile hashes to $(_ActualShaW), but models.json pins $(_PinnedShaW) for the word frequency table. Nothing was packed." />
     <ItemGroup>
       <EmbeddedResource Include="$(OneOcrWordFrequencyFile)" LogicalName="$(_PinnedAssetW)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedScriptIdentifier" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrScriptIdentifierFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextS>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextS>
+      <_PinnedShaS>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextS)', '"role"\s*:\s*"script-identifier"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaS>
+      <_PinnedAssetS>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextS)', '"role"\s*:\s*"script-identifier"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetS>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrScriptIdentifierFile)')" Text="OneOcrScriptIdentifierFile '$(OneOcrScriptIdentifierFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaS)' == '' Or '$(_PinnedAssetS)' == ''" Text="models.json has no pinned script identifier." />
+    <GetFileHash Files="$(OneOcrScriptIdentifierFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_ScriptIdentifierHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaS>%(_ScriptIdentifierHash.FileHash)</_ActualShaS>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaS.ToLowerInvariant())' != '$(_PinnedShaS)'" Text="OneOcrScriptIdentifierFile hashes to $(_ActualShaS), but models.json pins $(_PinnedShaS) for the script identifier. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrScriptIdentifierFile)" LogicalName="$(_PinnedAssetS)" />
     </ItemGroup>
   </Target>
 

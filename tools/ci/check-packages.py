@@ -123,7 +123,8 @@ def check(path: Path, short: str, version: str, repo_root: Path):
                 # Each weight is embedded verbatim as a managed resource, so its SHA-256 is found by hashing the stretch
                 # that starts at the resource's first bytes.
                 found = _find_resource(blob, m["bytes"], m["sha256"])
-                if not found:
+                # The script identifier is optional: a build without its file runs without the identifier.
+                if not found and m.get("role") != "script-identifier":
                     fail(name, f"{m['asset']} ({m['bytes']} bytes, {m['sha256'][:12]}...) is not embedded in {short}.dll")
         elif dll and len(blob) > 5_000_000:
             fail(name, f"{short}.dll is {len(blob)} bytes: weights embedded where none belong")

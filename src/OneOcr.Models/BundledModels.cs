@@ -24,6 +24,7 @@ public static class BundledModels
     private static readonly Lazy<BundledModel> s_detector = new(() => ReadPin("detector"));
     private static readonly Lazy<BundledModel> s_languageModel = new(() => ReadPin("language-model"));
     private static readonly Lazy<BundledModel> s_wordFrequencies = new(() => ReadPin("word-frequencies"));
+    private static readonly Lazy<BundledModel> s_scriptIdentifier = new(() => ReadPin("script-identifier"));
 
     /// <summary>The recognizer this release pins.</summary>
     public static BundledModel Recognizer => s_recognizer.Value;
@@ -37,6 +38,9 @@ public static class BundledModels
     /// <summary>The word frequency table this release pins; the engine uses it to take back spaces the network put inside words.</summary>
     public static BundledModel WordFrequencies => s_wordFrequencies.Value;
 
+    /// <summary>The script identifier this release pins; an engine that has recognizers for other scripts asks it which script each line is in.</summary>
+    public static BundledModel ScriptIdentifier => s_scriptIdentifier.Value;
+
     /// <summary>Whether the recognizer file is embedded in this build of the package.</summary>
     public static bool HasRecognizer => typeof(BundledModels).Assembly.GetManifestResourceInfo(Recognizer.Asset) is not null;
 
@@ -48,6 +52,15 @@ public static class BundledModels
 
     /// <summary>Whether the word frequency file is embedded in this build of the package.</summary>
     public static bool HasWordFrequencies => typeof(BundledModels).Assembly.GetManifestResourceInfo(WordFrequencies.Asset) is not null;
+
+    /// <summary>Whether the script identifier file is embedded in this build of the package.</summary>
+    public static bool HasScriptIdentifier => typeof(BundledModels).Assembly.GetManifestResourceInfo(ScriptIdentifier.Asset) is not null;
+
+    /// <summary>Reads the embedded script identifier and checks it against the pin.</summary>
+    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
+    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
+    /// <returns>True when <paramref name="data"/> holds the model.</returns>
+    public static bool TryReadScriptIdentifier(out byte[] data, out string? reason) => TryRead(ScriptIdentifier, out data, out reason);
 
     /// <summary>Reads the embedded word frequency table and checks it against the pin.</summary>
     /// <param name="data">The file bytes when the result is <see langword="true"/>.</param>

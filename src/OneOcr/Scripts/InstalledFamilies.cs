@@ -22,6 +22,21 @@ internal static class InstalledFamilies
     public static List<ModelContainer> Read(string? directory, OcrLimits limits)
     {
         var found = new List<ModelContainer>();
+        foreach ((ModelContainer container, _) in ReadLazy(directory, limits))
+        {
+            found.Add(container);
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Like <see cref="Read"/>, with a function per file that reads the file again and checks it against the same hash: a model whose weights are
+    /// only needed when a page uses it is validated now and read again then.
+    /// </summary>
+    public static List<(ModelContainer Container, Func<ModelContainer> Reload)> ReadLazy(string? directory, OcrLimits limits)
+    {
+        var found = new List<(ModelContainer, Func<ModelContainer>)>();
         directory ??= Path.Combine(AppContext.BaseDirectory, DirectoryName);
         if (!Directory.Exists(directory))
         {
@@ -56,7 +71,18 @@ internal static class InstalledFamilies
                 throw new OcrModelException($"The installed model '{Path.GetFileName(file)}' hashes to {actual}, not the {expected} its package recorded.");
             }
 
-            found.Add(ModelContainer.Parse(data, limits));
+            string path = file, name = Path.GetFileName(file);
+            found.Add((ModelContainer.Parse(data, limits), () =>
+            {
+                byte[] again = ReadLimited(path, limits);
+                string now = Convert.ToHexStringLower(SHA256.HashData(again));
+                if (now != expected)
+                {
+                    throw new OcrModelException($"The installed model '{name}' changed after it was added: it hashes to {now}, not the {expected} its package recorded.");
+                }
+
+                return ModelContainer.Parse(again, limits);
+            }));
         }
 
         return found;

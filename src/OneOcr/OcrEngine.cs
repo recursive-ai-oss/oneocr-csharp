@@ -28,6 +28,9 @@ public sealed class OcrEngine
     private readonly bool _confirmTurns;
     private readonly OcrOptions _options;
     private readonly IReadOnlyList<LineRecognizer> _extras;
+
+    /// <summary>The recognizers added to the first one (for tests).</summary>
+    internal IReadOnlyList<LineRecognizer> ExtraRecognizers => _extras;
     private readonly IScriptIdentifier? _identifier;
 
     private static OcrEngine? s_default;
@@ -118,6 +121,9 @@ public sealed class OcrEngine
     /// lines come out in logical order, and recognizers for scripts written without spaces cut words at ink gaps wider than 0.6 em.
     /// A recognizer that declares Latin letters among its scripts is treated like the bundled one, including its word joins and noise rules.
     /// Beam decoding (<see cref="WithDecoding"/>) and <see cref="LineRecognizer"/>-level calls use the first recognizer only.
+    /// Adding a recognizer for scripts beyond Latin, Greek and Cyrillic also gives the engine the script identifier that ships in the models package (when this
+    /// engine has none yet), so that pages are voted Latin or not before any line goes to another recognizer; call <see cref="WithScriptIdentifier"/> with
+    /// null afterwards to read every line with every allowed recognizer instead.
     /// </summary>
     /// <param name="container">The recognizer model.</param>
     /// <returns>The new engine; this one is unchanged.</returns>
@@ -127,8 +133,8 @@ public sealed class OcrEngine
     public OcrEngine WithRecognizer(ModelContainer container)
     {
         ArgumentNullException.ThrowIfNull(container);
-        var extra = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath);
-        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier);
+        var extra = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath, _recognizer.ScratchPool);
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier ?? (extra.IsLatinFamily ? null : BundledIdentifier.Get()));
     }
 
     /// <summary>Like <see cref="WithRecognizer(ModelContainer)"/> with the model read from a file.</summary>
@@ -334,9 +340,22 @@ public sealed class OcrEngine
     public OcrEngine WithInstalledRecognizers(string? directory = null, OcrLimits? limits = null)
     {
         OcrEngine engine = this;
-        foreach (ModelContainer container in InstalledFamilies.Read(directory, limits ?? _limits))
+        OcrLimits use = limits ?? _limits;
+        bool added = false;
+        foreach ((ModelContainer container, Func<ModelContainer> reload) in InstalledFamilies.ReadLazy(directory, use))
         {
-            engine = engine.WithRecognizer(container);
+            // The weights of an installed family are read again, and checked against the same hash, when a page first needs it.
+            var extra = new LineRecognizer(CrnnModel.FromContainer(container, use), use, engine._recognizer.UsedPath, engine._recognizer.ScratchPool, () => CrnnModel.FromContainer(reload(), use));
+            engine = new OcrEngine(engine._recognizer, engine._limits, engine._pixels, engine._masks, engine._resizers, engine._decoding, engine._detector, engine._confirmTurns, engine._options, [.. engine._extras, extra], engine._identifier ?? (extra.IsLatinFamily ? null : BundledIdentifier.Get()));
+            added = true;
+        }
+
+        if (added)
+        {
+            // Checking each family's file widened its weights once; they were dropped again, and this gives the memory back now instead of
+            // leaving a hundred megabytes of large arrays for a collection that may be a long time coming.
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         }
 
         return engine;
@@ -777,6 +796,25 @@ public sealed class OcrEngine
     private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
     {
         ScriptRouting? routing = ScriptRouting.Create(_recognizer, _extras, _identifier, languages);
+        if (routing is { LatinFirst: true })
+        {
+            // Several recognizers and nothing to say which script a line is in: the page is read as an engine with only the Latin recognizer reads it,
+            // and when most of its text is read confidently that is the page. Only a page the Latin recognizer cannot read goes to the other
+            // recognizers, so a Latin page costs what it costs with no other recognizer installed and reads the same. The angle search stays
+            // off for this look: it runs only for a page under the same confident share that sends the page to the other recognizers, so a page that
+            // passes would not have been searched anyway, and a page of other scripts does not pay for up to eight useless readings.
+            OcrPage latin = BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, false, routing.LatinOnly(), cancellationToken);
+            if (ScriptRouting.IsLatinPage(latin))
+            {
+                return latin;
+            }
+        }
+
+        return BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
+    }
+
+    private OcrPage BuildPageRouted(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, CancellationToken cancellationToken)
+    {
         long pixels = (long)image.Width * image.Height;
         if (pixels > _limits.MaxImagePixels)
         {

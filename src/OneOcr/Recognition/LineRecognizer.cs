@@ -21,8 +21,11 @@ public readonly record struct RecognizedLine(string Text, float Confidence);
 /// </summary>
 public sealed class LineRecognizer
 {
-    private readonly CrnnModel _model;
+    private readonly ModelHolder _holder;
     private readonly KernelPath _path;
+
+    // The network; for a recognizer added with a way to read its file again, its weights are widened on the first line it reads, not when it is added.
+    private CrnnModel M => _holder.Get();
     private readonly OcrLimits _limits;
     private readonly BufferPool<float> _pool;
     private readonly bool[] _isSpace;
@@ -73,12 +76,17 @@ public sealed class LineRecognizer
         return copy;
     }
 
-    internal LineRecognizer(CrnnModel model, OcrLimits limits, KernelPath path)
+    /// <param name="model">The network.</param>
+    /// <param name="limits">Bounds to enforce.</param>
+    /// <param name="path">The kernel path.</param>
+    /// <param name="reload">When given, the model is validated now and its weights dropped; this reads the same model again on first use (see <see cref="ModelHolder"/>).</param>
+    /// <param name="scratch">Scratch pool to use; an engine passes the first recognizer's to every other one, so the engine keeps one pool's worth of scratch arrays instead of one per model (a page is read by one recognizer at a time per line group, and the arrays are only scratch). A private pool when null.</param>
+    internal LineRecognizer(CrnnModel model, OcrLimits limits, KernelPath path, BufferPool<float>? scratch = null, Func<CrnnModel>? reload = null)
     {
-        _model = model;
+        _holder = new ModelHolder(model, reload);
         _limits = limits;
         _path = Dispatch.Require(path);
-        _pool = new BufferPool<float>(limits.MaxPooledBufferBytes, sizeof(float));
+        _pool = scratch ?? new BufferPool<float>(limits.MaxPooledBufferBytes, sizeof(float));
         _isSpace = new bool[model.Charset.Count];
         _isUnspaced = new bool[model.Charset.Count];
         for (int i = 1; i < _isSpace.Length; i++)
@@ -119,13 +127,13 @@ public sealed class LineRecognizer
         return entry.Length > 0;
     }
 
-    internal bool HasCalibration => _model.Calibration is not null;
+    internal bool HasCalibration => _holder.Meta.Calibration is not null;
 
     /// <summary>The curve that maps raw word confidence to the confidence a page reports, or null when the model reports its decision confidence.</summary>
-    internal WordCalibration? ReportCalibration => _model.ReportCalibration;
+    internal WordCalibration? ReportCalibration => _holder.Meta.ReportCalibration;
 
     /// <summary>The height, in pixels, line images must have.</summary>
-    public int InputHeight => _model.Input.Height;
+    public int InputHeight => _holder.Meta.Input.Height;
 
     /// <summary>Loads a recognizer from a model file.</summary>
     /// <param name="path">A container file with architecture <c>crnn-v0</c>.</param>
@@ -209,8 +217,8 @@ public sealed class LineRecognizer
         float[] input = _pool.Rent(gray.Length);
         try
         {
-            CrnnForward.NormalizeInto(gray, new ModelInputView(_model.Input.Mean, _model.Input.Std, _model.Input.Invert), input);
-            return CrnnForward.Run(_model, _path, degree, _pool, input, width, _limits, trace, out steps, cancellationToken);
+            CrnnForward.NormalizeInto(gray, new ModelInputView(M.Input.Mean, M.Input.Std, M.Input.Invert), input);
+            return CrnnForward.Run(M, _path, degree, _pool, input, width, _limits, trace, out steps, cancellationToken);
         }
         finally
         {
@@ -226,7 +234,7 @@ public sealed class LineRecognizer
             throw new OcrLimitException(nameof(OcrLimits.MaxBeamNodes), _limits.MaxBeamNodes, nodes);
         }
 
-        return BeamDecoder.Decode(options, options.Prepare(_model.Charset), logits, steps, _model.Classes, _path, Decode(logits, steps));
+        return BeamDecoder.Decode(options, options.Prepare(M.Charset), logits, steps, M.Classes, _path, Decode(logits, steps));
     }
 
     internal RecognizedLine Decode(float[] logits, int steps)
@@ -262,7 +270,7 @@ public sealed class LineRecognizer
         float total = 0f;
         foreach (CharRun run in runs)
         {
-            text.Append(_model.Charset[run.Class]);
+            text.Append(M.Charset[run.Class]);
             total += run.MaxProbability;
         }
 
@@ -305,7 +313,7 @@ public sealed class LineRecognizer
             {
                 int w = lines[i].Width;
                 float[] scores = _logitSource(PixelSpans.AsBytes(lines[i].Pixels.AsSpan(0, checked(w * InputHeight))), w, InputHeight);
-                results[i] = SplitWords(scores, scores.Length / _model.Classes, w, withChars);
+                results[i] = SplitWords(scores, scores.Length / M.Classes, w, withChars, lines[i].Vertical);
             }
 
             return results;
@@ -335,8 +343,8 @@ public sealed class LineRecognizer
                 try
                 {
                     long clock = StageClock.Start();
-                    CrnnForward.NormalizeInto(gray, new ModelInputView(_model.Input.Mean, _model.Input.Std, _model.Input.Invert), input);
-                    current[i] = CrnnForward.ConvStack(_model, _path, 1, _pool, input, width, _limits, null, out steps[i], cancellationToken);
+                    CrnnForward.NormalizeInto(gray, new ModelInputView(M.Input.Mean, M.Input.Std, M.Input.Invert), input);
+                    current[i] = CrnnForward.ConvStack(M, _path, 1, _pool, input, width, _limits, null, out steps[i], cancellationToken);
                     StageClock.Stop("r1 conv stack", clock);
                 }
                 finally
@@ -346,7 +354,7 @@ public sealed class LineRecognizer
 
                 if (current[i] is null)
                 {
-                    results[i] = SplitWords([], 0, width, withChars);
+                    results[i] = SplitWords([], 0, width, withChars, lines[i].Vertical);
                 }
                 else
                 {
@@ -373,14 +381,14 @@ public sealed class LineRecognizer
             var y = new float[]?[m];
             try
             {
-                for (int l = 0; l < _model.Lstm.Length; l++)
+                for (int l = 0; l < M.Lstm.Length; l++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     Array.Clear(y);
                     long lstmClock = StageClock.Start();
                     try
                     {
-                        CrnnForward.BiLstmGroup(_model.Lstm[l], _path, _pool, x, t, y, _model.Hidden, cancellationToken);
+                        CrnnForward.BiLstmGroup(M.Lstm[l], _path, _pool, x, t, y, M.Hidden, cancellationToken);
                     }
                     catch
                     {
@@ -396,18 +404,13 @@ public sealed class LineRecognizer
                 for (int k = 0; k < m; k++)
                 {
                     long fcClock = StageClock.Start();
-                    float[] logits = CrnnForward.Classify(_model, _path, _pool, x[k]!, t[k]);
+                    var winners = new int[t[k]];
+                    var probability = new float[t[k]];
+                    CrnnForward.ClassifyWinners(M, _path, _pool, x[k]!, t[k], winners, probability);
                     StageClock.Stop("r3 classifier", fcClock);
-                    try
-                    {
-                        fcClock = StageClock.Start();
-                        results[live[k]] = SplitWords(logits, t[k], lines[live[k]].Width, withChars);
-                        StageClock.Stop("r4 softmax+words", fcClock);
-                    }
-                    finally
-                    {
-                        _pool.Return(logits);
-                    }
+                    fcClock = StageClock.Start();
+                    results[live[k]] = SplitWords(winners, probability, t[k], lines[live[k]].Width, withChars, lines[live[k]].Vertical);
+                    StageClock.Stop("r4 softmax+words", fcClock);
                 }
             }
             finally
@@ -455,14 +458,27 @@ public sealed class LineRecognizer
         return words;
     }
 
-    internal LineWords SplitWords(float[] logits, int steps, int width, bool withChars = true)
+    internal LineWords SplitWords(float[] logits, int steps, int width, bool withChars = true, bool vertical = false)
+    {
+        var best = new int[steps];
+        var probability = new float[steps];
+        for (int t = 0; t < steps; t++)
+        {
+            best[t] = CrnnForward.StepWinner(_path, logits.AsSpan(t * M.Classes, M.Classes), out probability[t]);
+        }
+
+        return SplitWords(best, probability, steps, width, withChars, vertical);
+    }
+
+    // The words of a line from the winning class and probability of each step (see CrnnForward.StepWinner).
+    private LineWords SplitWords(int[] best, float[] probability, int steps, int width, bool withChars, bool vertical)
     {
         List<CharRun> runs = RentRuns(steps);
-        CollectRuns(logits, steps, runs);
+        CollectRuns(best, probability, steps, runs);
         RecognizedLine line = Decode(runs);
         if (!_latinFamily)
         {
-            return SplitWordsOfFamily(runs, line, steps, width, withChars);
+            return SplitWordsOfFamily(runs, line, steps, width, withChars, vertical);
         }
 
         var words = new List<RecognizedWord>(CountWords(runs));
@@ -483,7 +499,7 @@ public sealed class LineRecognizer
                     total = 0f;
                 }
 
-                text.Append(_model.Charset[runs[i].Class]);
+                text.Append(M.Charset[runs[i].Class]);
                 total += runs[i].MaxProbability;
                 continue;
             }
@@ -501,7 +517,7 @@ public sealed class LineRecognizer
             string word = text.ToString();
             float raw = total / (last - first + 1);
             OcrScript script = ScriptDetector.Of(word);
-            float calibrated = _model.Calibration is { } c ? c.Apply(script, raw) : raw;
+            float calibrated = M.Calibration is { } c ? c.Apply(script, raw, vertical) : raw;
             // Callers that only want the text and the word boxes skip the per-character list.
             IReadOnlyList<RecognizedChar> chars = [];
             if (withChars)
@@ -509,7 +525,7 @@ public sealed class LineRecognizer
                 var list = new List<RecognizedChar>(last - first + 1);
                 for (int k = first; k <= last; k++)
                 {
-                    list.Add(new RecognizedChar(_model.Charset[runs[k].Class], runs[k].First * stepWidth, (runs[k].Last + 1) * stepWidth, runs[k].MaxProbability));
+                    list.Add(new RecognizedChar(M.Charset[runs[k].Class], runs[k].First * stepWidth, (runs[k].Last + 1) * stepWidth, runs[k].MaxProbability));
                 }
 
                 chars = list;
@@ -529,7 +545,7 @@ public sealed class LineRecognizer
     // Words of a recognizer for other scripts. A word ends at a space class and, where either neighbour is a character of a script written
     // without spaces (ideographs, kana, Thai), also at an empty stretch wider than 0.6 em, the same bound OnePDF uses to cut such text
     // layers into words; without it a Chinese line would be one word. Calibration is by the word's own script code.
-    private LineWords SplitWordsOfFamily(List<CharRun> runs, RecognizedLine line, int steps, int width, bool withChars)
+    private LineWords SplitWordsOfFamily(List<CharRun> runs, RecognizedLine line, int steps, int width, bool withChars, bool vertical)
     {
         var words = new List<RecognizedWord>();
         double stepWidth = steps == 0 ? 0 : (double)width / steps;
@@ -541,7 +557,7 @@ public sealed class LineRecognizer
             if (first >= 0 && i < runs.Count && !space && _splitsByGap && (_isUnspaced[runs[i].Class] || _isUnspaced[runs[i - 1].Class])
                 && (runs[i].First - runs[i - 1].Last - 1) * stepWidth > gapBound)
             {
-                words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars));
+                words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars, vertical));
                 first = -1;
             }
 
@@ -549,7 +565,7 @@ public sealed class LineRecognizer
             {
                 if (first >= 0)
                 {
-                    words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars));
+                    words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars, vertical));
                     first = -1;
                 }
 
@@ -565,13 +581,13 @@ public sealed class LineRecognizer
         return new LineWords(line.Text, line.Confidence, words);
     }
 
-    private RecognizedWord MakeFamilyWord(List<CharRun> runs, int first, int last, double stepWidth, bool withChars)
+    private RecognizedWord MakeFamilyWord(List<CharRun> runs, int first, int last, double stepWidth, bool withChars, bool vertical)
     {
         var text = new StringBuilder();
         float total = 0f;
         for (int k = first; k <= last; k++)
         {
-            text.Append(_model.Charset[runs[k].Class]);
+            text.Append(M.Charset[runs[k].Class]);
             total += runs[k].MaxProbability;
         }
 
@@ -581,14 +597,14 @@ public sealed class LineRecognizer
         string word = text.ToString();
         float raw = total / (last - first + 1);
         string code = OneOcr.Scripts.ScriptCodes.Dominant(word, _scripts[0]);
-        float calibrated = _model.Calibration is { } c ? c.Apply(code, raw) : raw;
+        float calibrated = M.Calibration is { } c ? c.Apply(code, raw, vertical) : raw;
         IReadOnlyList<RecognizedChar> chars = [];
         if (withChars)
         {
             var list = new List<RecognizedChar>(last - first + 1);
             for (int k = first; k <= last; k++)
             {
-                list.Add(new RecognizedChar(_model.Charset[runs[k].Class], runs[k].First * stepWidth, (runs[k].Last + 1) * stepWidth, runs[k].MaxProbability));
+                list.Add(new RecognizedChar(M.Charset[runs[k].Class], runs[k].First * stepWidth, (runs[k].Last + 1) * stepWidth, runs[k].MaxProbability));
             }
 
             chars = list;
@@ -688,7 +704,7 @@ public sealed class LineRecognizer
         string word = text.ToString();
         float raw = total / (last - first + 1);
         OcrScript script = ScriptDetector.Of(word);
-        float calibrated = _model.Calibration is { } c ? c.Apply(script, raw) : raw;
+        float calibrated = M.Calibration is { } c ? c.Apply(script, raw) : raw;
         return new RecognizedWord(word, (float)left, (float)right, calibrated, raw, script, last - first + 1, list);
     }
 
@@ -696,24 +712,24 @@ public sealed class LineRecognizer
     // the steps of one emitted character; its probability is the largest softmax probability of its class over the run.
     private void CollectRuns(float[] logits, int steps, List<CharRun> runs)
     {
-        int classes = _model.Classes;
+        var best = new int[steps];
+        var probability = new float[steps];
+        for (int t = 0; t < steps; t++)
+        {
+            best[t] = CrnnForward.StepWinner(_path, logits.AsSpan(t * M.Classes, M.Classes), out probability[t]);
+        }
+
+        CollectRuns(best, probability, steps, runs);
+    }
+
+    private static void CollectRuns(int[] winners, float[] probability, int steps, List<CharRun> runs)
+    {
         int last = 0;
         int runFirst = 0;
         float runMax = 0f;
         for (int t = 0; t < steps; t++)
         {
-            ReadOnlySpan<float> frame = logits.AsSpan(t * classes, classes);
-            int best = 0;
-            float bestValue = frame[0];
-            for (int j = 1; j < frame.Length; j++)
-            {
-                if (frame[j] > bestValue)
-                {
-                    bestValue = frame[j];
-                    best = j;
-                }
-            }
-
+            int best = winners[t];
             if (best != last && last != 0)
             {
                 runs.Add(new CharRun(last, runFirst, t - 1, runMax));
@@ -721,8 +737,7 @@ public sealed class LineRecognizer
 
             if (best != 0)
             {
-                // Softmax probability of the winning class: exp(0) / sum exp(z - max), with exp(0) exactly 1.
-                float p = 1f / Elementwise.SumExp(_path, frame, bestValue);
+                float p = probability[t];
                 if (best != last)
                 {
                     runFirst = t;
@@ -757,5 +772,56 @@ internal readonly record struct RecognizedChar(string Text, double X0, double X1
 /// <summary>A decoded line with its words. <c>RawConfidence</c> is the whole-line rule of <see cref="RecognizedLine"/>.</summary>
 internal sealed record LineWords(string Text, float RawConfidence, IReadOnlyList<RecognizedWord> Words);
 
+/// <summary>
+/// The network of a recognizer. Without a loader it is the model as given. With one, only the metadata (charset, scripts, input, curves) is kept after the
+/// model was validated, and the weights, which are most of the memory of a model, are read again by the loader on the first line the recognizer reads;
+/// an engine with several families then holds only the weights of the families its pages use. Thread-safe.
+/// </summary>
+internal sealed class ModelHolder
+{
+    private readonly Lazy<CrnnModel>? _lazy;
+    private readonly CrnnModel? _model;
+
+    public ModelHolder(CrnnModel model, Func<CrnnModel>? reload)
+    {
+        if (reload is null)
+        {
+            _model = model;
+            Meta = model;
+            return;
+        }
+
+        Meta = new CrnnModel
+        {
+            Input = model.Input,
+            Charset = model.Charset,
+            Scripts = model.Scripts,
+            Calibration = model.Calibration,
+            ReportCalibration = model.ReportCalibration,
+            Conv = [],
+            Hidden = model.Hidden,
+            Lstm = [],
+            FcWeight = [],
+            FcBias = [],
+        };
+        _lazy = new Lazy<CrnnModel>(
+            () =>
+            {
+                CrnnModel loaded = reload();
+                // Reading the file left its bytes and the half-precision tensors behind as large arrays; give them back now rather than carry them
+                // through the rest of the page.
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
+                return loaded;
+            },
+            LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>The model without weights when it is read lazily; the model itself otherwise.</summary>
+    public CrnnModel Meta { get; }
+
+    public CrnnModel Get() => _model ?? _lazy!.Value;
+}
+
 /// <summary>A line image for <see cref="LineRecognizer.RecognizeWordsGroup"/>: grayscale pixels (the first <c>height * width</c> are the line) and the width.</summary>
-internal readonly record struct LineImage(Gray8[] Pixels, int Width);
+/// <remarks><c>Vertical</c> marks a line that was cut turned a quarter turn: its words take the calibration curve named for vertical lines when the model has one.</remarks>
+internal readonly record struct LineImage(Gray8[] Pixels, int Width, bool Vertical = false);
