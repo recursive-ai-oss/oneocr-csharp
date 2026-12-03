@@ -47,7 +47,7 @@ public sealed class OcrEngine
         _limits = limits;
         _pixels = pixels;
         _decoding = decoding;
-        _orientation = new ClassicalOrientation(recognizer, pixels, masks, resizers, limits, ReadsVertical(extras));
+        _orientation = new ClassicalOrientation(recognizer, pixels, masks, resizers, limits, ReadsVertical(extras), extras);
     }
 
     internal IOrientationDetector OrientationDetector => _orientation;

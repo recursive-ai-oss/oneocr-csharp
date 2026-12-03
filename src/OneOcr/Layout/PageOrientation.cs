@@ -89,8 +89,12 @@ internal sealed class ClassicalOrientation : IOrientationDetector
     private readonly ResizerPool _resizers;
     private readonly OcrLimits _limits;
 
-    public ClassicalOrientation(LineRecognizer recognizer, BufferPool<Gray8> pixels, BufferPool<byte> masks, ResizerPool resizers, OcrLimits limits, bool readsVertical = false)
+    // The other installed recognizers; they can overrule a half turn the first one asks for (see Sample).
+    private readonly IReadOnlyList<LineRecognizer> _others;
+
+    public ClassicalOrientation(LineRecognizer recognizer, BufferPool<Gray8> pixels, BufferPool<byte> masks, ResizerPool resizers, OcrLimits limits, bool readsVertical = false, IReadOnlyList<LineRecognizer>? others = null)
     {
+        _others = others ?? [];
         _readsVertical = readsVertical;
         _recognizer = recognizer;
         _pixels = pixels;
@@ -297,6 +301,28 @@ internal sealed class ClassicalOrientation : IOrientationDetector
     // Mean character-weighted confidence of up to SampleLines of the longest lines, as they are and turned half way round.
     private Reading Sample(Gray8[] pixels, int width, int height, int degree, CancellationToken cancellationToken)
     {
+        Reading best = Sample(_recognizer, pixels, width, height, degree, cancellationToken);
+        if (_others.Count == 0 || best.Degrees(0) == 0)
+        {
+            return best;
+        }
+
+        // The first recognizer asks for a half turn. It reads text in a script it does not know as confident noise, upside down as well as
+        // upright, so a half turn stands only when no other recognizer reads the page upright better than this one reads it turned.
+        foreach (LineRecognizer other in _others)
+        {
+            Reading r = Sample(other, pixels, width, height, degree, cancellationToken);
+            if (r.Upright > best.Turned && r.Upright > r.Turned)
+            {
+                return r;
+            }
+        }
+
+        return best;
+    }
+
+    private Reading Sample(LineRecognizer recognizer, Gray8[] pixels, int width, int height, int degree, CancellationToken cancellationToken)
+    {
         int count = width * height;
         // The page finder's own strips: ruling lines and columns are handled as they are when the page is read, so a table does not
         // turn into a few long junk lines.
@@ -313,7 +339,7 @@ internal sealed class ClassicalOrientation : IOrientationDetector
         foreach (LineBox l in lines)
         {
             // Lines too wide for the model once scaled are no evidence.
-            if (l.Width >= 3 * l.Height && Math.Ceiling((double)l.Width * _recognizer.InputHeight / Math.Max(1, l.Height)) <= _limits.MaxLineWidth / 2)
+            if (l.Width >= 3 * l.Height && Math.Ceiling((double)l.Width * recognizer.InputHeight / Math.Max(1, l.Height)) <= _limits.MaxLineWidth / 2)
             {
                 candidates.Add(l);
             }
@@ -323,7 +349,7 @@ internal sealed class ClassicalOrientation : IOrientationDetector
         LineBox[] bySize = [.. candidates.Select((l, i) => (l, i)).OrderByDescending(t => (long)t.l.Width * t.l.Height).ThenBy(t => t.i).Select(t => t.l).Take(3 * SampleLines)];
         int typical = LinePreprocessor.TypicalHeight(bySize);
         LineBox[] picked = [.. bySize.Where(l => (10 * l.Height >= 6 * typical) && (10 * l.Height <= 17 * typical)).Take(SampleLines)];
-        int modelHeight = _recognizer.InputHeight;
+        int modelHeight = recognizer.InputHeight;
         var weights = new double[picked.Length];
         var up = new double[picked.Length];
         var down = new double[picked.Length];
@@ -351,9 +377,9 @@ internal sealed class ClassicalOrientation : IOrientationDetector
                 {
                     int size = cropWidth * modelHeight;
                     byte[] a = PixelSpans.AsBytes(pixelsOfLine.AsSpan(0, size)).ToArray();
-                                RecognizedLine readUp = _recognizer.Recognize(a, cropWidth, 1, cancellationToken);
+                                RecognizedLine readUp = recognizer.Recognize(a, cropWidth, 1, cancellationToken);
                     Array.Reverse(a);
-                    RecognizedLine readDown = _recognizer.Recognize(a, cropWidth, 1, cancellationToken);
+                    RecognizedLine readDown = recognizer.Recognize(a, cropWidth, 1, cancellationToken);
                     // Weighted by the longer reading, so a line that reads as nothing either way adds no evidence.
                     double w = Math.Max(readUp.Text.Length, readDown.Text.Length);
                     weights[n] = w;
