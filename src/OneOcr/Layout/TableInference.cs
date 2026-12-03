@@ -39,9 +39,11 @@ internal static partial class TableStructure
     /// <param name="plan">The blocks in reading order.</param>
     /// <param name="regions">The page's detected regions; only those named "table" are used.</param>
     /// <param name="separators">Learned separators, or null.</param>
+    /// <param name="wrapped">Reads the cells that wrap onto several lines in tables with no rules between their rows (see <see cref="AbsorbWrapped"/>);
+    /// set on pages read for scripts beyond Latin, Greek and Cyrillic only, so that every other page reads as it always did.</param>
     /// <param name="rules">Finds the page's horizontal rules (called at most once, and only when a table is looked at); null when the
     /// page's pixels are not available. Rules that cross a table separate its rows into bands read cell by cell.</param>
-    public static List<OrderBlock> Infer(List<OrderBlock> plan, IReadOnlyList<DetectedRegion> regions, ITableSeparators? separators, Func<IReadOnlyList<RuleLine>>? rules = null)
+    public static List<OrderBlock> Infer(List<OrderBlock> plan, IReadOnlyList<DetectedRegion> regions, ITableSeparators? separators, Func<IReadOnlyList<RuleLine>>? rules = null, bool wrapped = false)
     {
         IReadOnlyList<RuleLine>? pageRules = null;
         IReadOnlyList<RuleLine> Rules() => pageRules ??= rules?.Invoke() ?? [];
@@ -102,8 +104,24 @@ internal static partial class TableStructure
             if (made is null)
             {
                 rows = RowsOf(slots, narrow);
-                (rows, bool[]? grouped) = Bands(rows, cuts);
-                made = Build(rows, box, separators, grouped);
+                if (wrapped && cuts.Count == 0 && AbsorbWrapped(slots, [.. narrow], rows, box, separators) is { } joined)
+                {
+                    made = Build(joined.Rows, box, separators, joined.Grouped);
+                    if (made is not null)
+                    {
+                        foreach (int j in joined.Taken)
+                        {
+                            slots[j] = null;
+                        }
+                    }
+                }
+
+                if (made is null)
+                {
+                    rows = RowsOf(slots, narrow);
+                    (rows, bool[]? grouped) = Bands(rows, cuts);
+                    made = Build(rows, box, separators, grouped);
+                }
             }
 
             if (made is null)
@@ -118,6 +136,37 @@ internal static partial class TableStructure
             }
         }
 
+        // A table block the reading order found, with unruled rows: the lines of its wrapped cells that the reading order set apart as blocks of
+        // their own rejoin their row.
+        var wrappedRows = new Dictionary<OrderBlock, OrderBlock>();
+        if (wrapped)
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] is not { IsTable: true, Cells: null } t)
+                {
+                    continue;
+                }
+
+                var rows = t.Lines.Select(l => l.Fragments).ToList();
+                if (rules is not null && Cuts(rows, Rules()).Count > 0)
+                {
+                    continue;
+                }
+
+                (double top, double left, double right) = Extent(t);
+                var box = new OcrBox(left, top, right, rows.SelectMany(r => r).Max(f => f.Bot));
+                if (AbsorbWrapped(slots, [i], rows, box, separators) is { } joined && Build(joined.Rows, box, separators, joined.Grouped) is { } made)
+                {
+                    wrappedRows[t] = made;
+                    foreach (int j in joined.Taken)
+                    {
+                        slots[j] = null;
+                    }
+                }
+            }
+        }
+
         var result = new List<OrderBlock>(plan.Count);
         foreach (OrderBlock? b in slots)
         {
@@ -126,7 +175,11 @@ internal static partial class TableStructure
                 continue;
             }
 
-            if (b.IsTable && b.Cells is null)
+            if (wrappedRows.TryGetValue(b, out OrderBlock? read))
+            {
+                result.Add(read);
+            }
+            else if (b.IsTable && b.Cells is null)
             {
                 var rows = b.Lines.Select(l => l.Fragments).ToList();
                 (double top, double left, double right) = Extent(b);
@@ -142,6 +195,181 @@ internal static partial class TableStructure
 
         return result;
     }
+
+    // A wrapped line of a cell sits between the baselines of the cells beside it, so the reading order makes it a block of its own (often one it
+    // takes for a form field) and the table is read line by line, with the cell's lines apart. In a table that no rules cut into bands, a line
+    // of such a block is a line of a cell of the row when it lies inside the table's width, in one column of the table, and no further from a
+    // row's centre than WrapReach median fragment heights. It joins the nearest row, and a row that took lines is read cell by cell, as a band
+    // between rules is. A block joins only when all its lines qualify. Returns the rows with the joined lines (the given rows are not
+    // changed), which rows are read cell by cell, and the slots the joined blocks occupied; null when no block joined.
+    private static (List<List<OrderFragment>> Rows, bool[] Grouped, List<int> Taken)? AbsorbWrapped(
+        OrderBlock?[] slots, HashSet<int> own, List<List<OrderFragment>> rows, OcrBox box, ITableSeparators? separators)
+    {
+        if (rows.Count < 2)
+        {
+            return null;
+        }
+
+        (double Left, double Right)[]? columns = Columns(rows, box, separators);
+        if (columns is null || columns.Length < MinCellColumns)
+        {
+            return null;
+        }
+
+        double height = Median(rows.SelectMany(r => r).Select(f => f.Bot - f.Top));
+        var centres = rows.Select(r => r.Average(f => (f.Top + f.Bot) / 2)).ToArray();
+        double lowest = rows.SelectMany(r => r).Max(f => f.Bot), highest = rows.SelectMany(r => r).Min(f => f.Top);
+        var near = new List<(OrderFragment Fragment, int Row)>();
+        var apart = new List<OrderFragment>();
+        var taken = new List<int>();
+        var owner = new Dictionary<OrderFragment, int>();
+        for (int j = 0; j < slots.Length; j++)
+        {
+            if (own.Contains(j) || slots[j] is not { IsTable: false, Cells: null } block)
+            {
+                continue;
+            }
+
+            var picks = new List<(OrderFragment Fragment, int Row)>();
+            var rest = new List<OrderFragment>();
+            bool fits = true;
+            foreach (OrderLine line in block.Lines)
+            {
+                foreach (OrderFragment f in line.Fragments)
+                {
+                    double cx = (f.X0 + f.X1) / 2, cy = (f.Top + f.Bot) / 2;
+                    (int first, int last) = Reach(columns, f);
+                    if (cx < box.Left || cx > box.Right || first < 0 || first != last || cy < highest - (WrapReach * height) || cy > lowest + (WrapReach * height))
+                    {
+                        fits = false;
+                        continue;
+                    }
+
+                    int nearest = 0;
+                    for (int r = 1; r < rows.Count; r++)
+                    {
+                        if (Math.Abs(centres[r] - cy) < Math.Abs(centres[nearest] - cy))
+                        {
+                            nearest = r;
+                        }
+                    }
+
+                    if (Math.Abs(centres[nearest] - cy) <= WrapReach * height)
+                    {
+                        picks.Add((f, nearest));
+                    }
+                    else
+                    {
+                        rest.Add(f);
+                    }
+                }
+            }
+
+            if (fits && picks.Count + rest.Count > 0)
+            {
+                near.AddRange(picks);
+                apart.AddRange(rest);
+                taken.Add(j);
+                foreach ((OrderFragment f, _) in picks)
+                {
+                    owner[f] = j;
+                }
+
+                foreach (OrderFragment f in rest)
+                {
+                    owner[f] = j;
+                }
+            }
+        }
+
+        // Fragments far from every row: a row whose cells all wrap has no line of its own in the table. Fragments that touch one another
+        // vertically (a cell's lines and the cells beside them) are one such row when they lie in at least two columns; the others stay out.
+        // A block with a fragment that fits no row is not a cell's lines: it is left out, and the rest is grouped again without it.
+        var banned = new HashSet<int>();
+        var created = new List<List<OrderFragment>>();
+        while (true)
+        {
+            created.Clear();
+            var stray = new List<OrderFragment>();
+            List<OrderFragment> sorted = apart.Where(f => !banned.Contains(owner[f])).OrderBy(f => f.Top).ToList();
+            for (int i = 0; i < sorted.Count;)
+            {
+                var group = new List<OrderFragment> { sorted[i] };
+                double bottom = sorted[i].Bot;
+                int k = i + 1;
+                while (k < sorted.Count && sorted[k].Top <= bottom + (0.3 * height))
+                {
+                    group.Add(sorted[k]);
+                    bottom = Math.Max(bottom, sorted[k].Bot);
+                    k++;
+                }
+
+                if (group.Select(f => Reach(columns, f).First).Distinct().Count() >= 2)
+                {
+                    created.Add(group);
+                }
+                else
+                {
+                    stray.AddRange(group);
+                }
+
+                i = k;
+            }
+
+            if (stray.Count == 0)
+            {
+                break;
+            }
+
+            foreach (OrderFragment f in stray)
+            {
+                banned.Add(owner[f]);
+            }
+        }
+
+        taken.RemoveAll(banned.Contains);
+        near.RemoveAll(n => banned.Contains(owner[n.Fragment]));
+        if (near.Count == 0 && created.Count == 0)
+        {
+            return null;
+        }
+
+        var joined = new List<List<OrderFragment>>(rows.Count + created.Count);
+        var flags = new List<bool>(rows.Count + created.Count);
+        var keyed = new List<(double Centre, List<OrderFragment> Row, bool Grouped)>(rows.Count + created.Count);
+        for (int r = 0; r < rows.Count; r++)
+        {
+            List<OrderFragment> row = [.. rows[r]];
+            bool grouped = false;
+            foreach ((OrderFragment f, int at) in near)
+            {
+                if (at == r)
+                {
+                    row.Add(f);
+                    grouped = true;
+                }
+            }
+
+            keyed.Add((centres[r], row, grouped));
+        }
+
+        foreach (List<OrderFragment> group in created)
+        {
+            keyed.Add((group.Average(f => (f.Top + f.Bot) / 2), group, true));
+        }
+
+        foreach ((double _, List<OrderFragment> row, bool grouped) in keyed.OrderBy(k => k.Centre))
+        {
+            joined.Add(row);
+            flags.Add(grouped);
+        }
+
+        return (joined, [.. flags], taken);
+    }
+
+    // The furthest a wrapped line's centre may lie from the centre of the row it joins, in median fragment heights: a cell of three lines
+    // has its outer lines one line pitch from the row's centre.
+    private const double WrapReach = 2.5;
 
     private static List<int> InsideBlocks(OrderBlock?[] slots, DetectedRegion region, bool includeStandalone, List<double>? cuts = null)
     {

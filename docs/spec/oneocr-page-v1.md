@@ -699,6 +699,21 @@ analysis frame, which makes each column a line and puts the rightmost column at 
 apart and their blocks merged by top edge, a horizontal block first on a tie. Tables are not inferred and paragraph splitting is not applied on pages
 or lines of these kinds.
 
+A page takes this treatment only when it has a vertical strip that read as text, or when more than half of its horizontal strips that read as text are
+right to left. A strip that read as nothing (the remnant of a table rule, a speck), and a lone right-to-left strip on a page that otherwise reads left
+to right (grain a recognizer of another script took for letters), do not decide it: such a page is arranged in the ordinary frame and reads its tables.
+
+**Cells that wrap, in tables without rules.** On a page with lines read by a recognizer for other scripts, a table that no rules cut into bands reads the
+lines of a wrapped cell with the row they belong to. A wrapped line sits between the baselines of the cells beside it, so the reading order sets it
+apart from the table's rows, often as a block it takes for a form field. A line of such a block (any block that is not a table) joins the table when it lies
+inside the table's width, in one of the table's columns (found as for any table, a line reaching several columns does not qualify) and within
+2.5 median fragment heights of the table's vertical extent. It goes to the nearest row whose centre is at most 2.5 median fragment heights away. Lines that
+are further from every row form rows of their own: lines that touch one another vertically (gap at most 0.3 of a fragment height) and lie in at least two
+columns are the cells of a row all of whose cells wrap. A block joins only when every line of it qualifies, so a block with a line that fits no row
+stays where the reading order put it. A row that took lines is read cell by cell, the cell's lines together, as a band between rules is
+(table-structure-v1.md, cells of several lines), when it uses at least three columns and its lines are not aligned across them. Pages with no lines
+read by such a recognizer read as before.
+
 **Latin-only steps.** The word segmenter's joins and splits by frequency, separators from pixels, digit look-alikes, stray accents, the lone-digit and
 sign recovery and the noise filter's rules are defined for Latin, Greek and Cyrillic text and are not applied to lines a family recognizer read.
 Confidence reported for such a line uses the model's own curves.

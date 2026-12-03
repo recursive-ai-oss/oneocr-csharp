@@ -818,7 +818,8 @@ internal static partial class PageReader
             ? ScriptLayout.Arrange(ordered, width, cancellationToken)
             : TableStructure.Infer(
                 TableStructure.Apply(ReadingOrder.Arrange(ordered, cancellationToken), grids), regions, null,
-                () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright));
+                () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright),
+                wrapped: ordered.Exists(static s => s.NonLatin));
         OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics);
         StageClock.Stop("8f order+tables+assemble", t);
         return assembled;

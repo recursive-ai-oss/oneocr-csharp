@@ -16,12 +16,42 @@ namespace OneOcr.Layout;
 /// </summary>
 internal static class ScriptLayout
 {
-    /// <summary>Whether a strip needs this treatment: it is vertical, or its words are mostly right to left.</summary>
+    /// <summary>
+    /// Whether the page needs this treatment: it has a vertical strip, or most of its horizontal strips are right to left. A page that
+    /// reads left to right with a stray right-to-left strip (grain or a mark that a recognizer of another script took for letters) is
+    /// arranged in the ordinary frame, which also reads its tables.
+    /// </summary>
     public static bool NeedsTransform(IReadOnlyList<OrderStrip> strips)
     {
+        int horizontal = 0, rtl = 0;
         foreach (OrderStrip s in strips)
         {
-            if (s.Vertical || IsRightToLeft(s.Words))
+            // A strip that read as nothing (the remnant of a table rule, a speck) says nothing about the page's direction.
+            if (!HasText(s.Words))
+            {
+                continue;
+            }
+
+            if (s.Vertical)
+            {
+                return true;
+            }
+
+            horizontal++;
+            if (IsRightToLeft(s.Words))
+            {
+                rtl++;
+            }
+        }
+
+        return rtl * 2 > horizontal;
+    }
+
+    private static bool HasText(IReadOnlyList<OcrWord> words)
+    {
+        foreach (OcrWord w in words)
+        {
+            if (w.Text.Length > 0)
             {
                 return true;
             }
