@@ -32,6 +32,9 @@ for manifest in ("src/OneOcr.Models/models.json", "src/OneOcr.Models.Documents/m
     for m in json.load(open(manifest))["models"]:
         name, want_size, want_sha = m["asset"], m["bytes"], m["sha256"]
         a = assets.get(name)
+        if a is None and m.get("role") == "script-identifier":
+            print(f"skipped {name}: optional, not an asset of the release")
+            continue
         if a is None:
             print(f"MISSING {name}: not an asset of the release", file=sys.stderr)
             bad += 1

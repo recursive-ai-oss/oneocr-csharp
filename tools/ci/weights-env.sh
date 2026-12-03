@@ -20,6 +20,8 @@ prop() {
 }
 for manifest in src/OneOcr.Models/models.json src/OneOcr.Models.Documents/models.json; do
   grep -E '"(role|asset)"' "$manifest" | sed -E 's/.*"(role|asset)": *"([^"]*)".*/\2/' | paste -d' ' - - | while read -r role asset; do
+    # The script identifier is optional: without its file the package is built without it.
+    if [[ $role == script-identifier && ! -f $dir/$asset ]]; then continue; fi
     echo "$(prop "$role")=$dir/$asset"
   done
 done
