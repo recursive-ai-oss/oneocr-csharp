@@ -15,8 +15,8 @@ namespace OneOcr.Tests;
 /// </summary>
 internal static class Stripes
 {
-    public const double Step = 0.02, Base = 0.50, Tolerance = 0.008;
-    public const int Ink = 14, GlyphWidth = 10, Gap = 6;
+    public const double Step = 0.012, Base = 0.50, Tolerance = 0.005;
+    public const int Thin = 1000, Ink = 14, GlyphWidth = 10, Gap = 6;
 
     public static double Level(int index) => Base + (Step * index);
 
@@ -89,18 +89,21 @@ internal static class Stripes
     /// <summary>Draws a row of stripes left to right starting at <paramref name="x"/>; an item's gap is the white space before it.</summary>
     public static int Row(byte[] page, int pageWidth, int x, int y, IEnumerable<(int Level, int GapBefore)> items)
     {
-        foreach ((int level, int gap) in items)
+        foreach ((int rawLevel, int gap) in items)
         {
+            // A level of Thin or more is a space glyph: a narrow stripe, so a printed word gap stays within one fragment.
+            int level = rawLevel >= Thin ? rawLevel - Thin : rawLevel;
+            int w = rawLevel >= Thin ? 6 : GlyphWidth;
             x += gap;
             for (int yy = y; yy < y + Ink; yy++)
             {
-                for (int xx = x; xx < x + GlyphWidth; xx++)
+                for (int xx = x; xx < x + w; xx++)
                 {
                     page[(yy * pageWidth) + xx] = Gray(level);
                 }
             }
 
-            x += GlyphWidth;
+            x += w;
         }
 
         return x;
@@ -126,7 +129,16 @@ internal static class Stripes
         return y;
     }
 
-    public static IEnumerable<(int, int)> Spaced(IEnumerable<int> levels, int gap = Gap) => levels.Select(l => (l, gap));
+    public static IEnumerable<(int, int)> Spaced(IEnumerable<int> levels, int gap = Gap)
+    {
+        bool afterThin = false;
+        foreach (int l in levels)
+        {
+            bool thin = l >= Thin;
+            yield return (l, thin || afterThin ? 2 : gap);
+            afterThin = thin;
+        }
+    }
 
     public static Image PageImage(byte[] px, int width, int height) => Image.FromPixels<Gray8>(px.Select(static b => new Gray8(b)).ToArray(), width, height);
 
@@ -169,7 +181,7 @@ public class MultiScriptTests
     private static readonly string[] LatinChars = ["a", "b", "c", "d", "e", "f", "g", "h", " "];
     private static readonly string[] HebrewChars = ["\u05D0", "\u05D1", "\u05D2", "\u05D3", "\u05D4", " ", "1", "2", "3"];
 
-    private static IEnumerable<int> Levels(Stripes.Stand s, params string[] chars) => chars.Select(c => s.Index[c]);
+    private static IEnumerable<int> Levels(Stripes.Stand s, params string[] chars) => chars.Select(c => c == " " ? s.Index[c] + Stripes.Thin : s.Index[c]);
 
     private static Stripes.Stand Latin() => Stripes.Family(null, LatinChars, 0);
 
@@ -244,7 +256,9 @@ public class MultiScriptTests
         Assert.InRange(word.Box.Top, 36, 48);
         Assert.InRange(word.Box.Bottom, 40 + 42, 40 + 60);
         OcrQuad q = word.Quad!.Value;
-        Assert.True(q.P2.Y > q.P1.Y && q.P1.Y > q.P0.Y - 1);
+        // The text runs down the page: from the corner at the top of the column's right edge to the one at its bottom.
+        Assert.True(q.P1.Y > q.P0.Y + 20, $"{q}");
+        Assert.True(Math.Abs(q.P1.X - q.P0.X) < 3 && q.P2.X < q.P1.X - 10, $"{q}");
     }
 
     [Fact]
@@ -252,10 +266,10 @@ public class MultiScriptTests
     {
         Stripes.Stand latin = Latin(), chinese = Stripes.Family(["Hani"], ["\u4E2D", "\u6587", "a", "b", "c"], 10);
         byte[] px = Stripes.White(600, 260);
-        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(chinese, "\u4E2D", "\u6587", "\u4E2D")));
+        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(chinese, "\u4E2D", "\u6587", "\u4E2D"), 3));
         int e2 = Stripes.Row(px, 600, 100, 100, Stripes.Spaced(Levels(latin, "a", "b", "c")));
         // A line of both: no space is printed, but the gap before the Latin letters is wide, so they are a word of their own.
-        var mixed = new List<(int, int)> { (chinese.Index["\u4E2D"], 6), (chinese.Index["\u6587"], 6), (chinese.Index["a"], 40), (chinese.Index["b"], 6), (chinese.Index["c"], 6) };
+        var mixed = new List<(int, int)> { (chinese.Index["\u4E2D"], 3), (chinese.Index["\u6587"], 3), (chinese.Index["a"], 12), (chinese.Index["b"], 3), (chinese.Index["c"], 3) };
         int e3 = Stripes.Row(px, 600, 100, 160, mixed);
         OcrEngine engine = Stripes.Engine(
             latin, Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 100, e2 - 100, Stripes.Ink), Stripes.Around(100, 160, e3 - 100, Stripes.Ink)), chinese);
@@ -323,22 +337,22 @@ public class MultiScriptTests
         for (int i = 0; i < 6; i++)
         {
             int y = 40 + (i * 50);
-            int e = i % 3 switch
+            int e = (i % 3) switch
             {
                 0 => Stripes.Row(px, 700, 80, y, Stripes.Spaced(Levels(latin, "a", "b", " ", "c", "d"))),
-                1 => Stripes.Row(px, 700, 80, y, Stripes.Spaced(Levels(chinese, "\u4E2D", "\u6587", "\u4E2D"))),
+                1 => Stripes.Row(px, 700, 80, y, Stripes.Spaced(Levels(chinese, "\u4E2D", "\u6587", "\u4E2D"), 3)),
                 _ => Stripes.Row(px, 700, 80, y, Stripes.Spaced(Levels(hebrew, "\u05D4", "\u05D3", " ", "1", "2", " ", "\u05D2", "\u05D1"))),
             };
             lines.Add(Stripes.Around(80, y, e - 80, Stripes.Ink));
         }
 
-        OcrEngine engine = Stripes.Engine(latin, Stripes.Detection([.. lines]), chinese, hebrew);
+        OcrEngine engine = Stripes.Engine(latin, Stripes.Detection(lines.ToArray()), chinese, hebrew);
         Image image = Stripes.PageImage(px, 700, 380);
         string one = OcrPageJson.ToJson([engine.Ocr(image, Stripes.Options(1))]);
         string four = OcrPageJson.ToJson([engine.Ocr(image, Stripes.Options(4))]);
         Assert.Equal(one, four);
         Assert.Contains("\"script\":\"Hebr\"", one.Replace(" ", string.Empty), StringComparison.Ordinal);
-        Assert.Contains("\"direction\": \"rtl\"", one.Replace("\"direction\":\"rtl\"", "\"direction\": \"rtl\""), StringComparison.Ordinal);
+        Assert.Contains("\"direction\":\"rtl\"", one.Replace(" ", string.Empty), StringComparison.Ordinal);
     }
 
     /// <summary>Tells the script from the level of the stripes: 0–9 Latin, 10–19 Hebrew, 30 and up Arabic.</summary>
