@@ -14,6 +14,7 @@
     <PackageReference Include="RecursiveAI.OneOcr.Models.Cjk" Version="$(OneOcrVersion)" />
     <PackageReference Include="RecursiveAI.OneOcr.Models.Arabic" Version="$(OneOcrVersion)" />
     <PackageReference Include="RecursiveAI.OneOcr.Models.Hebrew" Version="$(OneOcrVersion)" />
+    <PackageReference Include="RecursiveAI.OneOcr.Models.Indic" Version="$(OneOcrVersion)" />
     <None Include="pages/*" Link="pages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
