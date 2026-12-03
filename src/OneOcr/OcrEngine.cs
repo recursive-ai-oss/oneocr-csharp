@@ -7,6 +7,7 @@ using OneOcr.Layout;
 using OneOcr.Model;
 using OneOcr.Models;
 using OneOcr.Recognition;
+using OneOcr.Scripts;
 
 namespace OneOcr;
 
@@ -299,7 +300,29 @@ public sealed class OcrEngine
             throw new OcrModelException(problem!);
         }
 
-        return AttachBundled(Create(ModelContainer.Parse(data, limits), limits, Dispatch.Best), limits);
+        OcrEngine engine = AttachBundled(Create(ModelContainer.Parse(data, limits), limits, Dispatch.Best), limits);
+        return engine.WithInstalledRecognizers(null, limits);
+    }
+
+    /// <summary>
+    /// Adds the recognizers that model packages for other scripts installed in <c>oneocr-models/</c> beside the application (or in
+    /// <paramref name="directory"/>). <see cref="LoadBundled"/> does this itself. Each model file must come with a <c>.sha256</c> file holding its hash.
+    /// A missing directory adds nothing.
+    /// </summary>
+    /// <param name="directory">The directory to read; the application's <c>oneocr-models</c> directory when null.</param>
+    /// <param name="limits">Bounds to enforce when reading the files; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="OcrModelException">A file has no hash file, does not match it, or is not a valid recognizer.</exception>
+    /// <exception cref="OcrLimitException">A model exceeds the limits.</exception>
+    public OcrEngine WithInstalledRecognizers(string? directory = null, OcrLimits? limits = null)
+    {
+        OcrEngine engine = this;
+        foreach (ModelContainer container in InstalledFamilies.Read(directory, limits ?? _limits))
+        {
+            engine = engine.WithRecognizer(container);
+        }
+
+        return engine;
     }
 
     // The character model that helps place word breaks, the word frequencies and the page detector ship next to the recognizer. A build

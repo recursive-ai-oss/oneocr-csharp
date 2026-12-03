@@ -389,3 +389,57 @@ public class MultiScriptTests
         Assert.True(ScriptRouting.Create(latin.Recognizer, [], null, ["en"])!.IsPlain);
     }
 }
+
+public class InstalledFamiliesTests
+{
+    private static byte[] Container(string scripts) =>
+        TestContainerWriter.Write("crnn-v0", TestModels.Small.Height, ["<blank>", "\u4E2D", "\u6587"], TestModels.ConfigJson(TestModels.Small with { Classes = 3 }), TestModels.RandomTensors(TestModels.Small with { Classes = 3 }, 3), scriptsJson: scripts);
+
+    private static string Dir()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "oneocr-families-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void Install(string dir, string name, byte[] data, string? hash = null)
+    {
+        File.WriteAllBytes(Path.Combine(dir, name + ".onm"), data);
+        File.WriteAllText(Path.Combine(dir, name + ".onm.sha256"), hash ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data)) + "\n");
+    }
+
+    [Fact]
+    public void AnInstalledFamilyIsAddedToTheEngine()
+    {
+        string dir = Dir();
+        try
+        {
+            Install(dir, "cjk", Container("[\"Hani\",\"Hira\"]"));
+            OcrEngine engine = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer).WithInstalledRecognizers(dir);
+            Assert.Equal(["Latn", "Grek", "Cyrl", "Hani", "Hira"], engine.Scripts);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void ADirectoryThatIsNotThereAddsNothingAndAWrongHashIsRefused()
+    {
+        OcrEngine engine = OcrEngine.Create(Stripes.Family(null, ["a"], 0).Recognizer);
+        Assert.Equal(engine.Scripts, engine.WithInstalledRecognizers(Path.Combine(Path.GetTempPath(), "oneocr-no-such-dir")).Scripts);
+        string dir = Dir();
+        try
+        {
+            Install(dir, "cjk", Container("[\"Hani\"]"), new string('0', 64));
+            Assert.Throws<OcrModelException>(() => engine.WithInstalledRecognizers(dir));
+            File.Delete(Path.Combine(dir, "cjk.onm.sha256"));
+            Assert.Throws<OcrModelException>(() => engine.WithInstalledRecognizers(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+}

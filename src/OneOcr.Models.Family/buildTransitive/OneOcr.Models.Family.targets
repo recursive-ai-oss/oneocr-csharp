@@ -1,0 +1,10 @@
+<Project>
+
+  <!-- Copies the family's recognizer next to the application (build and publish, including NativeAOT), where the engine looks for it. -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../models/*.onm;$(MSBuildThisFileDirectory)../models/*.onm.sha256"
+          Link="oneocr-models/%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
