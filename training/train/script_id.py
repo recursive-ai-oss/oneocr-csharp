@@ -104,11 +104,13 @@ def predict(model: ScriptID, data: DevSet, device: str = "cuda") -> tuple[np.nda
 def evaluate(model: ScriptID, sets, device: str = "cuda") -> dict:
     names = [n for n, _ in LABELS]
     res: dict = {"languages": {}, "kinds": {}}
-    tot = ok = 0
+    tot = ok = fam_ok = 0
     for lang, cls, data in sets:
         pred, conf = predict(model, data, device)
         keep = [i for i, r in enumerate(data.rows) if has_script_letter(r["text"], cls)]
         right = np.array([pred[i] == names.index(cls) for i in keep])
+        # routing only needs the family recognizer: zh-Hans and zh-Hant share one (script Hani), so mixing them up is harmless
+        fam_ok += int(sum(LABELS[pred[i]][1] == LABELS[names.index(cls)][1] for i in keep))
         res["languages"][lang] = {"lines": len(keep), "acc": float(right.mean()) if len(keep) else None,
                                   "confident_share": float(np.mean([conf[i] >= 0.5 for i in keep])) if keep else None}  # fmt: skip
         tot += len(keep)
@@ -124,6 +126,7 @@ def evaluate(model: ScriptID, sets, device: str = "cuda") -> dict:
                 a[1] += 1
                 a[2] += int(conf[i] >= 0.5 and right[n])
     res["acc"] = ok / max(1, tot)
+    res["family_acc"] = fam_ok / max(1, tot)
     res["kinds"] = {k: {"acc": a[0] / a[1], "lines": a[1], "confident_and_right": a[2] / a[1]} for k, a in res["kinds"].items()}
     return res
 
@@ -212,9 +215,9 @@ def main() -> None:
             run_loss = 0.0
         if step % tc["eval_every"] == 0 or step == tc["steps"]:
             res = evaluate(model, sets)
-            emit({"step": step, "dev_acc": res["acc"], "short": res["kinds"].get("short(<=3 letters)", {}).get("acc")})
-            if res["acc"] > best:
-                best = res["acc"]
+            emit({"step": step, "dev_acc": res["acc"], "family_acc": res["family_acc"], "short": res["kinds"].get("short(<=3 letters)", {}).get("acc")})
+            if res["family_acc"] > best:
+                best = res["family_acc"]
                 save(run_dir / "best.pt")
         if step % tc["ckpt_every"] == 0 or step == stop:
             save(ckpt)
