@@ -59,6 +59,9 @@ internal sealed class ScriptRouting
     internal const float MinIdentification = 0.5f;
 
     private readonly bool[] _allowed;
+
+    // When set, a line the identifier did not decide competes only between these recognizers (see Restricted).
+    private bool[]? _competes;
     private readonly string[]? _wanted;
     private ProbeResult? _probe;
 
@@ -77,6 +80,10 @@ internal sealed class ScriptRouting
         private readonly object _gate = new();
         private double _other, _total;
         private int _lines, _decisive;
+        private readonly Dictionary<string, double> _byScript = new(StringComparer.Ordinal);
+
+        /// <summary>Weight of the lines the identifier named as each script (any confidence), by script name.</summary>
+        public Dictionary<string, double> WeightByScript() { lock (_gate) { return new Dictionary<string, double>(_byScript, StringComparer.Ordinal); } }
 
         /// <summary>Lines identified.</summary>
         public int Lines { get { lock (_gate) { return _lines; } } }
@@ -102,10 +109,15 @@ internal sealed class ScriptRouting
             }
         }
 
-        internal void Add(bool other, bool decisive, double weight)
+        internal void Add(bool other, bool decisive, double weight, string? script = null)
         {
             lock (_gate)
             {
+                if (!string.IsNullOrEmpty(script))
+                {
+                    _byScript[script] = _byScript.GetValueOrDefault(script) + weight;
+                }
+
                 _lines++;
                 _total += weight;
                 if (other)
@@ -179,6 +191,39 @@ internal sealed class ScriptRouting
 
         return new ScriptRouting(Families, null, allowed, _wanted, UncoveredTags);
     }
+
+    /// <summary>
+    /// The routing for a page the vote called a page of other scripts: a line the identifier is not sure of (under <see cref="DecisiveConfidence"/>) is read by the
+    /// Latin-family recognizers and by the recognizers of the scripts that hold at least <see cref="CompeteShare"/> of the page's vote weight, not by every
+    /// installed one. Faint or noisy lines on a page of Japanese text were otherwise read by the Arabic or Indic recognizer, which found letters in the grain
+    /// with more confidence than the right recognizer had in the line.
+    /// </summary>
+    public ScriptRouting Restricted(ProbeResult seen)
+    {
+        Dictionary<string, double> weights = seen.WeightByScript();
+        double total = seen.TotalWeight;
+        var competes = new bool[Families.Count];
+        for (int f = 0; f < competes.Length; f++)
+        {
+            double w = 0;
+            foreach ((string script, double weight) in weights)
+            {
+                if (Covers(Families[f], script))
+                {
+                    w += weight;
+                }
+            }
+
+            competes[f] = Families[f].IsLatinFamily || (total > 0 && w >= CompeteShare * total);
+        }
+
+        var copy = (ScriptRouting)MemberwiseClone();
+        copy._competes = competes;
+        return copy;
+    }
+
+    /// <summary>The share of a page's vote weight a script needs for its recognizer to compete for the lines the identifier is unsure of.</summary>
+    internal static double CompeteShare = 0.1;
 
     /// <summary>The recognizers, the engine's own first.</summary>
     public IReadOnlyList<LineRecognizer> Families { get; }
@@ -361,6 +406,14 @@ internal sealed class ScriptRouting
                 }
             }
 
+            if (!decided[k] && _competes is not null)
+            {
+                for (int f = 0; f < famCount; f++)
+                {
+                    mask[k, f] &= _competes[f];
+                }
+            }
+
             if (!done[k] && !AnyFamily(mask, k, famCount))
             {
                 unread.AddOrUpdate(vertical[k] ? "vertical" : "languages", 1, static (_, c) => c + 1);
@@ -504,7 +557,7 @@ internal sealed class ScriptRouting
             ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
             ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
             bool other = !string.IsNullOrEmpty(guess.Script) && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0;
-            _probe!.Add(other, other && guess.Confidence >= DecisiveConfidence, (double)primary[k].Width * guess.Confidence);
+            _probe!.Add(other, other && guess.Confidence >= DecisiveConfidence, (double)primary[k].Width * guess.Confidence, guess.Script);
         }
 
         return result;

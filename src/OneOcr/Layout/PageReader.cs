@@ -69,10 +69,7 @@ internal static partial class PageReader
             Probe(routing.AsProbe(seen));
             scripts = seen.NonLatin;
             ScriptRouting.VoteLog?.Invoke(seen.OtherWeight, seen.TotalWeight, seen.DecisiveLines, seen.Lines);
-            if (!scripts)
-            {
-                routing = routing.LatinOnly();
-            }
+            routing = scripts ? routing.Restricted(seen) : routing.LatinOnly();
 
             void Probe(ScriptRouting probe)
             {
