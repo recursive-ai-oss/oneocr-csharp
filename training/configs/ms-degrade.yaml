@@ -1,0 +1,47 @@
+# Degradation sides for the script-family recognizers, read by degrade.gpu.degrade (same keys as the Latin line sets; see lines-v4.yaml for
+# what each range means). Differences from the Latin pipeline: the output crop is `out_h` high (the family models read 48 px, dense
+# ideographs and stacked Indic marks do not survive 32), and the font sizes start higher because a 10 px em is not legible text in these
+# scripts, and the blur is gentler: a stroke of a 16 px ideograph is a pixel wide, so the Latin pipeline's blur (up to 0.1 em) erases it and
+# leaves lines no engine can read. `train` and `heldout` ranges are disjoint, as for Latin: model selection and the line-level table use
+# `heldout` (scan) and `clean` (light) draws on dev-font lines.
+gpu_degrade:
+  train:
+    out_h: 48
+    ranges:
+      em: [[15, 18], [19, 22], [19, 22], [24.5, 32], [24.5, 32], [32, 60], [60, 100]]
+      blur_rel: [[0.0, 0.05], [0.03, 0.06]]
+      motion: [1.5, 3.0]
+      noise: [[0.0, 8.0], [4.0, 8.0]]
+      shot: [0.0, 0.03]
+      jpeg_q: [40, 95]
+      contrast: [[65, 255], [65, 130]]
+      persp: [0.0, 0.12]
+      light: [0.0, 0.35]
+    p: { blur: 0.8, motion: 0.05, jpeg: 0.4, persp: 0.3, light: 0.35, subpixel: 0.2, dark: 0.15, tint: 0.3 }
+  heldout:
+    out_h: 48
+    ranges:
+      em: [[18, 19], [22.5, 24], [100, 115]]
+      blur_rel: [0.06, 0.075]
+      motion: [3.0, 4.0]
+      noise: [8.0, 10.0]
+      shot: [0.03, 0.04]
+      jpeg_q: [25, 40]
+      contrast: [45, 65]
+      persp: [0.12, 0.18]
+      light: [0.35, 0.5]
+    p: { blur: 0.8, motion: 0.1, jpeg: 0.5, persp: 0.3, light: 0.35, subpixel: 0.2, dark: 0.07, tint: 0.2 }
+  # light degradation: a clean print or a good screen render
+  clean:
+    out_h: 48
+    ranges:
+      em: [[32, 60]]
+      blur_rel: [0.0, 0.03]
+      motion: [1.5, 3.0]
+      noise: [0.0, 2.0]
+      shot: [0.0, 0.005]
+      jpeg_q: [80, 98]
+      contrast: [150, 255]
+      persp: [0.0, 0.03]
+      light: [0.0, 0.1]
+    p: { blur: 0.5, motion: 0.0, jpeg: 0.2, persp: 0.1, light: 0.1, subpixel: 0.0, dark: 0.0, tint: 0.0 }

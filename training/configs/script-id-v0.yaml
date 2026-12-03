@@ -1,0 +1,37 @@
+# Script identifier script-id-v0: which recognizer family reads a line. 16 classes (Latin/Greek/Cyrillic, zh-Hans, zh-Hant, ja, ko, Arabic script,
+# Hebrew and the nine Indic scripts), 32 px input, conv + mean over columns + linear. Exact-truth line packs only: the multi-script packs (the first
+# two shards of each language's train set and its rare pack) and the Latin-family packs of gen/id_latin.py. Selected on dev crops.
+# Run: uv run python -m train.script_id configs/script-id-v0.yaml
+name: script-id-v0
+seed: 159
+data:
+  roots: ["${HOME}/oneocr/u156/lines-ms-v1", "${HOME}/oneocr/u159/latin/packs"]
+  kinds: [train, rare]
+  classes:
+    latn: [latn]
+    zh-Hans: [zhhans]
+    zh-Hant: [zhhant]
+    ja: [ja]
+    ko: [ko]
+    arab: [ar, fa, ur]
+    hebr: [he]
+    hi: [hi]
+    bn: [bn]
+    ta: [ta]
+    te: [te]
+    gu: [gu]
+    pa: [pa]
+    kn: [kn]
+    ml: [ml]
+    or: [or]
+  dev_root: ${HOME}/oneocr/u159/dev
+run_dir: ${HOME}/oneocr/u159/runs/script-id-v0
+train:
+  steps: 6000
+  batch: 256
+  lr: 0.003
+  warmup: 300
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 1000
+  ckpt_every: 1000
