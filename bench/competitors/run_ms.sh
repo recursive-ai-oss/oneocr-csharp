@@ -3,7 +3,7 @@
 # plus its default pipeline (PP-OCRv6) on the Chinese and Japanese sets. Languages the package offers no recognizer for are listed in
 # OUT/NOT-OFFERED.txt and skipped. Accuracy only (text and boxes); a set with a timing.json is skipped, so the script resumes.
 #
-#   PAGES_ROOT=DIR bash competitors/run_ms.sh OUT        # DIR holds <set>/pages; SETS limits the sets; THREADS (default 8)
+#   PAGES_ROOT=DIR bash competitors/run_ms.sh OUT        # DIR holds <set>/pages; SETS limits the sets; THREADS (default 8); LIMIT reads only the first N pages of every set (the page files sort by id, so the subset is fixed)
 set -uo pipefail
 out="${1:?output directory}"
 root="${ROOT:-$HOME/oneocr/bench/competitors}"
@@ -24,7 +24,7 @@ for set in $sets; do
     d="$out/paddle-${v/:/-}/$set"
     [[ -e "$d/timing.json" ]] && continue
     nice -n 10 "$root/venv-paddle/bin/python" "$here/run.py" --engine paddle --variant "$v" --pages "$pages/$set/pages" --out "$d" \
-        --threads "$threads" --det-side 1920 2>&1 | tail -1 | cut -c1-300
+        --threads "$threads" --det-side 1920 ${LIMIT:+--limit $LIMIT} 2>&1 | tail -1 | cut -c1-300
     [[ -e "$d/timing.json" ]] || echo "$set $v" >> "$out/FAILED.txt"  # the package could not run that recognizer
   done
 done
