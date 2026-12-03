@@ -168,6 +168,17 @@ internal static class ContainerWriter
             }
 
             w.WriteEndArray();
+            if (!c.Scripts.SequenceEqual(OneOcr.Scripts.ScriptCodes.LatinFamily))
+            {
+                w.WriteStartArray("scripts");
+                foreach (string code in c.Scripts)
+                {
+                    w.WriteStringValue(code);
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WritePropertyName("config");
             c.ConfigElement.WriteTo(w);
             w.WriteStartArray("tensors");

@@ -70,6 +70,7 @@ public sealed class ModelContainer
         Calibration = calibration;
         ReportCalibration = reportCalibration;
         CalibrationElement = calibration is null ? null : manifest.Calibration;
+        Scripts = manifest.Scripts is { Count: > 0 } declared ? declared : OneOcr.Scripts.ScriptCodes.LatinFamily;
         Diagnostics = calibration is null
             ? [NoCalibrationNote]
             : [];
@@ -98,6 +99,12 @@ public sealed class ModelContainer
 
     /// <summary>The container format version of the file, 0 or 1.</summary>
     public uint FormatVersion { get; }
+
+    /// <summary>
+    /// The ISO 15924 codes of the scripts a recognizer reads (the optional <c>scripts</c> member): <c>Latn</c>, <c>Grek</c> and <c>Cyrl</c> when the
+    /// file does not say, so every file made before the member existed keeps its meaning.
+    /// </summary>
+    public IReadOnlyList<string> Scripts { get; }
 
     /// <summary>The word-confidence calibration; null for a version 0 file.</summary>
     public WordCalibration? Calibration { get; }
@@ -433,6 +440,43 @@ public sealed class ModelContainer
         }
     }
 
+    // The optional 'scripts' member: at most 32 distinct ISO 15924 codes (a capital and three lower-case letters).
+    private const int MaxScripts = 32;
+
+    private static void ValidateScripts(ManifestDto m)
+    {
+        if (m.Scripts is not { } scripts)
+        {
+            return;
+        }
+
+        if (scripts.Count == 0)
+        {
+            throw new OcrModelException("The 'scripts' member is empty; leave it out to mean Latn, Grek and Cyrl.");
+        }
+
+        if (scripts.Count > MaxScripts)
+        {
+            throw new OcrLimitException("scripts", MaxScripts, scripts.Count);
+        }
+
+        for (int i = 0; i < scripts.Count; i++)
+        {
+            if (scripts[i] is null || !OneOcr.Scripts.ScriptCodes.IsWellFormed(scripts[i]))
+            {
+                throw new OcrModelException($"Scripts entry {i} is not an ISO 15924 code (a capital and three lower-case letters, such as 'Arab').");
+            }
+
+            for (int j = 0; j < i; j++)
+            {
+                if (scripts[j] == scripts[i])
+                {
+                    throw new OcrModelException($"Scripts entry {i} repeats '{scripts[i]}'.");
+                }
+            }
+        }
+    }
+
     private static List<TensorInfo> ValidateManifest(
         ManifestDto m, OcrLimits limits, long dataLength, out Dictionary<string, TensorInfo> byName)
     {
@@ -445,6 +489,7 @@ public sealed class ModelContainer
             ValidatePixelInput(m, limits);
         }
 
+        ValidateScripts(m);
         if (m.Charset.Count == 0)
         {
             throw new OcrModelException("The charset is empty.");

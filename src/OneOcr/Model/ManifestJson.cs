@@ -17,6 +17,9 @@ internal sealed class ManifestDto
     public required JsonElement Config { get; init; }
     public required List<TensorDto> Tensors { get; init; }
 
+    // Optional: the ISO 15924 codes of the scripts the recognizer reads; absent means Latn, Grek and Cyrl.
+    public List<string>? Scripts { get; init; }
+
     // Read only from version 1 files; held raw so that a version 0 file never trips over it.
     public JsonElement? Calibration { get; init; }
 

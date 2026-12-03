@@ -190,6 +190,12 @@ internal sealed class OrderStrip
     public required double Size { get; init; }
 
     public required IReadOnlyList<OcrWord> Words { get; init; }
+
+    /// <summary>The strip is a column of vertical text; its words run down the page.</summary>
+    public bool Vertical { get; init; }
+
+    /// <summary>The strip was read by a recognizer for other scripts than Latin, Greek and Cyrillic; the noise rules that know Latin spelling leave it alone.</summary>
+    public bool NonLatin { get; init; }
 }
 
 /// <summary>A run of words of one strip with no wide gap inside, with the line (across strips) it belongs to.</summary>

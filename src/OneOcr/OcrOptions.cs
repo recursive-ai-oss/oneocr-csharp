@@ -115,6 +115,16 @@ public sealed class OcrOptions
     /// </summary>
     public bool MarkHeadersAndFooters { get; init; } = true;
 
+    /// <summary>
+    /// The languages the page may be in, as BCP 47 tags (<c>"ja"</c>, <c>"zh-Hant"</c>, <c>"ar"</c>, <c>"he"</c>, <c>"hi"</c>, <c>"en"</c>). Null or empty, the default,
+    /// lets the engine decide for each line from what is installed. A hint, never required: with tags, only recognizers for their scripts
+    /// are tried, which is faster and avoids mistakes between look-alike scripts. A tag whose script has no recognizer installed gives a
+    /// warning diagnostic (<see cref="OcrDiagnosticCodes.ScriptNotInstalled"/>) and its lines are left unread, not read as another script.
+    /// A tag the library does not know is taken as Latin script. Tags that are not well formed throw <see cref="ArgumentException"/>.
+    /// The Latin recognizer's output does not change with this option.
+    /// </summary>
+    public IReadOnlyList<string>? Languages { get; init; }
+
     /// <summary>Replaces the noise filter's thresholds; used to tune them. Null uses the defaults.</summary>
     internal global::OneOcr.Layout.JunkParameters? JunkTuning { get; init; }
 
@@ -126,7 +136,7 @@ public sealed class OcrOptions
             {
                 Dpi = declared.Value.X, VerticalDpi = VerticalDpi ?? (declared.Value.Y == declared.Value.X ? null : declared.Value.Y), MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
                 Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
-                FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, JunkTuning = JunkTuning,
+                FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, JunkTuning = JunkTuning,
             };
 
     internal void Validate()
@@ -149,6 +159,22 @@ public sealed class OcrOptions
         if (PageIndex < 0)
         {
             throw new ArgumentOutOfRangeException("options", PageIndex, "PageIndex must not be negative.");
+        }
+
+        if (Languages is { } languages)
+        {
+            if (languages.Count > 64)
+            {
+                throw new ArgumentException("Languages holds more than 64 tags.", "options");
+            }
+
+            foreach (string tag in languages)
+            {
+                if (tag is null || global::OneOcr.Scripts.ScriptCodes.ForLanguage(tag) is null)
+                {
+                    throw new ArgumentException($"'{tag}' is not a well-formed BCP 47 language tag.", "options");
+                }
+            }
         }
     }
 }

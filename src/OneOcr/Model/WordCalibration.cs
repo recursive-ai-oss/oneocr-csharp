@@ -36,8 +36,8 @@ public sealed class WordCalibration
     /// <summary>The only raw confidence definition containers may name.</summary>
     internal const string RawDefinition = "word-mean-max-run";
 
-    private readonly double[]?[] _x = new double[]?[3];
-    private readonly double[]?[] _y = new double[]?[3];
+    // One curve per ISO 15924 code. The three scripts of the first recognizers are also named Latin, Greek and Cyrillic in files.
+    private readonly Dictionary<string, (double[] X, double[] Y)> _curves = new(StringComparer.Ordinal);
 
     private WordCalibration()
     {
@@ -46,7 +46,19 @@ public sealed class WordCalibration
     /// <summary>Whether the model carries a curve for this script. A script without one maps raw confidence to itself.</summary>
     /// <param name="script">The script.</param>
     /// <returns><see langword="true"/> when a curve is present.</returns>
-    public bool HasCurve(OcrScript script) => (uint)script < 3 && _x[(int)script] is not null;
+    public bool HasCurve(OcrScript script) => HasCurve(CodeOf(script));
+
+    /// <summary>Whether the model carries a curve for this ISO 15924 script code (for example <c>Arab</c>).</summary>
+    /// <param name="scriptCode">The code.</param>
+    /// <returns><see langword="true"/> when a curve is present.</returns>
+    public bool HasCurve(string scriptCode) => scriptCode is not null && _curves.ContainsKey(scriptCode);
+
+    private static string CodeOf(OcrScript script) => script switch
+    {
+        OcrScript.Greek => "Grek",
+        OcrScript.Cyrillic => "Cyrl",
+        _ => "Latn",
+    };
 
     /// <summary>Calibrates a raw word confidence.</summary>
     /// <param name="script">The word's script.</param>
@@ -56,14 +68,20 @@ public sealed class WordCalibration
     /// the knot range. Computed in double precision with separate multiply and add, then rounded to float, so every
     /// platform agrees. Without a curve for <paramref name="script"/>, <paramref name="raw"/> itself.
     /// </returns>
-    public float Apply(OcrScript script, float raw)
+    public float Apply(OcrScript script, float raw) => Apply(CodeOf(script), raw);
+
+    /// <summary>Calibrates a raw word confidence with the curve of an ISO 15924 script code; the same arithmetic as <see cref="Apply(OcrScript, float)"/>.</summary>
+    /// <param name="scriptCode">The word's script code, for example <c>Hebr</c>.</param>
+    /// <param name="raw">The raw confidence in 0..1.</param>
+    /// <returns>The calibrated confidence; <paramref name="raw"/> itself when the model has no curve for the script.</returns>
+    public float Apply(string scriptCode, float raw)
     {
-        if (!HasCurve(script))
+        if (scriptCode is null || !_curves.TryGetValue(scriptCode, out (double[] X, double[] Y) curve))
         {
             return raw;
         }
 
-        double[] xs = _x[(int)script]!, ys = _y[(int)script]!;
+        double[] xs = curve.X, ys = curve.Y;
         double x = raw;
         if (!(x > xs[0]))
         {
@@ -98,20 +116,21 @@ public sealed class WordCalibration
         var result = new WordCalibration();
         foreach ((string name, KnotsDto knots) in dto.Scripts)
         {
-            OcrScript script;
-            switch (name)
+            string code = name switch
             {
-                case "Latin":
-                    script = OcrScript.Latin;
-                    break;
-                case "Greek":
-                    script = OcrScript.Greek;
-                    break;
-                case "Cyrillic":
-                    script = OcrScript.Cyrillic;
-                    break;
-                default:
-                    throw new OcrModelException($"Calibration names an unknown script '{name}'; the scripts are Latin, Greek and Cyrillic.");
+                "Latin" => "Latn",
+                "Greek" => "Grek",
+                "Cyrillic" => "Cyrl",
+                _ => name,
+            };
+            if (!OneOcr.Scripts.ScriptCodes.IsWellFormed(code))
+            {
+                throw new OcrModelException($"Calibration names an unknown script '{name}'; use an ISO 15924 code such as Latn, Arab or Hani (Latin, Greek and Cyrillic are also accepted).");
+            }
+
+            if (result._curves.ContainsKey(code) || result._curves.Count >= 32)
+            {
+                throw new OcrModelException($"Calibration names the script '{name}' twice or has more than 32 scripts.");
             }
 
             if (knots is null || knots.X is null || knots.Y is null)
@@ -153,8 +172,7 @@ public sealed class WordCalibration
                 }
             }
 
-            result._x[(int)script] = [.. knots.X];
-            result._y[(int)script] = [.. knots.Y];
+            result._curves[code] = ([.. knots.X], [.. knots.Y]);
         }
 
         return result;

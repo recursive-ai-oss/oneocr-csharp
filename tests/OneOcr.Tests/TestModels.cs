@@ -23,7 +23,7 @@ internal static class TestContainerWriter
 {
     public static byte[] Write(
         string architecture, int height, string[] charset, string configJson, IReadOnlyList<TestTensor> tensors,
-        float mean = 0.5f, float std = 0.5f, bool invert = false, string? calibrationJson = null, string? wordInputJson = null, string? reportCalibrationJson = null)
+        float mean = 0.5f, float std = 0.5f, bool invert = false, string? calibrationJson = null, string? wordInputJson = null, string? reportCalibrationJson = null, string? scriptsJson = null)
     {
         // Place tensors.
         var offsets = new long[tensors.Count];
@@ -91,6 +91,13 @@ internal static class TestContainerWriter
             }
 
             w.WriteEndArray();
+            if (scriptsJson is not null)
+            {
+                w.WritePropertyName("scripts");
+                using JsonDocument scripts = JsonDocument.Parse(scriptsJson);
+                scripts.RootElement.WriteTo(w);
+            }
+
             if (calibrationJson is not null)
             {
                 w.WritePropertyName("calibration");

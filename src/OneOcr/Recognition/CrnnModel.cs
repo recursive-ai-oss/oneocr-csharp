@@ -70,6 +70,9 @@ internal sealed class CrnnModel
     public required ModelInput Input { get; init; }
     public required IReadOnlyList<string> Charset { get; init; }
 
+    /// <summary>The ISO 15924 codes of the scripts the model reads.</summary>
+    public required IReadOnlyList<string> Scripts { get; init; }
+
     /// <summary>The container's word calibration; null for a version 0 file.</summary>
     public WordCalibration? Calibration { get; init; }
 
@@ -239,6 +242,7 @@ internal sealed class CrnnModel
         {
             Input = container.Input,
             Charset = container.Charset,
+            Scripts = container.Scripts,
             Calibration = container.Calibration,
             ReportCalibration = container.ReportCalibration,
             Conv = blocks,

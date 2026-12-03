@@ -1,4 +1,5 @@
 using System.Text;
+using OneOcr.Scripts;
 using OnePdf;
 
 namespace OneOcr.Pdf;
@@ -75,7 +76,18 @@ public sealed class PdfTextLayerWriter
                         continue;
                     }
 
-                    if (!Place(line, word, m, out string text, out double fontSize, out double a, out double b, out double c, out double d, out double e, out double f))
+                    // A word with right-to-left letters is drawn in print order, as a typeset PDF has it (the first glyph at the left), and carries its
+                    // logical text as /ActualText, so extraction and copy return logical order whatever a reader does with glyph order.
+                    OcrWord shown = word;
+                    bool reordered = false;
+                    if (BidiText.HasRightToLeft(word.Text))
+                    {
+                        string visual = BidiText.ToVisual(word.Text, line.IsRightToLeft);
+                        reordered = visual != word.Text;
+                        shown = word with { Text = visual };
+                    }
+
+                    if (!Place(line, shown, m, out string text, out double fontSize, out double a, out double b, out double c, out double d, out double e, out double f))
                     {
                         continue;
                     }
@@ -88,7 +100,17 @@ public sealed class PdfTextLayerWriter
                     }
 
                     content.SetFont(_font ??= _document.AddFont(GlyphlessFont.Bytes, new PdfEmbedFontOptions { BaseFontName = "OneOcrText" }), fontSize);
+                    if (reordered)
+                    {
+                        content.BeginSpan(actualText: word.Text);
+                    }
+
                     content.DrawText(text, a, b, c, d, e, f);
+                    if (reordered)
+                    {
+                        content.EndMarkedContent();
+                    }
+
                     written++;
                 }
             }

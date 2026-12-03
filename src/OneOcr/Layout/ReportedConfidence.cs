@@ -11,7 +11,7 @@ namespace OneOcr.Layout;
 internal static class ReportedConfidence
 {
     /// <summary>The page with each word's confidence mapped from its raw confidence, and line and block confidences recomputed the way the reader computes them.</summary>
-    public static OcrPage Apply(OcrPage page, WordCalibration curve)
+    public static OcrPage Apply(OcrPage page, WordCalibration? curve, IReadOnlyDictionary<string, WordCalibration>? byScript = null)
     {
         var blocks = new List<OcrBlock>(page.Blocks.Count);
         foreach (OcrBlock block in page.Blocks)
@@ -25,9 +25,12 @@ internal static class ReportedConfidence
                 double weighted = 0, chars = 0;
                 foreach (OcrWord word in line.Words)
                 {
-                    OcrWord mapped = word.Source == OcrSource.Ocr
-                        ? word with { Confidence = curve.Apply(ScriptDetector.Of(word.Text), word.RawConfidence) }
-                        : word;
+                    // A word with a script code was read by another recognizer than the first one and has that recognizer's curve, if any.
+                    OcrWord mapped = word.Source != OcrSource.Ocr
+                        ? word
+                        : word.Script is { } code
+                            ? byScript is not null && byScript.TryGetValue(code, out WordCalibration? own) ? word with { Confidence = own.Apply(code, word.RawConfidence) } : word
+                            : curve is not null ? word with { Confidence = curve.Apply(ScriptDetector.Of(word.Text), word.RawConfidence) } : word;
                     words.Add(mapped);
                     weighted += mapped.Confidence * (double)mapped.Text.Length;
                     chars += mapped.Text.Length;

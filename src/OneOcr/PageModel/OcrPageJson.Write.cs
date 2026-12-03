@@ -231,6 +231,11 @@ public static partial class OcrPageJson
             }
 
             Quad(w, word.Quad, o.Indented);
+            if (word.Script is { } script)
+            {
+                w.WriteString("script", script);
+            }
+
             w.WriteEndObject();
         }
 

@@ -26,8 +26,24 @@ public sealed class LineRecognizer
     private readonly OcrLimits _limits;
     private readonly BufferPool<float> _pool;
     private readonly bool[] _isSpace;
+    private readonly bool[] _isUnspaced;
+    private readonly string[] _scripts;
+    private readonly bool _latinFamily;
+    private readonly bool _splitsByGap;
     private WordPlausibility? _words;
     private WordFrequencyModel? _frequencies;
+    private LogitSource? _logitSource;
+
+    /// <summary>Gives the per-step class scores of a line image in place of the network (a test stand-in): <c>steps * classes</c> values, step by step.</summary>
+    internal delegate float[] LogitSource(ReadOnlySpan<byte> gray, int width, int height);
+
+    /// <summary>A recognizer that shares this one's charset and calibration and takes its scores from <paramref name="source"/> in page reads (null: the network).</summary>
+    internal LineRecognizer WithLogitSource(LogitSource? source)
+    {
+        var copy = (LineRecognizer)MemberwiseClone();
+        copy._logitSource = source;
+        return copy;
+    }
 
     /// <summary>The scratch pool of this recognizer, for a page detector to share (it is thread-safe).</summary>
     internal BufferPool<float> ScratchPool => _pool;
@@ -64,11 +80,30 @@ public sealed class LineRecognizer
         _path = Dispatch.Require(path);
         _pool = new BufferPool<float>(limits.MaxPooledBufferBytes, sizeof(float));
         _isSpace = new bool[model.Charset.Count];
+        _isUnspaced = new bool[model.Charset.Count];
         for (int i = 1; i < _isSpace.Length; i++)
         {
             _isSpace[i] = IsWhitespaceEntry(model.Charset[i]);
+            foreach (System.Text.Rune r in model.Charset[i].EnumerateRunes())
+            {
+                _isUnspaced[i] |= OneOcr.Scripts.ScriptCodes.IsUnspaced(r);
+            }
         }
+
+        _scripts = [.. model.Scripts];
+        _latinFamily = Array.IndexOf(_scripts, OneOcr.Scripts.ScriptCodes.Latin) >= 0;
+        _splitsByGap = Array.Exists(_isUnspaced, static b => b);
     }
+
+    /// <summary>The ISO 15924 codes of the scripts this recognizer reads (its container's <c>scripts</c> member).</summary>
+    internal IReadOnlyList<string> Scripts => _scripts;
+
+    /// <summary>
+    /// Whether this is a Latin-script recognizer. Only such a recognizer's words go through the steps that know Latin spelling (word joins,
+    /// stray accents, digit look-alikes, separator glyphs, the noise rules) and are left as the model read them otherwise; every other
+    /// recognizer's lines are put in logical order and, where its script has no spaces, cut into words by ink gaps.
+    /// </summary>
+    internal bool IsLatinFamily => _latinFamily;
 
     // A class whose text is only whitespace separates words.
     private static bool IsWhitespaceEntry(string entry)
@@ -264,6 +299,18 @@ public sealed class LineRecognizer
     {
         int n = lines.Length;
         var results = new LineWords[n];
+        if (_logitSource is not null)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int w = lines[i].Width;
+                float[] scores = _logitSource(PixelSpans.AsBytes(lines[i].Pixels.AsSpan(0, checked(w * InputHeight))), w, InputHeight);
+                results[i] = SplitWords(scores, scores.Length / _model.Classes, w, withChars);
+            }
+
+            return results;
+        }
+
         var current = new float[]?[n];
         var steps = new int[n];
         try
@@ -413,6 +460,11 @@ public sealed class LineRecognizer
         List<CharRun> runs = RentRuns(steps);
         CollectRuns(logits, steps, runs);
         RecognizedLine line = Decode(runs);
+        if (!_latinFamily)
+        {
+            return SplitWordsOfFamily(runs, line, steps, width, withChars);
+        }
+
         var words = new List<RecognizedWord>(CountWords(runs));
         StringBuilder text = t_wordText ??= new StringBuilder();
         text.Clear();
@@ -468,6 +520,81 @@ public sealed class LineRecognizer
         }
 
         return new LineWords(line.Text, line.Confidence, words);
+    }
+
+    // The share of the line image's height that one em takes: the line crop is the ink band with a quarter of its height added above and
+    // below, so the ink is two thirds of the crop.
+    private const double EmShare = 2.0 / 3.0;
+
+    // Words of a recognizer for other scripts. A word ends at a space class and, where either neighbour is a character of a script written
+    // without spaces (ideographs, kana, Thai), also at an empty stretch wider than 0.6 em, the same bound OnePDF uses to cut such text
+    // layers into words; without it a Chinese line would be one word. Calibration is by the word's own script code.
+    private LineWords SplitWordsOfFamily(List<CharRun> runs, RecognizedLine line, int steps, int width, bool withChars)
+    {
+        var words = new List<RecognizedWord>();
+        double stepWidth = steps == 0 ? 0 : (double)width / steps;
+        double gapBound = OneOcr.Scripts.ScriptCodes.CjkWordGapEm * EmShare * InputHeight;
+        int first = -1;
+        for (int i = 0; i <= runs.Count; i++)
+        {
+            bool space = i < runs.Count && _isSpace[runs[i].Class];
+            if (first >= 0 && i < runs.Count && !space && _splitsByGap && (_isUnspaced[runs[i].Class] || _isUnspaced[runs[i - 1].Class])
+                && (runs[i].First - runs[i - 1].Last - 1) * stepWidth > gapBound)
+            {
+                words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars));
+                first = -1;
+            }
+
+            if (i == runs.Count || space)
+            {
+                if (first >= 0)
+                {
+                    words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars));
+                    first = -1;
+                }
+
+                continue;
+            }
+
+            if (first < 0)
+            {
+                first = i;
+            }
+        }
+
+        return new LineWords(line.Text, line.Confidence, words);
+    }
+
+    private RecognizedWord MakeFamilyWord(List<CharRun> runs, int first, int last, double stepWidth, bool withChars)
+    {
+        var text = new StringBuilder();
+        float total = 0f;
+        for (int k = first; k <= last; k++)
+        {
+            text.Append(_model.Charset[runs[k].Class]);
+            total += runs[k].MaxProbability;
+        }
+
+        // Edges as in the Latin split: halfway across the gap to a neighbouring run, the first and last step that fired at the line's ends.
+        double left = first == 0 ? runs[first].First : (runs[first - 1].Last + 1 + runs[first].First) / 2.0;
+        double right = last == runs.Count - 1 ? runs[last].Last + 1 : (runs[last].Last + 1 + runs[last + 1].First) / 2.0;
+        string word = text.ToString();
+        float raw = total / (last - first + 1);
+        string code = OneOcr.Scripts.ScriptCodes.Dominant(word, _scripts[0]);
+        float calibrated = _model.Calibration is { } c ? c.Apply(code, raw) : raw;
+        IReadOnlyList<RecognizedChar> chars = [];
+        if (withChars)
+        {
+            var list = new List<RecognizedChar>(last - first + 1);
+            for (int k = first; k <= last; k++)
+            {
+                list.Add(new RecognizedChar(_model.Charset[runs[k].Class], runs[k].First * stepWidth, (runs[k].Last + 1) * stepWidth, runs[k].MaxProbability));
+            }
+
+            chars = list;
+        }
+
+        return new RecognizedWord(word, (float)(left * stepWidth), (float)(right * stepWidth), calibrated, raw, OcrScript.Latin, last - first + 1, chars, code);
     }
 
     /// <summary>
@@ -622,7 +749,7 @@ internal readonly record struct CharRun(int Class, int First, int Last, float Ma
 
 /// <summary>A word of a line: x edges in pixels of the line image, calibrated and raw confidence, script, and the number of characters it was built from.</summary>
 internal readonly record struct RecognizedWord(
-    string Text, float X0, float X1, float Confidence, float RawConfidence, OcrScript Script, int Characters, IReadOnlyList<RecognizedChar> Chars);
+    string Text, float X0, float X1, float Confidence, float RawConfidence, OcrScript Script, int Characters, IReadOnlyList<RecognizedChar> Chars, string? ScriptCode = null);
 
 /// <summary>One character of a recognized word: its text, the extent of its run of steps in pixels of the line image, and the run's largest probability.</summary>
 internal readonly record struct RecognizedChar(string Text, double X0, double X1, float Probability);

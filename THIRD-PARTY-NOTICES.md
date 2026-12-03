@@ -3,7 +3,8 @@
 ## Unicode Character Database 17.0.0
 
 `src/OneOcr/Unicode/NormalizationTables.g.cs` is generated from `UnicodeData.txt` and `CompositionExclusions.txt` of the Unicode
-Character Database 17.0.0 (https://www.unicode.org/Public/17.0.0/ucd/). Those data files are used under the Unicode License v3,
+Character Database 17.0.0 (https://www.unicode.org/Public/17.0.0/ucd/); `src/OneOcr/Unicode/BidiData.g.cs` from its `DerivedBidiClass.txt` and
+`BidiBrackets.txt`. Those data files are used under the Unicode License v3,
 reproduced here.
 
 ```

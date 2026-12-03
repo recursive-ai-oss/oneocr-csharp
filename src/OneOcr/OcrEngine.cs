@@ -26,13 +26,17 @@ public sealed class OcrEngine
     private readonly IPageDetector? _detector;
     private readonly bool _confirmTurns;
     private readonly OcrOptions _options;
+    private readonly IReadOnlyList<LineRecognizer> _extras;
+    private readonly IScriptIdentifier? _identifier;
 
     private static OcrEngine? s_default;
 
     private OcrEngine(
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixels, BufferPool<byte> masks, ResizerPool resizers, DecodeOptions decoding,
-        IPageDetector? detector, bool confirmTurns, OcrOptions options)
+        IPageDetector? detector, bool confirmTurns, OcrOptions options, IReadOnlyList<LineRecognizer> extras, IScriptIdentifier? identifier)
     {
+        _extras = extras;
+        _identifier = identifier;
         _options = options;
         _detector = detector;
         _confirmTurns = confirmTurns;
@@ -63,6 +67,83 @@ public sealed class OcrEngine
     /// </summary>
     public string? PerformanceNotice => Dispatch.SlowPathNotice(_recognizer.UsedPath);
 
+    /// <summary>
+    /// The ISO 15924 codes of the scripts this engine can read: those its first recognizer declares (<c>Latn</c>, <c>Grek</c> and <c>Cyrl</c> for the
+    /// bundled one) and those of every recognizer added with <see cref="WithRecognizer(ModelContainer)"/>, without repeats, in that order.
+    /// </summary>
+    public IReadOnlyList<string> Scripts
+    {
+        get
+        {
+            var codes = new List<string>(_recognizer.Scripts);
+            foreach (LineRecognizer extra in _extras)
+            {
+                foreach (string code in extra.Scripts)
+                {
+                    if (!codes.Contains(code))
+                    {
+                        codes.Add(code);
+                    }
+                }
+            }
+
+            return codes;
+        }
+    }
+
+    /// <summary>
+    /// An engine that shares this one's models and also reads the scripts of <paramref name="container"/>, a recognizer (architecture <c>crnn-v0</c>) whose
+    /// manifest names its scripts in a <c>scripts</c> member. Page methods send each line to the recognizer that reads it: with the call's
+    /// <see cref="OcrOptions.Languages"/> when it has them, with the engine's <see cref="IScriptIdentifier"/> when it has one, and otherwise
+    /// to whichever of the allowed recognizers reads the line with the highest calibrated confidence (the first one added wins a tie). The
+    /// engine's own recognizer comes first; a line it already reads with confidence 0.95 or more is not offered to the others. Right-to-left
+    /// lines come out in logical order, and recognizers for scripts written without spaces cut words at ink gaps wider than 0.6 em.
+    /// A recognizer that declares Latin letters among its scripts is treated like the bundled one, including its word joins and noise rules.
+    /// Beam decoding (<see cref="WithDecoding"/>) and <see cref="LineRecognizer"/>-level calls use the first recognizer only.
+    /// </summary>
+    /// <param name="container">The recognizer model.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="container"/> is null.</exception>
+    /// <exception cref="OcrModelException">The container is not a <c>crnn-v0</c> recognizer or its shapes are inconsistent.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithRecognizer(ModelContainer container)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        var extra = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath);
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier);
+    }
+
+    /// <summary>Like <see cref="WithRecognizer(ModelContainer)"/> with the model read from a file.</summary>
+    /// <param name="modelPath">A model container file.</param>
+    /// <param name="limits">Bounds to enforce when reading the file; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="modelPath"/> is null.</exception>
+    /// <exception cref="OcrModelException">The file is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithRecognizer(string modelPath, OcrLimits? limits = null) => WithRecognizer(ModelContainer.Load(modelPath, limits ?? _limits));
+
+    /// <summary>Like <see cref="WithRecognizer(ModelContainer)"/> with the model read from a stream, at most <see cref="OcrLimits.MaxModelFileBytes"/> bytes.</summary>
+    /// <param name="model">A stream positioned at the start of a model container.</param>
+    /// <param name="limits">Bounds to enforce when reading; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+    /// <exception cref="OcrModelException">The data is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithRecognizer(Stream model, OcrLimits? limits = null) => WithRecognizer(ModelContainer.Load(model, limits ?? _limits));
+
+    /// <summary>The script identifier this engine asks, or null when it has none.</summary>
+    public IScriptIdentifier? ScriptIdentifier => _identifier;
+
+    /// <summary>
+    /// An engine that shares this one's models and asks <paramref name="identifier"/> which script each line is in, so that the line is read by the one
+    /// recognizer that reads that script instead of by every allowed recognizer. A line whose script no allowed recognizer reads is left unread
+    /// with a warning (<see cref="OcrDiagnosticCodes.ScriptNotInstalled"/>).
+    /// </summary>
+    /// <param name="identifier">The identifier, or null to read lines with every allowed recognizer and keep the most confident reading.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    public OcrEngine WithScriptIdentifier(IScriptIdentifier? identifier) =>
+        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, identifier);
+
     /// <summary>The decoding this engine uses unless a call passes its own. Greedy unless <see cref="WithDecoding"/> changed it.</summary>
     public DecodeOptions Decoding => _decoding;
 
@@ -76,7 +157,7 @@ public sealed class OcrEngine
     {
         ArgumentNullException.ThrowIfNull(decoding);
         decoding.Validate(_limits);
-        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, decoding, _detector, _confirmTurns, _options);
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, decoding, _detector, _confirmTurns, _options, _extras, _identifier);
     }
 
     /// <summary>
@@ -118,7 +199,7 @@ public sealed class OcrEngine
     /// <param name="model">The model, for example from <see cref="CharLanguageModel.Load(string, OcrLimits?)"/>, or null for none.</param>
     /// <returns>The new engine; this one is unchanged.</returns>
     public OcrEngine WithWordModel(CharLanguageModel? model) =>
-        new(_recognizer.WithWordModel(model is null ? null : new WordPlausibility(model)), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options);
+        new(_recognizer.WithWordModel(model is null ? null : new WordPlausibility(model)), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier);
 
     /// <summary>Whether this engine has word frequencies that take back spaces the network put inside words (see <see cref="WithWordFrequencies"/>).</summary>
     public bool HasWordFrequencies => _recognizer.HasWordFrequencies;
@@ -133,18 +214,18 @@ public sealed class OcrEngine
     /// <param name="frequencies">The table, for example from <see cref="WordFrequencyModel.Load(string, OcrLimits?)"/>, or null for none.</param>
     /// <returns>The new engine; this one is unchanged.</returns>
     public OcrEngine WithWordFrequencies(WordFrequencyModel? frequencies) =>
-        new(_recognizer.WithWordFrequencies(frequencies), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options);
+        new(_recognizer.WithWordFrequencies(frequencies), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier);
 
     /// <summary>An engine that shares this one's recognizer and has no page detector: lines come from the built-in classical finder.</summary>
     /// <returns>The new engine; this one is unchanged.</returns>
-    public OcrEngine WithoutDetector() => new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, null, true, _options);
+    public OcrEngine WithoutDetector() => new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, null, true, _options, _extras, _identifier);
 
     internal OcrEngine WithDetector(ModelContainer container, KernelPath path) =>
         WithDetector(new PageDetector(DbNetModel.FromContainer(container, _limits), _limits, path, _recognizer.ScratchPool));
 
     // confirmTurns: whether a quarter turn the detector's head asks for is checked by the classical decision before it is acted on.
     internal OcrEngine WithDetector(IPageDetector detector, bool confirmTurns = true) =>
-        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, detector, confirmTurns, _options);
+        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, detector, confirmTurns, _options, _extras, _identifier);
 
     /// <summary>The engine set by <see cref="ConfigureDefault()"/>, used by the extension methods that take no engine.</summary>
     /// <exception cref="InvalidOperationException">No default engine has been configured.</exception>
@@ -260,12 +341,23 @@ public sealed class OcrEngine
         return engine.WithDetector(ModelContainer.Parse(detector, limits), Dispatch.Best);
     }
 
+    internal static OcrEngine Create(LineRecognizer recognizer, OcrLimits? limits = null)
+    {
+        limits ??= OcrLimits.Default;
+        return new OcrEngine(
+            recognizer, limits, new BufferPool<Gray8>(limits.MaxPooledBufferBytes, 1), new BufferPool<byte>(limits.MaxPooledBufferBytes, 1), new ResizerPool(), DecodeOptions.Greedy, null, true,
+            new OcrOptions(), [], null);
+    }
+
+    internal OcrEngine WithRecognizer(LineRecognizer extra) =>
+        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier);
+
     internal static OcrEngine Create(ModelContainer container, OcrLimits? limits, KernelPath path)
     {
         limits ??= OcrLimits.Default;
         return new OcrEngine(
             new LineRecognizer(CrnnModel.FromContainer(container, limits), limits, path), limits,
-            new BufferPool<Gray8>(limits.MaxPooledBufferBytes, 1), new BufferPool<byte>(limits.MaxPooledBufferBytes, 1), new ResizerPool(), DecodeOptions.Greedy, null, true, new OcrOptions());
+            new BufferPool<Gray8>(limits.MaxPooledBufferBytes, 1), new BufferPool<byte>(limits.MaxPooledBufferBytes, 1), new ResizerPool(), DecodeOptions.Greedy, null, true, new OcrOptions(), [], null);
     }
 
     /// <summary>
@@ -283,7 +375,7 @@ public sealed class OcrEngine
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
-        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, options);
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, options, _extras, _identifier);
     }
 
     /// <summary>
@@ -371,7 +463,7 @@ public sealed class OcrEngine
             // Only the text is wanted, so words are built without their characters.
             return BuildPage(
                 image, 0, options.Dpi, options.VerticalDpi, options.MaxDegreeOfParallelism, includeChars: false, options.DetectOrientation, options.Deskew, JunkFor(options), options.FixWordSpacing,
-                options.FixDigitLookalikes, options.FixSeparators, options.SearchAngle, cancellationToken).ToText();
+                options.FixDigitLookalikes, options.FixSeparators, options.SearchAngle, options.Languages, cancellationToken).ToText();
         }
 
         string[] texts = [];
@@ -613,7 +705,7 @@ public sealed class OcrEngine
     {
         OcrPage page = BuildPage(
             image, pageIndex, o.Dpi, o.VerticalDpi, o.MaxDegreeOfParallelism, o.IncludeChars, o.DetectOrientation, o.Deskew, JunkFor(o), o.FixWordSpacing, o.FixDigitLookalikes, o.FixSeparators,
-            o.SearchAngle, cancellationToken);
+            o.SearchAngle, o.Languages, cancellationToken);
         return o.MarkHeadersAndFooters ? Furniture.MarkWithinPage(page) : page;
     }
 
@@ -629,11 +721,11 @@ public sealed class OcrEngine
         return options.FixStrayAccents ? tuning : tuning with { AccentConfidence = 0 };
     }
 
-    private OcrPage BuildPage(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, CancellationToken cancellationToken)
+    private OcrPage BuildPage(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
     {
         try
         {
-            return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, cancellationToken);
+            return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
         }
         catch (OcrLimitException e) when (e.LimitName == nameof(OcrLimits.MaxLinesPerPage) && e.Limit != _limits.MaxLinesPerPage)
         {
@@ -642,8 +734,9 @@ public sealed class OcrEngine
         }
     }
 
-    private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, CancellationToken cancellationToken)
+    private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
     {
+        ScriptRouting? routing = ScriptRouting.Create(_recognizer, _extras, _identifier, languages);
         long pixels = (long)image.Width * image.Height;
         if (pixels > _limits.MaxImagePixels)
         {
@@ -662,7 +755,7 @@ public sealed class OcrEngine
             var stretchNotes = new List<OcrDiagnostic>();
             if (!PageStretch.Plan(dpi, verticalDpi, width, height, _limits.MaxImagePixels, stretchNotes, out int stretchedWidth, out int stretchedHeight))
             {
-                OcrPage plain = ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, cancellationToken);
+                OcrPage plain = ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
                 return stretchNotes.Count == 0 ? plain : WithNotes(plain, stretchNotes);
             }
 
@@ -678,7 +771,7 @@ public sealed class OcrEngine
                 }
 
                 StageClock.Stop("2 stretch", stretchClock);
-                OcrPage read = ReadPrepared(square, stretchedWidth, stretchedHeight, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, cancellationToken);
+                OcrPage read = ReadPrepared(square, stretchedWidth, stretchedHeight, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
                 return PageStretch.MapBack(read, width, height, stretchedWidth, stretchedHeight, dpi!.Value, verticalDpi ?? dpi.Value, stretchNotes);
             }
             finally
@@ -702,7 +795,7 @@ public sealed class OcrEngine
 
     // Turns and straightens the page (see PagePreparation), reads it, and puts the result in the frame the caller asked about.
     private OcrPage ReadPrepared(
-        Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, CancellationToken cancellationToken)
+        Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, CancellationToken cancellationToken)
     {
         var evidence = new OrientationEvidence();
         if (StageTrace.On)
@@ -718,7 +811,7 @@ public sealed class OcrEngine
             PageDetection? first = prepared.Detection ?? (ReferenceEquals(prepared.Pixels, gray) ? evidence.Detection : null);
             OcrPage page = PageReader.Read(
                 _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
-                first, turn: false, ReferenceEquals(prepared.Pixels, gray) ? evidence.Strips : null, cancellationToken, prepared.Level, junk, respace, digits, separators);
+                first, turn: false, ReferenceEquals(prepared.Pixels, gray) ? evidence.Strips : null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing);
             long t = StageClock.Start();
             StageTrace.MapBack(prepared.Frame);
             OcrPage finished = prepared.Finish(page);
@@ -726,12 +819,12 @@ public sealed class OcrEngine
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
                 long searchClock = StageClock.Start();
-                finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), cancellationToken);
+                finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), routing, cancellationToken);
                 StageClock.Stop("a angle search", searchClock);
             }
 
             // The filters, the joiner and the angle search have decided by now; only the reported confidence changes from here on.
-            return _recognizer.ReportCalibration is { } report ? ReportedConfidence.Apply(finished, report) : finished;
+            return ReportCurves(finished);
         }
         finally
         {
@@ -739,10 +832,43 @@ public sealed class OcrEngine
         }
     }
 
+    // The reporting curves of the recognizers: the first one's for words it reads as Latin, Greek or Cyrillic, and each other recognizer's for
+    // the words in its scripts. An engine with only the bundled recognizer takes exactly the path it always took.
+    private OcrPage ReportCurves(OcrPage page)
+    {
+        Dictionary<string, WordCalibration>? byScript = null;
+        void Collect(LineRecognizer family)
+        {
+            if (family.ReportCalibration is not { } curve)
+            {
+                return;
+            }
+
+            byScript ??= new Dictionary<string, WordCalibration>(StringComparer.Ordinal);
+            foreach (string code in family.Scripts)
+            {
+                byScript.TryAdd(code, curve);
+            }
+        }
+
+        foreach (LineRecognizer extra in _extras)
+        {
+            Collect(extra);
+        }
+
+        if (!_recognizer.IsLatinFamily)
+        {
+            Collect(_recognizer);
+        }
+
+        WordCalibration? latin = _recognizer.IsLatinFamily ? _recognizer.ReportCalibration : null;
+        return latin is null && byScript is null ? page : ReportedConfidence.Apply(page, latin, byScript);
+    }
+
     // The angle search (see PageAngleSearch): the page is read again turned by other whole-page angles and the best reading is kept.
     private OcrPage SearchAngles(
         OcrPage first, SearchSource source, int pageIndex, double? dpi, int degree, bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, bool light,
-        CancellationToken cancellationToken)
+        ScriptRouting? routing, CancellationToken cancellationToken)
     {
         // The page's background value is the same for every angle tried.
         byte background = PageRotation.Background(PixelSpans.AsBytes(source.Pixels.AsSpan(0, source.Width * source.Height)));
@@ -768,7 +894,7 @@ public sealed class OcrEngine
                 StageClock.Stop("a search warp", warpClock);
                 OcrPage page = PageReader.Read(
                     _recognizer, _limits, _pixels, _masks, _resizers, _detector, turned, frame.DeskewedWidth, frame.DeskewedHeight, pageIndex, dpi, degree, includeChars,
-                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators);
+                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing);
                 var notes = new List<OcrDiagnostic>(source.Notes);
                 StageTrace.MapBack(frame);
                 return frame.MapPage(page, notes);
