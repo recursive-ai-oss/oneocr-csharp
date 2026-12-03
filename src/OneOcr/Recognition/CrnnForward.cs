@@ -589,6 +589,57 @@ internal static class CrnnForward
         return logits;
     }
 
+    /// <summary>
+    /// The winning class of every step and, for a step whose winner is not the blank, its softmax probability, without ever holding the
+    /// <c>[t, classes]</c> logits: the classifier runs a few steps at a time into one small buffer and each step is reduced at once. A dot
+    /// product's value does not depend on how many rows share a call (each output has its own 16 partial sums), so the winners and
+    /// probabilities are bit for bit those of <see cref="Classify"/> followed by <see cref="StepWinner"/>. With a model of thousands of
+    /// classes the full logits of a long line are the largest buffer of a page.
+    /// </summary>
+    public static void ClassifyWinners(CrnnModel model, KernelPath path, BufferPool<float> pool, float[] sequence, int t, int[] best, float[] probability)
+    {
+        int hidden = model.Hidden, classes = model.Classes;
+        int rows = Math.Clamp(262144 / classes, 8, 64);
+        float[] chunk = pool.Rent(checked(rows * classes));
+        try
+        {
+            for (int start = 0; start < t; start += rows)
+            {
+                int count = Math.Min(rows, t - start);
+                Gemm.NT(path, sequence.AsSpan(start * 2 * hidden), 2 * hidden, model.FcWeight, 2 * hidden, count, classes, 2 * hidden, model.FcBias, chunk, classes, 1);
+                for (int i = 0; i < count; i++)
+                {
+                    best[start + i] = StepWinner(path, chunk.AsSpan(i * classes, classes), out probability[start + i]);
+                }
+            }
+        }
+        finally
+        {
+            pool.Return(chunk);
+        }
+    }
+
+    /// <summary>
+    /// The arg-max class of one step's scores (the lowest index on ties) and, when it is not the blank (class 0), its softmax probability
+    /// <c>exp(0) / sum exp(z - max)</c> with <c>exp(0)</c> exactly 1; 0 for the blank.
+    /// </summary>
+    public static int StepWinner(KernelPath path, ReadOnlySpan<float> frame, out float probability)
+    {
+        int best = 0;
+        float bestValue = frame[0];
+        for (int j = 1; j < frame.Length; j++)
+        {
+            if (frame[j] > bestValue)
+            {
+                bestValue = frame[j];
+                best = j;
+            }
+        }
+
+        probability = best != 0 ? 1f / Elementwise.SumExp(path, frame, bestValue) : 0f;
+        return best;
+    }
+
     private static void ParallelRows(int rows, int degree, int minChunk, Action<int, int> body)
     {
         if (rows == 0)

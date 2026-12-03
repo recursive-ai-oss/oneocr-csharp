@@ -396,18 +396,13 @@ public sealed class LineRecognizer
                 for (int k = 0; k < m; k++)
                 {
                     long fcClock = StageClock.Start();
-                    float[] logits = CrnnForward.Classify(_model, _path, _pool, x[k]!, t[k]);
+                    var winners = new int[t[k]];
+                    var probability = new float[t[k]];
+                    CrnnForward.ClassifyWinners(_model, _path, _pool, x[k]!, t[k], winners, probability);
                     StageClock.Stop("r3 classifier", fcClock);
-                    try
-                    {
-                        fcClock = StageClock.Start();
-                        results[live[k]] = SplitWords(logits, t[k], lines[live[k]].Width, withChars);
-                        StageClock.Stop("r4 softmax+words", fcClock);
-                    }
-                    finally
-                    {
-                        _pool.Return(logits);
-                    }
+                    fcClock = StageClock.Start();
+                    results[live[k]] = SplitWords(winners, probability, t[k], lines[live[k]].Width, withChars);
+                    StageClock.Stop("r4 softmax+words", fcClock);
                 }
             }
             finally
@@ -457,8 +452,21 @@ public sealed class LineRecognizer
 
     internal LineWords SplitWords(float[] logits, int steps, int width, bool withChars = true)
     {
+        var best = new int[steps];
+        var probability = new float[steps];
+        for (int t = 0; t < steps; t++)
+        {
+            best[t] = CrnnForward.StepWinner(_path, logits.AsSpan(t * _model.Classes, _model.Classes), out probability[t]);
+        }
+
+        return SplitWords(best, probability, steps, width, withChars);
+    }
+
+    // The words of a line from the winning class and probability of each step (see CrnnForward.StepWinner).
+    private LineWords SplitWords(int[] best, float[] probability, int steps, int width, bool withChars)
+    {
         List<CharRun> runs = RentRuns(steps);
-        CollectRuns(logits, steps, runs);
+        CollectRuns(best, probability, steps, runs);
         RecognizedLine line = Decode(runs);
         if (!_latinFamily)
         {
@@ -696,24 +704,24 @@ public sealed class LineRecognizer
     // the steps of one emitted character; its probability is the largest softmax probability of its class over the run.
     private void CollectRuns(float[] logits, int steps, List<CharRun> runs)
     {
-        int classes = _model.Classes;
+        var best = new int[steps];
+        var probability = new float[steps];
+        for (int t = 0; t < steps; t++)
+        {
+            best[t] = CrnnForward.StepWinner(_path, logits.AsSpan(t * _model.Classes, _model.Classes), out probability[t]);
+        }
+
+        CollectRuns(best, probability, steps, runs);
+    }
+
+    private static void CollectRuns(int[] winners, float[] probability, int steps, List<CharRun> runs)
+    {
         int last = 0;
         int runFirst = 0;
         float runMax = 0f;
         for (int t = 0; t < steps; t++)
         {
-            ReadOnlySpan<float> frame = logits.AsSpan(t * classes, classes);
-            int best = 0;
-            float bestValue = frame[0];
-            for (int j = 1; j < frame.Length; j++)
-            {
-                if (frame[j] > bestValue)
-                {
-                    bestValue = frame[j];
-                    best = j;
-                }
-            }
-
+            int best = winners[t];
             if (best != last && last != 0)
             {
                 runs.Add(new CharRun(last, runFirst, t - 1, runMax));
@@ -721,8 +729,7 @@ public sealed class LineRecognizer
 
             if (best != 0)
             {
-                // Softmax probability of the winning class: exp(0) / sum exp(z - max), with exp(0) exactly 1.
-                float p = 1f / Elementwise.SumExp(_path, frame, bestValue);
+                float p = probability[t];
                 if (best != last)
                 {
                     runFirst = t;

@@ -36,6 +36,15 @@
       "bytes": 1316145,
       "sha256": "7121a7b9dbe12d109fd6cac4b6e0196ef036afb74a0f0e5504d06dd398fdf851",
       "asset": "wordfreq-v2.bin"
+    },
+    {
+      "name": "script-id-v1",
+      "role": "script-identifier",
+      "version": "0.2.0",
+      "container": 1,
+      "bytes": 320032,
+      "sha256": "87c6a948756d710be568871974b6f4ea7450474fc2b1073f60324a1838fc405b",
+      "asset": "script-id-v1-0.2.0.onm"
     }
   ]
 }

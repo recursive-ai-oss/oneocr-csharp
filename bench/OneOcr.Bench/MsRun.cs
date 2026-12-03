@@ -6,7 +6,7 @@ using OneImage;
 using OneOcr;
 
 // OneOcr.Bench ms --root DIR --out DIR [--sets a,b] [--families FILE,FILE] [--models DIR] [--languages ar,he | --hint 1]
-//                 [--identifier FILE] [--degree N] [--resume 1]
+//                 [--identifier FILE | --noidentifier 1] [--degree N] [--resume 1]
 //
 // Reads the pages of the multi-script evaluation sets under --root (<set>/pages/*.png) and writes what bench/oneocr_bench/ms_score.py reads:
 // <out>/<set>/<page>.txt (page text, logical order) and <page>.json ({"words":[{text,conf}], "lines":[{text,conf}]}; the scorer uses the
@@ -46,7 +46,20 @@ internal static class MsRun
             engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifier));
         }
 
+        if (o.ContainsKey("noidentifier"))
+        {
+            // --noidentifier 1: no script identifier even though one ships with the models; lines compete between the recognizers.
+            engine = engine.WithScriptIdentifier(null);
+        }
+
         CropDump.Install(o);
+        // --latinlog 1: <out>/<set>/latin.tsv gets, per page, the confident share and character count of the Latin-first reading.
+        (double Share, long Chars)? latinSeen = null;
+        if (o.ContainsKey("latinlog"))
+        {
+            OneOcr.Layout.ScriptRouting.LatinPageLog = (share, chars) => latinSeen = (share, chars);
+        }
+
         if (o.ContainsKey("lines"))
         {
             return RunLines(o, engine, degree);
@@ -78,9 +91,20 @@ internal static class MsRun
 
                 clock.Restart();
                 CropDump.Page = id;
-                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages };
+                // --latinshare 1 (with no families installed): the Latin-first gate's look at every page, angle search off, written to latin.tsv.
+                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare") };
                 OcrPage page = engine.OcrPages(path, options)[0];
+                if (o.ContainsKey("latinshare"))
+                {
+                    OneOcr.Layout.ScriptRouting.IsLatinPage(page);
+                }
                 times.Add((id, clock.Elapsed.TotalMilliseconds));
+                if (latinSeen is { } seen)
+                {
+                    File.AppendAllText(Path.Combine(outDir, "latin.tsv"), string.Create(CultureInfo.InvariantCulture, $"{id}\t{seen.Share:F3}\t{seen.Chars}\n"));
+                    latinSeen = null;
+                }
+
                 File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
                 WriteSidecar(Path.Combine(outDir, id + ".json"), page);
             }

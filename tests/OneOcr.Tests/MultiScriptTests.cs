@@ -176,8 +176,29 @@ internal static class Stripes
     }
 }
 
-public class MultiScriptTests
+public class MultiScriptTests : IDisposable
 {
+    // These tests are about the competition between recognizers for the lines of one page; the Latin-first look at the page has its own test.
+    public MultiScriptTests() => ScriptRouting.LatinFirstGate = false;
+
+    public void Dispose() => ScriptRouting.LatinFirstGate = true;
+
+    [Fact]
+    public void APageTheLatinRecognizerReadsWithConfidenceIsReadByItAlone()
+    {
+        ScriptRouting.LatinFirstGate = true;
+        Stripes.Stand latin = Latin(), chinese = Stripes.Family(["Hani"], ["\u4E2D", "a", "b"], 10);
+        byte[] px = Stripes.White(600, 160);
+        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
+        int e2 = Stripes.Row(px, 600, 100, 100, Stripes.Spaced(Levels(latin, "d", "e", "f")));
+        PageDetection detection = Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 100, e2 - 100, Stripes.Ink));
+        OcrPage withFamily = Stripes.Engine(latin, detection, chinese).Ocr(Stripes.PageImage(px, 600, 160), Stripes.Options());
+        OcrPage alone = Stripes.Engine(latin, detection).Ocr(Stripes.PageImage(px, 600, 160), Stripes.Options());
+
+        Assert.Equal("abc\ndef", alone.ToText());
+        Assert.Equal(alone.ToText(), withFamily.ToText());
+    }
+
     private static readonly string[] LatinChars = ["a", "b", "c", "d", "e", "f", "g", "h", " "];
     private static readonly string[] HebrewChars = ["\u05D0", "\u05D1", "\u05D2", "\u05D3", "\u05D4", " ", "1", "2", "3"];
 

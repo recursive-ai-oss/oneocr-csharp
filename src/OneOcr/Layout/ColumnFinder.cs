@@ -33,6 +33,9 @@ internal static class ColumnFinder
     /// <summary>A single column on a page needs this aspect to count without a second one beside it.</summary>
     internal static double LoneColumnAspect = 4.0;
 
+    /// <summary>The widths, in typical column widths, between which a very tall box that fails the column test still counts as a column when two others are found on the page.</summary>
+    internal static (double Low, double High) WeakColumnWidth = (0.6, 1.6);
+
     /// <summary>A fragment joins a column when their widths overlap by at least this share of the narrower.</summary>
     internal static double FragmentOverlap = 0.6;
 
@@ -257,6 +260,7 @@ internal static class ColumnFinder
         int n = lines.Count;
         var seed = new bool[n];
         var aspect = new double[n];
+        var weak = new List<int>();
         int seeds = 0;
         double bestAspect = 0;
         for (int i = 0; i < n; i++)
@@ -268,13 +272,21 @@ internal static class ColumnFinder
                 continue;
             }
 
-            if (InkBox(page, width, height, (int)Math.Floor(l.Left), (int)Math.Ceiling(l.Right), (int)Math.Floor(l.Top), (int)Math.Ceiling(l.Bottom), threshold, inkIsBright) is { } box
-                && IsColumn(page, width, box, threshold, inkIsBright))
+            if (InkBox(page, width, height, (int)Math.Floor(l.Left), (int)Math.Ceiling(l.Right), (int)Math.Floor(l.Top), (int)Math.Ceiling(l.Bottom), threshold, inkIsBright) is { } box)
             {
-                seed[i] = true;
-                seeds++;
-                aspect[i] = (double)(box.Y1 - box.Y0 + 1) / (box.X1 - box.X0 + 1);
-                bestAspect = Math.Max(bestAspect, aspect[i]);
+                if (IsColumn(page, width, box, threshold, inkIsBright))
+                {
+                    seed[i] = true;
+                    seeds++;
+                    aspect[i] = (double)(box.Y1 - box.Y0 + 1) / (box.X1 - box.X0 + 1);
+                    bestAspect = Math.Max(bestAspect, aspect[i]);
+                }
+                else if (h >= LoneColumnAspect * w)
+                {
+                    // A narrow, very tall box that fails the run test: a column whose characters are mostly small marks or sideways Latin.
+                    // It is judged against the columns found beside it below.
+                    weak.Add(i);
+                }
             }
         }
 
@@ -294,6 +306,19 @@ internal static class ColumnFinder
 
         seedWidths.Sort();
         double typical = seedWidths[seedWidths.Count / 2];
+
+        // With at least two columns on the page, a very tall box about as wide as they are is a column too, whatever its characters are.
+        if (seeds >= 2)
+        {
+            foreach (int i in weak)
+            {
+                double w = lines[i].Right - lines[i].Left;
+                if (w >= WeakColumnWidth.Low * typical && w <= WeakColumnWidth.High * typical)
+                {
+                    seed[i] = true;
+                }
+            }
+        }
 
         // Candidates: the seeds and every other ordinary line that is not clearly horizontal and not wider than a column.
         var members = new List<int>();

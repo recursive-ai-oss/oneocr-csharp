@@ -127,7 +127,7 @@ A line script identifier: it decides which family recognizer reads a line crop. 
 - `config`: `conv` (blocks as in `crnn-v0`; the stack must leave one row), `classes`, `labels` (one `{"name", "script"}` per class; `script` is the ISO 15924 code of the recognizer the class routes to, and several classes may share one), `temperature` (positive scalar).
 - Tensors: `conv.i.weight` `[out, cin, kh, kw]`, `conv.i.bias`, `fc.weight` `[classes, last conv width]`, `fc.bias`.
 - Computation: the convolution stack as `crnn-v0` gives `T` columns of `C` values (`T` = floor(width / 4) for the 5-block stack, a line too narrow to leave a column gives no answer). The mean over columns is a float32 sum left to right per channel divided by `T`. The logits are the linear layer over that mean through the 16-lane GEMM. The probabilities are `softmax(logits / temperature)` with the library's own `exp` and the maximum subtracted; the answer is the highest (lowest index on a tie) and its probability is the confidence. A model has no `calibration` member.
-- Use: an answer under 0.5 confidence is ignored. See `oneocr-page-v1.md`, Scripts, for how pages use it.
+- Use: an answer under 0.5 confidence is ignored. See `oneocr-page-v1.md`, Scripts, for how pages use it. The models package pins `script-id-v1` 0.2.0 (320,032 bytes, SHA-256 `87c6a948756d710be568871974b6f4ea7450474fc2b1073f60324a1838fc405b`) in `models.json` with the role `script-identifier`, and the engine loads it with the first recognizer for another script.
 
 ## Calibration (version 1)
 

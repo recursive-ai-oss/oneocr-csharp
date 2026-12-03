@@ -761,6 +761,8 @@ internal static partial class PageReader
             }
             else
             {
+                // On a page of other scripts the marks the detector cut from lines are large in absolute terms; see the rule.
+                junkWords += JunkFilter.DropSmallOnOtherScriptPage(read, junk);
                 var latinOnly = new OrderStrip?[read.Length];
                 for (int i = 0; i < read.Length; i++)
                 {

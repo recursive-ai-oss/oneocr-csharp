@@ -566,6 +566,68 @@ internal static class JunkFilter
         return true;
     }
 
+    /// <summary>
+    /// The noise rule for a page that has lines read for other scripts. The reference height is the median of the confidently read strips of every
+    /// script, and a word under <see cref="JunkParameters.MaxConfidence"/> in a strip shorter than <see cref="JunkParameters.RelativeHeight"/> of it goes, with no
+    /// absolute height cap: the cap of <see cref="DropSmall"/> suits small Latin print, but on a page set in large type (a 300 dpi page of Arabic at 60 px) the
+    /// dots, hamza and stray marks that the detector cut from the line are 20 to 40 px tall and are read, unsure, as Latin or Cyrillic letters.
+    /// Latin-only pages never take this path.
+    /// </summary>
+    public static int DropSmallOnOtherScriptPage(OrderStrip?[] strips, JunkParameters p)
+    {
+        var anchors = new List<int>();
+        foreach (OrderStrip? s in strips)
+        {
+            if (s is not null && s.Words.Count > 0 && MeanConfidence(s) >= p.AnchorConfidence)
+            {
+                anchors.Add((int)Math.Round(Thickness(s)));
+            }
+        }
+
+        if (anchors.Count < p.MinAnchorLines)
+        {
+            return 0;
+        }
+
+        anchors.Sort();
+        double limit = p.RelativeHeight * anchors[anchors.Count / 2];
+        int dropped = 0;
+        for (int i = 0; i < strips.Length; i++)
+        {
+            OrderStrip? s = strips[i];
+            if (s is null || Thickness(s) >= limit)
+            {
+                continue;
+            }
+
+            var kept = new List<OcrWord>(s.Words.Count);
+            foreach (OcrWord w in s.Words)
+            {
+                if (w.Confidence >= p.MaxConfidence)
+                {
+                    kept.Add(w);
+                }
+                else
+                {
+                    Trace("small-other-script", w);
+                }
+            }
+
+            if (kept.Count == s.Words.Count)
+            {
+                continue;
+            }
+
+            dropped += s.Words.Count - kept.Count;
+            strips[i] = kept.Count == 0 ? null : new OrderStrip { Leaf = s.Leaf, Box = s.Box, Size = s.Size, Words = kept, Vertical = s.Vertical, NonLatin = s.NonLatin };
+        }
+
+        return dropped;
+    }
+
+    // The extent across the line: a vertical strip's width, otherwise its height.
+    private static double Thickness(OrderStrip s) => s.Vertical ? s.Box.Right - s.Box.Left : s.Box.Bottom - s.Box.Top;
+
     // Drops the unsure words of small lines (entries become null when no word is left). The reference height is the median ink
     // height of the lines that were read with high confidence.
     // For tuning from the benchmark: replace the small-number rule's digit count and page minimum (null keeps the parameters').

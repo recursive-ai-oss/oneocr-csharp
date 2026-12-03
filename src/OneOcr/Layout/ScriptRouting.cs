@@ -194,6 +194,42 @@ internal sealed class ScriptRouting
     /// <summary>The language tags of the call none of whose scripts any installed recognizer reads.</summary>
     public IReadOnlyList<string> UncoveredTags { get; }
 
+    /// <summary>
+    /// Whether a page is read Latin-first: several recognizers are installed, no identifier says which script a line is in, and the call names no languages.
+    /// </summary>
+    public bool LatinFirst => LatinFirstGate && Identifier is null && _wanted is null && Families.Count > 1 && Families[0].IsLatinFamily;
+
+    /// <summary>Whether engines without an identifier read pages Latin-first (see <see cref="LatinFirst"/>); turned off by tests of the competition between recognizers.</summary>
+    internal static bool LatinFirstGate = true;
+
+    /// <summary>
+    /// A page read by the Latin recognizer alone is a page of Latin, Greek and Cyrillic text when at least this share of its characters lie in words of
+    /// <see cref="PageAngleSearch.ConfidentWord"/> confidence or more: the share under which the page would be turned and read again anyway. A page of other
+    /// scripts comes out of a Latin recognizer as unsure noise.
+    /// </summary>
+    internal static double LatinPageShare => PageAngleSearch.DoubtShare;
+
+    /// <summary>Receives (share, characters) of every Latin-first page; a diagnostic hook for tuning, null in normal use.</summary>
+    internal static Action<double, long>? LatinPageLog;
+
+    /// <summary>Whether a page read by the Latin recognizer alone is a page of Latin text (see <see cref="LatinPageShare"/>); a page with no text is not (a page of marks or of a script it cannot read comes out empty).</summary>
+    internal static bool IsLatinPage(OcrPage page)
+    {
+        long all = 0, sure = 0;
+        foreach (OcrWord w in page.Words)
+        {
+            all += w.Text.Length;
+            if (w.Confidence >= PageAngleSearch.ConfidentWord)
+            {
+                sure += w.Text.Length;
+            }
+        }
+
+        double share = all == 0 ? 0 : (double)sure / all;
+        LatinPageLog?.Invoke(share, all);
+        return share >= LatinPageShare;
+    }
+
     /// <summary>True when nothing changes for horizontal lines: one recognizer, allowed, and no identifier.</summary>
     public bool IsPlain => Families.Count == 1 && _allowed[0] && Identifier is null && Families[0].IsLatinFamily;
 
