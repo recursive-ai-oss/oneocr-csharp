@@ -804,7 +804,16 @@ internal sealed class ModelHolder
             FcWeight = [],
             FcBias = [],
         };
-        _lazy = new Lazy<CrnnModel>(reload, LazyThreadSafetyMode.ExecutionAndPublication);
+        _lazy = new Lazy<CrnnModel>(
+            () =>
+            {
+                CrnnModel loaded = reload();
+                // Reading the file left its bytes and the half-precision tensors behind as large arrays; give them back now rather than carry them
+                // through the rest of the page.
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
+                return loaded;
+            },
+            LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>The model without weights when it is read lazily; the model itself otherwise.</summary>

@@ -341,11 +341,21 @@ public sealed class OcrEngine
     {
         OcrEngine engine = this;
         OcrLimits use = limits ?? _limits;
+        bool added = false;
         foreach ((ModelContainer container, Func<ModelContainer> reload) in InstalledFamilies.ReadLazy(directory, use))
         {
             // The weights of an installed family are read again, and checked against the same hash, when a page first needs it.
             var extra = new LineRecognizer(CrnnModel.FromContainer(container, use), use, engine._recognizer.UsedPath, engine._recognizer.ScratchPool, () => CrnnModel.FromContainer(reload(), use));
             engine = new OcrEngine(engine._recognizer, engine._limits, engine._pixels, engine._masks, engine._resizers, engine._decoding, engine._detector, engine._confirmTurns, engine._options, [.. engine._extras, extra], engine._identifier ?? (extra.IsLatinFamily ? null : BundledIdentifier.Get()));
+            added = true;
+        }
+
+        if (added)
+        {
+            // Checking each family's file widened its weights once; they were dropped again, and this gives the memory back now instead of
+            // leaving a hundred megabytes of large arrays for a collection that may be a long time coming.
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         }
 
         return engine;
