@@ -1,0 +1,380 @@
+{
+ "name": "ms-dev-v1",
+ "split": "dev",
+ "chromium": "140.0.7339.16",
+ "pillow": "13.0.0",
+ "numpy": "2.5.5",
+ "sets": {
+  "ms-ar-clean": {
+   "lang": "ar",
+   "script": "Arab",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ar-mixed": {
+   "lang": "ar",
+   "script": "Arab",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ar-scan": {
+   "lang": "ar",
+   "script": "Arab",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-bn-clean": {
+   "lang": "bn",
+   "script": "Beng",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-bn-mixed": {
+   "lang": "bn",
+   "script": "Beng",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-bn-scan": {
+   "lang": "bn",
+   "script": "Beng",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-fa-clean": {
+   "lang": "fa",
+   "script": "Arab",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-fa-mixed": {
+   "lang": "fa",
+   "script": "Arab",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-fa-scan": {
+   "lang": "fa",
+   "script": "Arab",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-gu-clean": {
+   "lang": "gu",
+   "script": "Gujr",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-gu-mixed": {
+   "lang": "gu",
+   "script": "Gujr",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-gu-scan": {
+   "lang": "gu",
+   "script": "Gujr",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-he-clean": {
+   "lang": "he",
+   "script": "Hebr",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-he-mixed": {
+   "lang": "he",
+   "script": "Hebr",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-he-scan": {
+   "lang": "he",
+   "script": "Hebr",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-hi-clean": {
+   "lang": "hi",
+   "script": "Deva",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-hi-mixed": {
+   "lang": "hi",
+   "script": "Deva",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-hi-scan": {
+   "lang": "hi",
+   "script": "Deva",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ja-clean": {
+   "lang": "ja",
+   "script": "Jpan",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ja-mixed": {
+   "lang": "ja",
+   "script": "Jpan",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ja-scan": {
+   "lang": "ja",
+   "script": "Jpan",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ja-vertical": {
+   "lang": "ja",
+   "script": "Jpan",
+   "category": "vertical",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-kn-clean": {
+   "lang": "kn",
+   "script": "Knda",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-kn-mixed": {
+   "lang": "kn",
+   "script": "Knda",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-kn-scan": {
+   "lang": "kn",
+   "script": "Knda",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ko-clean": {
+   "lang": "ko",
+   "script": "Kore",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ko-mixed": {
+   "lang": "ko",
+   "script": "Kore",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ko-scan": {
+   "lang": "ko",
+   "script": "Kore",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ml-clean": {
+   "lang": "ml",
+   "script": "Mlym",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ml-mixed": {
+   "lang": "ml",
+   "script": "Mlym",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ml-scan": {
+   "lang": "ml",
+   "script": "Mlym",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-or-clean": {
+   "lang": "or",
+   "script": "Orya",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-or-mixed": {
+   "lang": "or",
+   "script": "Orya",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-or-scan": {
+   "lang": "or",
+   "script": "Orya",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-pa-clean": {
+   "lang": "pa",
+   "script": "Guru",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-pa-mixed": {
+   "lang": "pa",
+   "script": "Guru",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-pa-scan": {
+   "lang": "pa",
+   "script": "Guru",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ta-clean": {
+   "lang": "ta",
+   "script": "Taml",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ta-mixed": {
+   "lang": "ta",
+   "script": "Taml",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ta-scan": {
+   "lang": "ta",
+   "script": "Taml",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-te-clean": {
+   "lang": "te",
+   "script": "Telu",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-te-mixed": {
+   "lang": "te",
+   "script": "Telu",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-te-scan": {
+   "lang": "te",
+   "script": "Telu",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ur-clean": {
+   "lang": "ur",
+   "script": "Arab",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ur-mixed": {
+   "lang": "ur",
+   "script": "Arab",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-ur-scan": {
+   "lang": "ur",
+   "script": "Arab",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhans-clean": {
+   "lang": "zh-Hans",
+   "script": "Hans",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhans-mixed": {
+   "lang": "zh-Hans",
+   "script": "Hans",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhans-scan": {
+   "lang": "zh-Hans",
+   "script": "Hans",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhant-clean": {
+   "lang": "zh-Hant",
+   "script": "Hant",
+   "category": "clean",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhant-mixed": {
+   "lang": "zh-Hant",
+   "script": "Hant",
+   "category": "mixed",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhant-scan": {
+   "lang": "zh-Hant",
+   "script": "Hant",
+   "category": "scan",
+   "count": 30,
+   "font_split": "dev"
+  },
+  "ms-zhhant-vertical": {
+   "lang": "zh-Hant",
+   "script": "Hant",
+   "category": "vertical",
+   "count": 30,
+   "font_split": "dev"
+  }
+ }
+}
