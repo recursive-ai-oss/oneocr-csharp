@@ -78,7 +78,11 @@ internal static partial class PageReader
             {
                 // The page rules for columns of vertical text run here too: without them a vertical page shows the identifier horizontal pieces
                 // of columns, which no vote can read.
-                LocatedPage probed = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
+                // The line finder erases ruling lines from the pixels it is given, and the real pass must find the tables on the page as it was,
+                // so the probe works on a copy.
+                Gray8[] copy = pixelPool.Rent(checked((long)width * height));
+                gray.AsSpan(0, width * height).CopyTo(copy);
+                LocatedPage probed = DetectorLines.Locate(detector, copy, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
                 try
                 {
                     List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
@@ -91,6 +95,7 @@ internal static partial class PageReader
                 finally
                 {
                     probed.Release(pixelPool);
+                    pixelPool.Return(copy);
                 }
             }
         }
