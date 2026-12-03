@@ -49,15 +49,30 @@ internal static partial class PageReader
         }
 
         bool scripts = routing is { IsPlain: false };
-        if (routing is { Identifier: not null, Families.Count: > 1 })
+        if (routing is { HasLanguages: true })
         {
-            // With an identifier, the page-level rules for other scripts (columns of vertical text, joined line pieces, marks around lines) apply only
-            // to a page on which it finds a line in another script. One identification-only pass over the page decides; a page of Latin lines
-            // is then read exactly as it is with no other recognizer installed.
+            // The call's languages replace the vote: Latin-only languages take the path of an engine with no other recognizer.
+            if (!routing.LanguagesNeedFamily)
+            {
+                scripts = false;
+                routing = routing.LatinOnly();
+            }
+        }
+        else if (routing is { Identifier: not null, Families.Count: > 1 })
+        {
+            // With an identifier the page decides first: one identification-only pass over its lines is a vote weighted by line width and
+            // confidence. A page the vote calls Latin takes the path of an engine with no other recognizer (no family reads it and the
+            // page-level rules for other scripts do not run), so it reads exactly as it does without them. Only a page of other scripts
+            // routes its lines to the families and gets columns of vertical text, joined line pieces and marks around lines.
             first ??= detector.Detect(gray.AsSpan(0, checked(width * height)), width, height, pixelPool, resizers, degree, cancellationToken);
             var seen = new ScriptRouting.ProbeResult();
             Probe(routing.AsProbe(seen));
             scripts = seen.NonLatin;
+            ScriptRouting.VoteLog?.Invoke(seen.OtherWeight, seen.TotalWeight, seen.DecisiveLines, seen.Lines);
+            if (!scripts)
+            {
+                routing = routing.LatinOnly();
+            }
 
             void Probe(ScriptRouting probe)
             {

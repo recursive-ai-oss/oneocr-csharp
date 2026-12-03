@@ -708,6 +708,7 @@ internal static class Program
         {
             // --idlog 1: one line per identified line on stdout of the probing pass: script, confidence, width (the pages' own output is not affected).
             OneOcr.Layout.ScriptRouting.ProbeLog = (script, confidence, width) => Console.WriteLine(FormattableString.Invariant($"id {script} {confidence:F3} {width}"));
+            OneOcr.Layout.ScriptRouting.VoteLog = (other, total, decisive, lines) => Console.WriteLine(FormattableString.Invariant($"vote {other:F0} {total:F0} {decisive} {lines}"));
         }
 
         double loadMs = clock.Elapsed.TotalMilliseconds;

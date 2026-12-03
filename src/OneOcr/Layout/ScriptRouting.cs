@@ -34,8 +34,26 @@ internal sealed class ScriptRouting
     /// </summary>
     internal static float DecisiveConfidence = 0.9f;
 
-    /// <summary>The share of a page's lines that must be named as another script (with <see cref="DecisiveConfidence"/>) for the page rules for other scripts to apply.</summary>
+    /// <summary>
+    /// The page vote: every line adds its width times the identifier's confidence to the script it names. A page is read as a page of other
+    /// scripts when lines in scripts beyond Latin, Greek and Cyrillic hold at least this share of the total weight.
+    /// </summary>
     internal static double PageShare = 0.2;
+
+    /// <summary>A page is also read as a page of other scripts when at least this many of its lines are named as another script with <see cref="DecisiveConfidence"/> and hold <see cref="MinDecisiveShare"/> of the weight.</summary>
+    internal static int PageDecisiveLines = 3;
+
+    /// <summary>The share of the weight the decisive lines of <see cref="PageDecisiveLines"/> must hold.</summary>
+    internal static double MinDecisiveShare = 0.05;
+
+    /// <summary>Receives (otherWeight, totalWeight, decisiveLines, lines) once per page vote; a diagnostic hook for tuning, null in normal use.</summary>
+    internal static Action<double, double, int, int>? VoteLog;
+
+    /// <summary>
+    /// Whether a line an identifier names as Latin, Greek or Cyrillic is read by the Latin-family recognizers alone on a page of other
+    /// scripts. Off: such a line competes with the other recognizers like any line without a decisive identifier answer.
+    /// </summary>
+    internal static bool LatinGuessRestricts;
 
     /// <summary>An identifier's answer needs at least this probability to decide a line.</summary>
     internal const float MinIdentification = 0.5f;
@@ -53,26 +71,52 @@ internal sealed class ScriptRouting
         UncoveredTags = uncovered;
     }
 
-    /// <summary>Whether a probing pass saw a line in a script beyond Latin, Greek and Cyrillic.</summary>
+    /// <summary>The vote of a probing pass: what the identifier made of the lines of one page.</summary>
     internal sealed class ProbeResult
     {
-        private int _lines, _other;
+        private readonly object _gate = new();
+        private double _other, _total;
+        private int _lines, _decisive;
 
-        /// <summary>Lines identified so far.</summary>
-        public int Lines => Volatile.Read(ref _lines);
+        /// <summary>Lines identified.</summary>
+        public int Lines { get { lock (_gate) { return _lines; } } }
 
-        /// <summary>Lines identified in a script beyond Latin, Greek and Cyrillic with at least <see cref="DecisiveConfidence"/>.</summary>
-        public int Other => Volatile.Read(ref _other);
+        /// <summary>Weight of the lines named in a script beyond Latin, Greek and Cyrillic.</summary>
+        public double OtherWeight { get { lock (_gate) { return _other; } } }
 
-        /// <summary>Whether enough of the page's lines are in another script for the page rules for other scripts to apply (<see cref="PageShare"/>).</summary>
-        public bool NonLatin => Other > 0 && Other >= Math.Ceiling(Lines * PageShare);
+        /// <summary>Weight of all lines.</summary>
+        public double TotalWeight { get { lock (_gate) { return _total; } } }
 
-        internal void Add(bool other)
+        /// <summary>Lines named as another script with at least <see cref="DecisiveConfidence"/>.</summary>
+        public int DecisiveLines { get { lock (_gate) { return _decisive; } } }
+
+        /// <summary>Whether the page is read as a page of other scripts (see <see cref="PageShare"/>).</summary>
+        public bool NonLatin
         {
-            Interlocked.Increment(ref _lines);
-            if (other)
+            get
             {
-                Interlocked.Increment(ref _other);
+                lock (_gate)
+                {
+                    return _total > 0 && (_other >= PageShare * _total || (_decisive >= PageDecisiveLines && _other >= MinDecisiveShare * _total));
+                }
+            }
+        }
+
+        internal void Add(bool other, bool decisive, double weight)
+        {
+            lock (_gate)
+            {
+                _lines++;
+                _total += weight;
+                if (other)
+                {
+                    _other += weight;
+                }
+
+                if (decisive)
+                {
+                    _decisive++;
+                }
             }
         }
     }
@@ -87,6 +131,53 @@ internal sealed class ScriptRouting
         var copy = (ScriptRouting)MemberwiseClone();
         copy._probe = result;
         return copy;
+    }
+
+    /// <summary>Whether the call's languages name a script that only a non-Latin recognizer reads, which settles the page vote in favour of family routing.</summary>
+    public bool LanguagesNeedFamily
+    {
+        get
+        {
+            if (_wanted is null)
+            {
+                return false;
+            }
+
+            for (int f = 0; f < Families.Count; f++)
+            {
+                if (_allowed[f] && !Families[f].IsLatinFamily)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Whether the call's languages are given; they replace the page vote.</summary>
+    public bool HasLanguages => _wanted is not null;
+
+    /// <summary>
+    /// The routing for a page of Latin lines: only the Latin-family recognizers read, with no identifier, so the page takes the same path as
+    /// with no other recognizer installed. Null when that path needs no routing at all (the engine's own recognizer is allowed).
+    /// </summary>
+    public ScriptRouting? LatinOnly()
+    {
+        var allowed = new bool[Families.Count];
+        bool others = false;
+        for (int f = 0; f < allowed.Length; f++)
+        {
+            allowed[f] = _allowed[f] && Families[f].IsLatinFamily;
+            others |= f > 0 && allowed[f];
+        }
+
+        if (allowed[0] && !others)
+        {
+            return null;
+        }
+
+        return new ScriptRouting(Families, null, allowed, _wanted, UncoveredTags);
     }
 
     /// <summary>The recognizers, the engine's own first.</summary>
@@ -215,7 +306,8 @@ internal sealed class ScriptRouting
             {
                 ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
                 ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
-                if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= (Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0 ? DecisiveConfidence : MinIdentification))
+                if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= (Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0 ? DecisiveConfidence : MinIdentification)
+                    && (LatinGuessRestricts || Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0))
                 {
                     bool any = false;
                     for (int f = 0; f < famCount; f++)
@@ -374,7 +466,8 @@ internal sealed class ScriptRouting
             ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
             ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
             ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
-            _probe!.Add(!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= DecisiveConfidence && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0);
+            bool other = !string.IsNullOrEmpty(guess.Script) && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0;
+            _probe!.Add(other, other && guess.Confidence >= DecisiveConfidence, (double)primary[k].Width * guess.Confidence);
         }
 
         return result;
