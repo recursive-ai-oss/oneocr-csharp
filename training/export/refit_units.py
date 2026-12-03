@@ -2,8 +2,9 @@
 
 The page stage emits one unit per line for scripts written without spaces, so the curve must map the confidence of those units, not of
 line-crop words. Input: JSONL files of units {text, raw, exact} from the calibration split read through the full page stage (horizontal and
-vertical files alike). Only the calibration split is fitted; ECE is reported on a split-half of the same units (by page), 15 bins.
-Weights and every other manifest member are kept; only `calibration.scripts` for the refitted scripts changes.
+vertical files alike). Only the calibration split is fitted; ECE is reported on a split-half of the same units (by page hash), 15 bins.
+Weights and every other manifest member are kept; only `calibration.scripts` for the refitted scripts changes. Units from vertical
+pages (a set name ending in `vertical` or `vcalib`) fit `<Script>:vertical` curves, which vertical lines use in place of `<Script>`.
 
     uv run python -m export.refit_units IN.onm OUT.onm --units a.jsonl b.jsonl ... [--version 0.1.2] [--report r.json]
 """
@@ -31,19 +32,21 @@ def load(paths: list[str]) -> list[dict]:
             if ln:
                 r = json.loads(ln)
                 r["set"] = name
-                r["script"] = dominant_script(r["text"], "Hani")
+                vertical = name.endswith(("vertical", "vcalib"))
+                r["script"] = dominant_script(r["text"], "Hani") + (":vertical" if vertical else "")
                 rows.append(r)
     return rows
 
 
 def fit(rows: list[dict], scripts: set[str], min_units: int = 100) -> dict:
     curves = {}
-    for s in sorted(scripts):
+    for s in sorted(scripts) + sorted(f"{s}:vertical" for s in scripts):
         v = [r for r in rows if r["script"] == s]
         if len(v) >= min_units:
             curves[s] = fit_map(np.array([r["raw"] for r in v]), np.array([r["exact"] for r in v], dtype=float))
-    if "Kana" in curves and "Hira" not in curves and "Hira" in scripts:  # too few Hiragana-led units to fit alone: kana share one curve
-        curves["Hira"] = curves["Kana"]
+    for suffix in ("", ":vertical"):
+        if "Kana" + suffix in curves and "Hira" + suffix not in curves and "Hira" in scripts:  # too few Hiragana-led units to fit alone: kana share one curve
+            curves["Hira" + suffix] = curves["Kana" + suffix]
     return curves
 
 
@@ -72,7 +75,8 @@ def main() -> None:
     rows = load(a.units)
     scripts = set(a.scripts.split(","))
     pages = sorted({(r["set"], r["page"]) for r in rows})
-    held = {p for i, p in enumerate(pages) if i % 2 == 1}  # alternate pages: no page is in both halves
+    # half the pages by hash (page index would line up with the generator's layout cycle): no page is in both halves
+    held = {p for p in pages if int(hashlib.md5(f"{p[0]}/{p[1]}".encode()).hexdigest()[:8], 16) % 2 == 1}
     fit_rows = [r for r in rows if (r["set"], r["page"]) not in held]
     test_rows = [r for r in rows if (r["set"], r["page"]) in held]
     half = fit(fit_rows, scripts)

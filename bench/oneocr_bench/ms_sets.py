@@ -121,7 +121,9 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
     corpus = corpus_cache[lang]
     fonts_split = split
     if not book.candidates(L.group, split):
-        fonts_split = "dev"  # no font reserved for this cut: the dev font is reused and the manifest says so
+        # no font reserved for this cut: a calibration cut draws from the training fonts (dev fonts stay evaluation-only), the others reuse
+        # the dev font; the manifest says which
+        fonts_split = "train" if split == "calib" else "dev"
     entries, line_hashes = [], []
     for i in range(count):
         layout = {"vertical": "vertical", "mixed": "mixed"}.get(cat) or LAYOUT_CYCLE[i % len(LAYOUT_CYCLE)]
@@ -260,7 +262,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("cut")
     c.add_argument("--name", required=True)
-    c.add_argument("--split", choices=["dev", "sealed"], required=True)
+    c.add_argument("--split", choices=["dev", "sealed", "calib"], required=True)
     c.add_argument("--seeds", required=True)
     c.add_argument("--out", required=True)
     c.add_argument("--sets", nargs="*")
