@@ -83,6 +83,7 @@ internal static class Program
             "truthcrop" => TruthCrop.Run(options),
             "profile" => Profile(options),
             "ms" => MsRun.Run(options),
+            "scriptid-parity" => ScriptIdParity(options),
             "randomfamily" => RandomFamily(options),
             _ => 2,
         };
@@ -481,6 +482,57 @@ internal static class Program
         return 0;
     }
 
+    // OneOcr.Bench scriptid-parity --dir PARITY_DIR: reads the identifier's fixtures (fixtures.json plus raw float32 files written by the exporter) and
+    // compares the C# logits and probabilities with the reference ones for every line.
+    private static int ScriptIdParity(Dictionary<string, string> o)
+    {
+        string dir = Need(o, "dir");
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "fixtures.json")));
+        var id = LineScriptIdentifier.Load(Path.Combine(dir, doc.RootElement.GetProperty("model").GetString()!));
+        double temperature = doc.RootElement.GetProperty("temperature").GetDouble();
+        double worstLogit = 0, worstProb = 0;
+        int lines = 0, answers = 0;
+        foreach (JsonElement line in doc.RootElement.GetProperty("lines").EnumerateArray())
+        {
+            float[] Read(string name)
+            {
+                string file = line.GetProperty("layers").EnumerateArray().First(l => l.GetProperty("name").GetString() == name).GetProperty("file").GetString()!;
+                byte[] raw = File.ReadAllBytes(Path.Combine(dir, file));
+                var v = new float[raw.Length / 4];
+                Buffer.BlockCopy(raw, 0, v, 0, raw.Length);
+                return v;
+            }
+
+            float[] input = Read("input"), expected = Read("fc");
+            int width = input.Length / 32;
+            var gray = new byte[input.Length];
+            for (int i = 0; i < gray.Length; i++)
+            {
+                gray[i] = (byte)Math.Round(((input[i] * 0.5) + 0.5) * 255);
+            }
+
+            float[] got = id.Logits(gray, width, 32);
+            for (int k = 0; k < expected.Length; k++)
+            {
+                worstLogit = Math.Max(worstLogit, Math.Abs(got[k] - expected[k]));
+            }
+
+            double max = expected.Max();
+            double[] e = expected.Select(l => Math.Exp((l - max) / temperature)).ToArray();
+            float[] p = id.Probabilities(gray, width, 32);
+            for (int k = 0; k < p.Length; k++)
+            {
+                worstProb = Math.Max(worstProb, Math.Abs(p[k] - (e[k] / e.Sum())));
+            }
+
+            answers += Array.IndexOf(p, p.Max()) == Array.IndexOf(expected, expected.Max()) ? 1 : 0;
+            lines++;
+        }
+
+        Console.WriteLine($"{lines} lines, same answer on {answers}, max |logit error| {worstLogit:E2}, max |probability error| {worstProb:E2}");
+        return 0;
+    }
+
     // OneOcr.Bench randomfamily --out FILE --scripts Hebr[,Arab] --text FILE [--seed N]
     // A random-weight recognizer for a script family, with a charset made of the characters in --text: it exercises loading, routing and the
     // page path before trained weights exist (the text it reads is garbage).
@@ -650,6 +702,12 @@ internal static class Program
         {
             // --identifier FILE: a script-id-v0 model that decides which recognizer reads each line.
             engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
+        }
+
+        if (Int(o, "idlog", 0) != 0)
+        {
+            // --idlog 1: one line per identified line on stdout of the probing pass: script, confidence, width (the pages' own output is not affected).
+            OneOcr.Layout.ScriptRouting.ProbeLog = (script, confidence, width) => Console.WriteLine(FormattableString.Invariant($"id {script} {confidence:F3} {width}"));
         }
 
         double loadMs = clock.Elapsed.TotalMilliseconds;

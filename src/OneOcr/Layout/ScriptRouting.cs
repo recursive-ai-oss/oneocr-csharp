@@ -24,6 +24,19 @@ internal sealed class ScriptRouting
     /// </summary>
     internal static float StopConfidence = 0.95f;
 
+    /// <summary>Receives (script, confidence, width) for every line a probing pass identifies; a diagnostic hook for tuning, null in normal use.</summary>
+    internal static Action<string?, float, int>? ProbeLog;
+
+    /// <summary>
+    /// An identifier names a script other than Latin, Greek and Cyrillic only with at least this probability for the line to be sent to that script's
+    /// recognizer alone; a doubtful answer leaves the line to the competition among the allowed recognizers. On Latin pages the identifier names
+    /// other scripts for short or faint lines, almost always with less than this.
+    /// </summary>
+    internal static float DecisiveConfidence = 0.9f;
+
+    /// <summary>The share of a page's lines that must be named as another script (with <see cref="DecisiveConfidence"/>) for the page rules for other scripts to apply.</summary>
+    internal static double PageShare = 0.2;
+
     /// <summary>An identifier's answer needs at least this probability to decide a line.</summary>
     internal const float MinIdentification = 0.5f;
 
@@ -43,8 +56,25 @@ internal sealed class ScriptRouting
     /// <summary>Whether a probing pass saw a line in a script beyond Latin, Greek and Cyrillic.</summary>
     internal sealed class ProbeResult
     {
-        /// <summary>True once the identifier has named such a script, with enough confidence, for any line.</summary>
-        public volatile bool NonLatin;
+        private int _lines, _other;
+
+        /// <summary>Lines identified so far.</summary>
+        public int Lines => Volatile.Read(ref _lines);
+
+        /// <summary>Lines identified in a script beyond Latin, Greek and Cyrillic with at least <see cref="DecisiveConfidence"/>.</summary>
+        public int Other => Volatile.Read(ref _other);
+
+        /// <summary>Whether enough of the page's lines are in another script for the page rules for other scripts to apply (<see cref="PageShare"/>).</summary>
+        public bool NonLatin => Other > 0 && Other >= Math.Ceiling(Lines * PageShare);
+
+        internal void Add(bool other)
+        {
+            Interlocked.Increment(ref _lines);
+            if (other)
+            {
+                Interlocked.Increment(ref _other);
+            }
+        }
     }
 
     /// <summary>
@@ -185,7 +215,7 @@ internal sealed class ScriptRouting
             {
                 ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
                 ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
-                if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= MinIdentification)
+                if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= (Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0 ? DecisiveConfidence : MinIdentification))
                 {
                     bool any = false;
                     for (int f = 0; f < famCount; f++)
@@ -329,11 +359,6 @@ internal sealed class ScriptRouting
         return result;
     }
 
-    /// <summary>
-    /// Whether a reading holds a character of the family's own scripts. A line of digits, bullets or Latin words does not. (Requiring half
-    /// of the characters or two of them kept more Latin pages unchanged but cost 3 pp CER on scanned and mixed CJK pages, where real
-    /// lines carry digits and Latin runs beside the glyphs.)
-    /// </summary>
     private RoutedLine[] Probe(ReadOnlySpan<LineImage> primary, bool[] vertical)
     {
         int primaryHeight = Families[0].InputHeight;
@@ -341,22 +366,25 @@ internal sealed class ScriptRouting
         for (int k = 0; k < result.Length; k++)
         {
             result[k] = new RoutedLine(new LineWords(string.Empty, 0, []), 0, default, primaryHeight, null, null, false);
-            if (Identifier is null || _probe!.NonLatin)
+            if (Identifier is null)
             {
                 continue;
             }
 
             ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
             ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
-            if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= MinIdentification && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0)
-            {
-                _probe!.NonLatin = true;
-            }
+            ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
+            _probe!.Add(!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= DecisiveConfidence && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0);
         }
 
         return result;
     }
 
+    /// <summary>
+    /// Whether a reading holds a character of the family's own scripts. A line of digits, bullets or Latin words does not. (Requiring half
+    /// of the characters or two of them kept more Latin pages unchanged but cost 3 pp CER on scanned and mixed CJK pages, where real
+    /// lines carry digits and Latin runs beside the glyphs.)
+    /// </summary>
     private static bool HasOwnScript(LineWords line, LineRecognizer family)
     {
         foreach (RecognizedWord w in line.Words)
