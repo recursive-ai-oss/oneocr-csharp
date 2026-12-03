@@ -1,0 +1,171 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using OneImage;
+using OneOcr;
+
+// OneOcr.Bench ms --root DIR --out DIR [--sets a,b] [--families FILE,FILE] [--models DIR] [--languages ar,he | --hint 1]
+//                 [--degree N] [--resume 1]
+//
+// Reads the pages of the multi-script evaluation sets under --root (<set>/pages/*.png) and writes what bench/oneocr_bench/ms_score.py reads:
+// <out>/<set>/<page>.txt (page text, logical order) and <page>.json ({"words":[{text,conf}], "lines":[{text,conf}]}; the scorer uses the
+// words of spaced scripts and the lines of the others), plus <out>/<set>/timing.json (per page milliseconds).
+// Recognizers: the bundled models (and any installed beside the application) plus every --families file and every model in --models. --languages sets the hint for every page; --hint 1 gives each set
+// its own language from the set's manifest. Without either the engine decides per line. --sets keeps sets whose name contains one of the
+// comma-separated parts. --resume 1 skips pages already written, so a long run can go in several chunks.
+internal static class MsRun
+{
+    public static int Run(Dictionary<string, string> o)
+    {
+        string root = o.TryGetValue("root", out string? r) ? r : throw new ArgumentException("missing --root");
+        string outRoot = o.TryGetValue("out", out string? ou) ? ou : throw new ArgumentException("missing --out");
+        int degree = o.TryGetValue("degree", out string? d) ? int.Parse(d, CultureInfo.InvariantCulture) : 0;
+        bool resume = o.ContainsKey("resume");
+        string[]? only = o.TryGetValue("sets", out string? s) ? s.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
+        string[]? languages = o.TryGetValue("languages", out string? l) ? l.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
+        bool hint = o.ContainsKey("hint");
+
+        var clock = Stopwatch.StartNew();
+        OcrEngine engine = OcrEngine.LoadBundled();
+        if (o.TryGetValue("models", out string? dir))
+        {
+            engine = engine.WithInstalledRecognizers(dir);
+        }
+
+        if (o.TryGetValue("families", out string? families))
+        {
+            foreach (string f in families.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                engine = engine.WithRecognizer(f);
+            }
+        }
+
+        double loadMs = clock.Elapsed.TotalMilliseconds;
+        Dictionary<string, string> langOf = ReadLanguages(root);
+        Directory.CreateDirectory(outRoot);
+        foreach (string setDir in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
+        {
+            string set = Path.GetFileName(setDir);
+            string pagesDir = Path.Combine(setDir, "pages");
+            if (!Directory.Exists(pagesDir) || (only is not null && !only.Any(set.Contains)))
+            {
+                continue;
+            }
+
+            string[]? setLanguages = languages ?? (hint && langOf.TryGetValue(set, out string? lang) ? [lang] : null);
+            string outDir = Path.Combine(outRoot, set);
+            Directory.CreateDirectory(outDir);
+            var times = new List<(string Id, double Ms)>();
+            foreach (string path in Directory.GetFiles(pagesDir).Where(static f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+            {
+                string id = Path.GetFileNameWithoutExtension(path);
+                if (resume && File.Exists(Path.Combine(outDir, id + ".json")))
+                {
+                    continue;
+                }
+
+                clock.Restart();
+                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages };
+                OcrPage page = engine.OcrPages(path, options)[0];
+                times.Add((id, clock.Elapsed.TotalMilliseconds));
+                File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
+                WriteSidecar(Path.Combine(outDir, id + ".json"), page);
+            }
+
+            if (times.Count > 0)
+            {
+                WriteTiming(Path.Combine(outDir, "timing.json"), degree, loadMs, times);
+            }
+
+            Console.WriteLine($"{set}: {times.Count} pages, {(times.Count == 0 ? 0 : times.Average(t => t.Ms)):F0} ms/page");
+        }
+
+        return 0;
+    }
+
+    // The language of each set, from the evaluation root's manifest.json when it has one, else from the set's name (ms-<language>-<category>).
+    private static Dictionary<string, string> ReadLanguages(string root)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        string manifest = Path.Combine(root, "manifest.json");
+        if (File.Exists(manifest))
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(manifest));
+            if (doc.RootElement.TryGetProperty("sets", out JsonElement sets))
+            {
+                foreach (JsonProperty p in sets.EnumerateObject())
+                {
+                    if (p.Value.TryGetProperty("lang", out JsonElement lang) && lang.GetString() is { } tag)
+                    {
+                        map[p.Name] = tag;
+                    }
+                }
+            }
+        }
+
+        foreach (string dir in Directory.GetDirectories(root))
+        {
+            string name = Path.GetFileName(dir);
+            string[] parts = name.Split('-');
+            if (!map.ContainsKey(name) && parts.Length >= 3)
+            {
+                map[name] = parts[1] switch { "zhhans" => "zh-Hans", "zhhant" => "zh-Hant", var k => k };
+            }
+        }
+
+        return map;
+    }
+
+    private static void WriteSidecar(string path, OcrPage page)
+    {
+        using var stream = File.Create(path);
+        using var w = new Utf8JsonWriter(stream);
+        w.WriteStartObject();
+        w.WriteStartArray("words");
+        foreach (OcrWord word in page.Words)
+        {
+            w.WriteStartObject();
+            w.WriteString("text", word.Text);
+            w.WriteNumber("conf", word.Confidence);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("lines");
+        foreach (OcrBlock block in page.Blocks)
+        {
+            foreach (OcrLine line in block.Lines)
+            {
+                w.WriteStartObject();
+                w.WriteString("text", line.Text);
+                w.WriteNumber("conf", line.Confidence);
+                w.WriteEndObject();
+            }
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static void WriteTiming(string path, int degree, double loadMs, List<(string Id, double Ms)> times)
+    {
+        using var stream = File.Create(path);
+        using var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+        w.WriteStartObject();
+        w.WriteNumber("degree", degree);
+        w.WriteNumber("model_load_ms", Math.Round(loadMs, 1));
+        w.WriteNumber("mean_page_ms", times.Count == 0 ? 0 : Math.Round(times.Average(t => t.Ms), 1));
+        w.WriteStartArray("pages");
+        foreach ((string id, double ms) in times)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", id);
+            w.WriteNumber("ocr_ms", Math.Round(ms, 1));
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+}

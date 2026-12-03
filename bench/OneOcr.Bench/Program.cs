@@ -82,6 +82,8 @@ internal static class Program
             "reach" => WordReach.Run(options),
             "truthcrop" => TruthCrop.Run(options),
             "profile" => Profile(options),
+            "ms" => MsRun.Run(options),
+            "randomfamily" => RandomFamily(options),
             _ => 2,
         };
     }
@@ -476,6 +478,19 @@ internal static class Program
     private static int RandomModel(Dictionary<string, string> o)
     {
         File.WriteAllBytes(Need(o, "out"), OneOcr.Tests.TestModels.RandomContainer(OneOcr.Tests.TestModels.Full, 1));
+        return 0;
+    }
+
+    // OneOcr.Bench randomfamily --out FILE --scripts Hebr[,Arab] --text FILE [--seed N]
+    // A random-weight recognizer for a script family, with a charset made of the characters in --text: it exercises loading, routing and the
+    // page path before trained weights exist (the text it reads is garbage).
+    private static int RandomFamily(Dictionary<string, string> o)
+    {
+        var chars = File.ReadAllText(Need(o, "text")).EnumerateRunes().Where(static r => !Rune.IsWhiteSpace(r)).Select(static r => r.ToString()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var shape = OneOcr.Tests.TestModels.Full with { Classes = chars.Count + 2 };
+        string[] charset = ["<blank>", .. chars, " "];
+        string scripts = "[" + string.Join(",", Need(o, "scripts").Split(',').Select(static c => "\"" + c + "\"")) + "]";
+        File.WriteAllBytes(Need(o, "out"), OneOcr.Tests.TestContainerWriter.Write("crnn-v0", shape.Height, charset, OneOcr.Tests.TestModels.ConfigJson(shape), OneOcr.Tests.TestModels.RandomTensors(shape, Int(o, "seed", 3)), scriptsJson: scripts));
         return 0;
     }
 

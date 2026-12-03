@@ -16,7 +16,7 @@ internal static class OcrCommand
     public static int Run(Flags f)
     {
         string input = f.Required("in");
-        string? outDir = f.Optional("out"), modelFile = f.Optional("model"), detectorFile = f.Optional("detector"), wordModelFile = f.Optional("wordlm"), wordFreqFile = f.Optional("wordfreq"), statsFile = f.Optional("stats");
+        string? outDir = f.Optional("out"), modelFile = f.Optional("model"), detectorFile = f.Optional("detector"), wordModelFile = f.Optional("wordlm"), wordFreqFile = f.Optional("wordfreq"), statsFile = f.Optional("stats"), familyFiles = f.Optional("families"), modelsDir = f.Optional("models"), languageTags = f.Optional("languages");
         int degree = f.Int("degree", 0);
         bool json = f.Switch("json");
         f.Done();
@@ -51,6 +51,17 @@ internal static class OcrCommand
             engine = engine.WithWordFrequencies(WordFrequencyModel.Load(wordFreqFile));
         }
 
+        if (modelsDir is not null)
+        {
+            engine = engine.WithInstalledRecognizers(modelsDir);
+        }
+
+        foreach (string family in (familyFiles ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            engine = engine.WithRecognizer(family);
+        }
+
+        string[]? languages = languageTags?.Split(',', StringSplitOptions.RemoveEmptyEntries);
         double loadMs = clock.Elapsed.TotalMilliseconds;
         if (engine.PerformanceNotice is { } notice)
         {
@@ -76,7 +87,7 @@ internal static class OcrCommand
                 }
 
                 // Reading from the path lets the engine use the resolution the file declares (a standard-mode fax is 200 by 100 dots per inch).
-                IReadOnlyList<OcrPage> read = engine.OcrPages(path, new OcrOptions { MaxDegreeOfParallelism = degree, IncludeChars = json });
+                IReadOnlyList<OcrPage> read = engine.OcrPages(path, new OcrOptions { MaxDegreeOfParallelism = degree, IncludeChars = json, Languages = languages });
                 string text = string.Join("\n\n", read.Select(static p => p.ToText()));
                 string? pageJson = json ? OcrPageJson.ToJson(read) : null;
                 times.Add((id, clock.Elapsed.TotalMilliseconds));
