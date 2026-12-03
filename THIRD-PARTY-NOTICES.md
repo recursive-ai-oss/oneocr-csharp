@@ -274,6 +274,205 @@ Fonts commit (see `bench/manifests/assets.json` for the file hashes). They are k
 | IBM Plex Serif | Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" |
 | IBM Plex Sans | Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" |
 
+### Multi-script data (CJK, Arabic script, Hebrew, Indic)
+
+The recognizers for Chinese, Japanese, Korean, Arabic script (Arabic, Persian, Urdu), Hebrew and nine Indic scripts, the script identifier and their
+calibration are trained from random initialization on text lines and pages we generate; no third-party pretrained weights are used. The text comes from
+Wikipedia, the glyphs from open fonts. Nothing below is distributed in the packages; only our weights are.
+
+**Wikipedia text.** Paragraphs of the Arabic, Persian, Urdu, Hebrew, Hindi, Bengali, Tamil, Telugu, Gujarati, Punjabi, Kannada, Malayalam, Odia, Japanese,
+Korean and Chinese Wikipedias, from the database dump of 2026-11-01 (https://dumps.wikimedia.org), are rendered into synthetic line and page images and
+used for training and evaluation. The text of Wikipedia is available under the Creative Commons Attribution-ShareAlike 4.0 International License
+(https://creativecommons.org/licenses/by-sa/4.0/) and the GNU Free Documentation License; the Wikimedia page on dump licensing
+(https://dumps.wikimedia.org/legal.html) says "all original textual content is licensed under the GNU Free Documentation License (GFDL) and the
+Creative Commons Attribution-Share-Alike 4.0 License". Credit goes to the contributors of those articles, whose names and histories are on each
+article's page in the respective edition. Articles are split by a hash of language and page id into training, calibration, development and sealed
+evaluation sets, so no evaluation article was trained on. The Chinese texts were converted between Simplified and Traditional forms with the OpenCC
+conversion tables through `opencc-python-reimplemented` 0.1.7 (Apache License 2.0). The evaluation pages built from live articles are loaded at a pinned
+revision, shown in the browser in a held-out open font, and used locally only; the text of the weights is not an adaptation of any article.
+
+**US federal translated publications** (evaluation pages only): translated IRS publications (Publication 1, Publication 17) and USCIS guides and brochures
+(M-618, M-1186) are works of the United States Government (17 U.S.C. 105(a)); USCIS states that its published information "is considered public
+information and may be distributed or copied" and that the licensed photographs in its guides are not in the public domain, so every page with an
+embedded image is dropped. The reading of each notice is in `training/data/LICENCES-ms.md`.
+
+**Fonts.** The glyphs of the synthetic data come from 165 font families (272 files) of the Google Fonts repository at commit
+e7db6ca603fd4862010383ff17ffd6cc4ffac1c0, all under the SIL Open Font License 1.1 (https://openfontlicense.org), each checked against the hash of its own
+`OFL.txt` (`training/data/fonts_ms.yaml`). Fonts are used unmodified to draw images and are not distributed. Some families carry Reserved Font Names (for
+example Noto Sans/Serif CJK, "Source"); they are used unmodified, so the reservation is not engaged. "Use" says which splits draw the family: `train`
+for training, `dev` and `sealed` for evaluation sets only.
+
+| Family | Licence | Files | Use | Copyright |
+|---|---|---|---|---|
+| alef | OFL-1.1 | 2 | train | (c) 2012, HaGilda & Mushon Zer-Aviv (<http://alef.hagilda.com/alef@hagilda.com>), |
+| alexandria | OFL-1.1 | 1 | train | 2022 The Alexandria Project Authors (https://github.com/Gue3bara/Alexandria) |
+| almarai | OFL-1.1 | 3 | train | 2019 The Almarai Project Authors (https://github.com/JuergenWillrodt/Almarai) |
+| amiri | OFL-1.1 | 3 | train | 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri). |
+| amita | OFL-1.1 | 2 | train | (c) 2014, Eduardo Rodriguez Tunni. Copyright (c) 2000, Modular Infotech, Pune, INDIA. All rights reserved. Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com). All rights reserved. |
+| anekbangla | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anekdevanagari | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anekgujarati | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anekgurmukhi | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anekkannada | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anekmalayalam | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anekodia | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anektamil | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| anektelugu | OFL-1.1 | 1 | train | ﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek) |
+| assistant | OFL-1.1 | 1 | train | 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). |
+| atma | OFL-1.1 | 3 | train | 2010 The Atma Project Authors (https://github.com/BlackFoundryCom/Atma) |
+| baloobhai2 | OFL-1.1 | 1 | train | ﻿Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2) |
+| baloobhaina2 | OFL-1.1 | 1 | train | ﻿Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2) |
+| baloochettan2 | OFL-1.1 | 1 | train | ﻿Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2) |
+| baloopaaji2 | OFL-1.1 | 1 | train | ﻿Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2) |
+| balootamma2 | OFL-1.1 | 1 | train | ﻿Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2) |
+| baloothambi2 | OFL-1.1 | 1 | train | ﻿Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2) |
+| beiruti | OFL-1.1 | 1 | sealed | 2024 The Beiruti Project Authors (https://github.com/googlefonts/beiruti) |
+| biryani | OFL-1.1 | 3 | train | (c) 2015 Dan Reynolds. Copyright (c) 2015 Mathieu Réguer. |
+| bizudmincho | OFL-1.1 | 2 | train | 2022 The BIZ UDMincho Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho) |
+| bizudpgothic | OFL-1.1 | 2 | train | 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho) |
+| bizudpmincho | OFL-1.1 | 2 | dev | 2022 The BIZ UDMincho Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho) |
+| bpmfhuninn | OFL-1.1 | 1 | sealed | 2025 The Bpmf Project Authors (https://github.com/ButTaiwan/bpmfvs) |
+| bpmfiansui | OFL-1.1 | 1 | train | 2025 The Bpmf Project Authors (https://github.com/ButTaiwan/bpmfvs) |
+| cactusclassicalserif | OFL-1.1 | 1 | train | 2024 The Caactus Classical Serif Project Authors (https://github.com/MoonlitOwen/CactusSerif) |
+| cairo | OFL-1.1 | 1 | train | 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo) |
+| catamaran | OFL-1.1 | 1 | train | 2014 The Catamaran Authors (pria.ravichandran@gmail.com) |
+| changa | OFL-1.1 | 1 | train | 2018 The Changa Project Authors (https://github.com/googlefonts/changa-vf) |
+| chilanka | OFL-1.1 | 1 | train | 2023 The Chilanka Project Authors (https://gitlab.com/smc/fonts/chilanka/) |
+| chirongoroundtc | OFL-1.1 | 1 | sealed | 2025 The Chiron GoRound TC Project Authors (https://github.com/chiron-fonts/chiron-go-round-tc) |
+| chironheihk | OFL-1.1 | 2 | sealed | 2025 The Chiron Hei HK Project Authors (https://github.com/chiron-fonts/chiron-hei-hk). |
+| chironsunghk | OFL-1.1 | 2 | train | 2025 The Chiron Sung HK Project Authors (https://github.com/chiron-fonts/chiron-sung-hk). |
+| davidlibre | OFL-1.1 | 3 | dev | 2016 The David Libre Project Authors (https://github.com/meirsadan/david-libre), with reserved font name "Hadash", "Gentium" and 'SIL'. |
+| dhurjati | OFL-1.1 | 1 | train | (c) 2012 Andhrapradesh Society for Knowledge Networks (fonts.siliconandhra.org) |
+| eczar | OFL-1.1 | 1 | train | 2014 The Eczar Project Authors (https://github.com/rosettatype/eczar) |
+| elmessiri | OFL-1.1 | 1 | train | 2015 The El Messiri Project Authors (https://github.com/Gue3bara/El-Messiri) |
+| frankruhllibre | OFL-1.1 | 1 | train | 2015 The Frank Ruhl Libre Project Authors (https://github.com/fontef/frankruhllibre) |
+| galada | OFL-1.1 | 1 | train | 2015 Jeremie Hornus, Yoann Minet, Juan Bruce Copyright (c) 2010, Pablo Impallari (www.impallari.com/impallari@gmail.com). Copyright (c) 2010, 2011, Alexei Vanyashin (www.cyreal.org/a@cyreal.org), with Reserved Font Name Lobster. |
+| gayathri | OFL-1.1 | 3 | train | 2019 The Gayathri Project Authors (https://gitlab.com/smc/fonts/gayathri) |
+| gidugu | OFL-1.1 | 1 | train | 2025 The Gidugu Project Authors (https://github.com/googlefonts/gidugu) |
+| gothica1 | OFL-1.1 | 3 | train | (C) Copyright HanYang I&C Co.,Ltd. All rights reserved. |
+| gowunbatang | OFL-1.1 | 2 | train | 2021 The Gowun Batang Project Authors (https://github.com/yangheeryu/Gowun-Batang) |
+| gowundodum | OFL-1.1 | 1 | train | 2021 The Gowun Dodum Project Authors (https://github.com/yangheeryu/Gowun-Dodum) |
+| gurajada | OFL-1.1 | 1 | train | (c) 2012 Silicon Andhra (fonts.siliconandhra.org). Copyright (c) 2013, Juan Pablo del Peral (juandelperal@htfonts.com), with Reserved Font Names 'Alegreya Sans' |
+| hahmlet | OFL-1.1 | 1 | train | 2020 The Hahmlet Project Authors (https://github.com/hyper-type/hahmlet) |
+| halant | OFL-1.1 | 3 | train | (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). |
+| harmattan | OFL-1.1 | 3 | train | (c) 2007-2008, The C&MA Guinea Fulbe Team; |
+| heebo | OFL-1.1 | 1 | train | 2014 The Heebo Project Authors (https://github.com/OdedEzer/heebo) |
+| hinamincho | OFL-1.1 | 1 | train | 2020 The Hina Mincho Project Authors (https://github.com/satsuyako/Hina-Mincho) |
+| hind | OFL-1.1 | 3 | train | (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). |
+| hindguntur | OFL-1.1 | 3 | sealed | (c) 2015 Indian Type Foundry (info@indiantypefoundry.com) |
+| hindmadurai | OFL-1.1 | 3 | sealed | (c) 2015 Indian Type Foundry (info@indiantypefoundry.com) |
+| hindmysuru | OFL-1.1 | 3 | sealed | (c) 2015 Indian Type Foundry (info@indiantypefoundry.com) |
+| hindsiliguri | OFL-1.1 | 3 | sealed | (c) 2015 Indian Type Foundry (info@indiantypefoundry.com) |
+| hindvadodara | OFL-1.1 | 3 | sealed | (c) 2015 Indian Type Foundry (info@indiantypefoundry.com) |
+| hubballi | OFL-1.1 | 1 | train | 2016 The Hubballi Project Authors (https://github.com/erinmclaughlin/Hubballi) |
+| ibmplexsansarabic | OFL-1.1 | 3 | sealed | © 2017 IBM Corp. with Reserved Font Name "Plex" |
+| ibmplexsansdevanagari | OFL-1.1 | 3 | sealed | © 2017 IBM Corp. with Reserved Font Name "Plex" |
+| ibmplexsanshebrew | OFL-1.1 | 3 | sealed | © 2017 IBM Corp. with Reserved Font Name "Plex" |
+| ibmplexsansjp | OFL-1.1 | 3 | sealed | © 2017 IBM Corp. with Reserved Font Name "Plex" |
+| ibmplexsanskr | OFL-1.1 | 3 | sealed | © 2017 IBM Corp. with Reserved Font Name "Plex" |
+| jejugothic | OFL-1.1 | 1 | sealed | 2014 Jeju Special Self-Governing Province (jmg0987@korea.kr), with Reserved Font Name 'Jeju Hallasan, 'Jeju Gothic, 'Jeju Myeongjo'. |
+| jejumyeongjo | OFL-1.1 | 1 | sealed | 2014 Jeju Special Self-Governing Province (jmg0987@korea.kr), with Reserved Font Name 'Jeju Hallasan, 'Jeju Gothic, 'Jeju Myeongjo'. |
+| kaiseiopti | OFL-1.1 | 3 | train | 2020 The Kaisei Project Authors (https://github.com/Font-Kai/Kaisei) |
+| kalam | OFL-1.1 | 3 | train | (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). |
+| karma | OFL-1.1 | 3 | train | (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). |
+| kavivanar | OFL-1.1 | 1 | train | (c) 2015, Tharique Azeez (http://thariqueazeez.com/zeezat@gmail.com) |
+| khand | OFL-1.1 | 3 | train | (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). |
+| kleeone | OFL-1.1 | 2 | train | 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee) |
+| kufam | OFL-1.1 | 2 | train | 2019 The Kufam Project Authors (https://github.com/originaltype/kufam) |
+| kumarone | OFL-1.1 | 1 | train | (c) 2015 Indian Type Foundry (info@indiantypefoundry.com) |
+| lakkireddy | OFL-1.1 | 1 | train | (c) 2011 Silicon Andhra (fonts.siliconandhra.org). Copyright (c) 2010 by Font Diner, Inc DBA Sideshow. |
+| lateef | OFL-1.1 | 3 | train | (c) 1994-2025, SIL Global (https://www.sil.org/), with |
+| lemonada | OFL-1.1 | 1 | train | 2011 The Lemonada Project Authors (https://github.com/Gue3bara/Lemonada) |
+| lohitbengali | OFL-1.1 | 1 | train | 2011-12 Lohit Fonts Project contributors |
+| lxgwwenkaitc | OFL-1.1 | 3 | train | 2024 The LXGW WenKai Project Authors (https://github.com/lxgw/LxgwWenkaiTC) |
+| mada | OFL-1.1 | 1 | train | 2015-2022 The Mada Project Authors (https://github.com/aliftype/mada), with Reserved Font Name "Source". |
+| mallanna | OFL-1.1 | 1 | train | (c) 2012 Andhrapradesh Society for Knowledge Networks (fonts.siliconandhra.org). Copyright (c) 2011, Vernon Adams (vern@newtypography.co.uk), with Reserved Font Name Nunito |
+| mandali | OFL-1.1 | 1 | train | (c) 2012 SiliconAndhra (fonts.siliconandhra.org). Copyright (c) 2011, Vernon Adams (vern@newtypography.co.uk), with Reserved Font Name Nunito |
+| manjari | OFL-1.1 | 3 | train | 2018 The Manjari Project Authors (https://github.com/smc/manjari |
+| markazitext | OFL-1.1 | 1 | train | 2017 The Markazi Text Project Authors (https://github.com/BornaIz/markazitext) |
+| martel | OFL-1.1 | 3 | dev | (c) 2015 Dan Reynolds. Copyright (c) 2010-2015, Sorkin Type Co (www.sorkintype.com) with Reserved Font Name 'Merriweather' |
+| mina | OFL-1.1 | 2 | train | 2015 The Mina Project Authors, with Reserved Font Name 'Exo' |
+| miriamlibre | OFL-1.1 | 1 | sealed | 2023 The Miriam Libre Project Authors (https://github.com/simoncozens/Miriam-Libre/) |
+| mplus1p | OFL-1.1 | 3 | train | 2016 The M+ Project Authors. |
+| mukta | OFL-1.1 | 3 | train | (c) 2014, Girish Dalvi, Ek Type. All rights reserved. |
+| muktamahee | OFL-1.1 | 3 | sealed | (c) 2017, Ek Type. All rights reserved. |
+| nanumgothic | OFL-1.1 | 3 | dev | (c) 2010, NHN Corporation (http://www.nhncorp.com), |
+| nanummyeongjo | OFL-1.1 | 3 | train | (c) 2010, NHN Corporation (http://www.nhncorp.com), |
+| nats | OFL-1.1 | 1 | train | (c) 2012 Silicon Andhra (fonts.siliconandhra.org). Copyright (c) 2011-2012, Julieta Ulanovsky (julieta.ulanovsky@gmail.com), with Reserved Font Names 'Montserrat' |
+| notokufiarabic | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/arabic) |
+| notonaskharabic | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/arabic) |
+| notonastaliqurdu | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/nastaliq) |
+| notosansarabic | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/arabic) |
+| notosansbengali | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/bengali) |
+| notosansdevanagari | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/devanagari) |
+| notosansgujarati | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/gujarati) |
+| notosansgurmukhi | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/gurmukhi) |
+| notosanshebrew | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/hebrew) |
+| notosansjp | OFL-1.1 | 1 | dev | 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' |
+| notosanskannada | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/kannada) |
+| notosanskr | OFL-1.1 | 1 | dev | 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' |
+| notosansmalayalam | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/malayalam) |
+| notosansoriya | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/oriya) |
+| notosanssc | OFL-1.1 | 1 | dev | 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' |
+| notosanstamil | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/tamil) |
+| notosanstc | OFL-1.1 | 1 | dev | 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' |
+| notosanstelugu | OFL-1.1 | 1 | dev | 2022 The Noto Project Authors (https://github.com/notofonts/telugu) |
+| notoserifbengali | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/bengali) |
+| notoserifdevanagari | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/devanagari) |
+| notoserifgujarati | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/gujarati) |
+| notoserifgurmukhi | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/gurmukhi) |
+| notoserifhebrew | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/hebrew) |
+| notoserifjp | OFL-1.1 | 1 | train | 2012 Google Inc. All Rights Reserved. |
+| notoserifkannada | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/kannada) |
+| notoserifkr | OFL-1.1 | 1 | train | 2012 Google Inc. All Rights Reserved. |
+| notoserifmalayalam | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/malayalam) |
+| notoseriforiya | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/oriya) |
+| notoserifsc | OFL-1.1 | 1 | train | 2012 Google Inc. All Rights Reserved. |
+| notoseriftamil | OFL-1.1 | 2 | train | 2022 The Noto Project Authors (https://github.com/notofonts/tamil) |
+| notoseriftc | OFL-1.1 | 1 | train | 2012 Google Inc. All Rights Reserved. |
+| notoseriftelugu | OFL-1.1 | 1 | train | 2022 The Noto Project Authors (https://github.com/notofonts/telugu) |
+| ntr | OFL-1.1 | 1 | train | (c) 2012 Silicon Andhra (fonts.siliconandhra.org). Copyright (c) 2011, Joe Prince, Admix Designs (http://www.admixdesigns.com/) with Reserved Font Name Varela Round. |
+| palanquin | OFL-1.1 | 3 | sealed | 2014 Pria Ravichandran (pria.ravichandran@gmail.com) |
+| pavanam | OFL-1.1 | 1 | train | (c) 2015, Tharique Azeez (http://thariqueazeez.com / zeezat@gmail.com). Copyright (c) 2012, vernon adams (vern@newtypography.co.uk) |
+| peddana | OFL-1.1 | 1 | train | (c) 2012 Andhrapradesh Society for Knowledge Networks (fonts.siliconandhra.org). Copyright (c) 1997-2014, SIL International (http://scripts.sil.org/) with Reserved Font Names "Charis" and "SIL". |
+| ponnala | OFL-1.1 | 1 | train | (c) 2012 Silicon Andhra (fonts.siliconandhra.org) |
+| poppins | OFL-1.1 | 3 | train | 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins) |
+| rajdhani | OFL-1.1 | 3 | train | (c) 2014, Indian Type Foundry (info@indiantypefoundry.com). |
+| ramabhadra | OFL-1.1 | 1 | train | (c) 2012 Andhra Pradesh Society for Knowledge Networks (fonts.siliconandhra.org). Digitized data copyright (c) 2010-2012 Google Corporation. |
+| ramaraja | OFL-1.1 | 1 | train | (c) 2012 Silicon Andhra (fonts.siliconandhra.org). Copyright (c) 2010, Sebastian Kosch (sebastian@aldusleaf.org), with Reserved Font Name 'Crimson' |
+| rasa | OFL-1.1 | 2 | train | 2015 The Yrsa-Rasa Project Authors (https://github.com/rosettatype/yrsa-rasa/) |
+| readexpro | OFL-1.1 | 1 | train | 2018 The Readex Pro Project Authors (https://github.com/ThomasJockin/readexpro), with Reserved Font Name “RevReading Lexend”. |
+| rubik | OFL-1.1 | 2 | train | 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik) |
+| sarala | OFL-1.1 | 2 | train | 2015 by Andres Torresi. All rights reserved. |
+| sawarabigothic | OFL-1.1 | 1 | train | 2016 The Sawarabi Gothic Project Authors. |
+| scheherazadenew | OFL-1.1 | 3 | train | (c) 1994-2026, SIL Global (https://www.sil.org/), |
+| secularone | OFL-1.1 | 1 | train | 2016 The Secular One Project Authors (https://github.com/googlefonts/secular) |
+| shipporimincho | OFL-1.1 | 3 | train | 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho) |
+| songmyung | OFL-1.1 | 1 | train | 2018 The SongMyung Project Authors |
+| suezone | OFL-1.1 | 1 | train | 2016 Michal Sahar. All rights reserved. |
+| sunflower | OFL-1.1 | 3 | train | 2008 The Sunflower Project Authors |
+| suranna | OFL-1.1 | 1 | train | (c) 2012 Andhrapradesh Society for Knowledge Networks (fonts.siliconandhra.org). Copyright (c) 2011, Cyreal (www.cyreal.org) with Reserved Font Name 'Prata' |
+| suravaram | OFL-1.1 | 1 | train | (c) 2012 Silicon Andhra (fonts.siliconandhra.org). Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk) with Reserved Font Name 'Tienne' |
+| tajawal | OFL-1.1 | 3 | train | 2018 Boutros International. (http://www.boutrosfonts.com) |
+| tenaliramakrishna | OFL-1.1 | 1 | train | (c) 2012 Andhrapradesh Society for Knowledge Networks (fonts.siliconandhra.org). Copyright (c) 2011, Wojciech Kalinowski (wmk69@o2.pl), with Reserved Font Names 'Classica' |
+| timmana | OFL-1.1 | 1 | train | (c) 2012 Andhrapradesh Society for Knowledge Networks (fonts.siliconandhra.org). Copyright (c) 2011, Sergiy Tkachenko (www.4thfebruary.com.ua info@4thfebruary.com.ua), with Reserved Font Names 'Sansus', 'Webissimo'. |
+| tirobangla | OFL-1.1 | 2 | train | 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo) |
+| tirogurmukhi | OFL-1.1 | 2 | train | 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo) |
+| tirokannada | OFL-1.1 | 2 | train | 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo) |
+| tirotamil | OFL-1.1 | 2 | train | 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo) |
+| varelaround | OFL-1.1 | 1 | train | 2023 The Varela Round Project Authors (https://github.com/alefalefalef/Varela-Round-Hebrew/), with Reserved Font Names 'Varela' and ‘Varela Round’. |
+| vazirmatn | OFL-1.1 | 1 | dev | 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn) |
+| yantramanav | OFL-1.1 | 3 | train | 2014, Erin McLaughlin (hello@erinmclaughlin.com). Copyright 2010, Google Inc. All Rights Reserved. |
+| zcoolkuaile | OFL-1.1 | 1 | train | 2018 The ZCOOL KuaiLe Project Authors (https://github.com/googlefonts/zcool-kuaile) |
+| zcoolqingkehuangyou | OFL-1.1 | 1 | train | 2018 The ZCOOL QingKe HuangYou Project Authors (https://www.github.com/googlefonts/zcool-qingke-huangyou) |
+| zcoolxiaowei | OFL-1.1 | 1 | train | 2018 The ZCOOL XiaoWei Project Authors (https://github.com/googlefonts/zcool-xiaowei/) |
+| zenkakugothicantique | OFL-1.1 | 3 | sealed | 2022 The Zen Kaku Gothic Project Authors (https://github.com/googlefonts/zen-kakugothic) |
+| zenkakugothicnew | OFL-1.1 | 3 | train | 2022 The Zen Kaku Gothic Project Authors (https://github.com/googlefonts/zen-kakugothic) |
+| zenoldmincho | OFL-1.1 | 3 | train | 2021 The Zen Old Mincho Project Authors (https://github.com/googlefonts/zen-oldmincho) |
+
+The competitors measured as information rows in `bench/` (Tesseract with its `tessdata_best` models, PaddleOCR, Apple Vision) are run as released
+programs on page images; none of their code or model files is used by or distributed with this project.
+
 ### Evaluation sources a user can fetch
 
 The benchmark harness in `bench/` can build evaluation pages from sources it fetches itself; nothing from them is committed.

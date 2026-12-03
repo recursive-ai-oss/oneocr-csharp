@@ -109,7 +109,8 @@ def page_scores(truth: str, hyp: str, lang: str) -> dict:
     return out
 
 
-def score_dir(truth_dir: Path, hyp_dir: Path, lang: str) -> dict:
+def score_dir(truth_dir: Path, hyp_dir: Path, lang: str, present_only: bool = False) -> dict:
+    """`present_only` scores just the pages the engine produced output for (a subset run); otherwise a missing page counts as empty."""
     spaced = lang not in UNSPACED
     tot: Counter = Counter()
     conf: list[float] = []
@@ -118,6 +119,8 @@ def score_dir(truth_dir: Path, hyp_dir: Path, lang: str) -> dict:
     n = 0
     for t in sorted(truth_dir.glob("*.txt")):
         h = hyp_dir / t.name
+        if present_only and not h.exists():
+            continue
         text = h.read_text(encoding="utf-8", errors="replace") if h.exists() else ""
         ttxt = t.read_text(encoding="utf-8")
         tot.update(page_scores(ttxt, text, lang))
@@ -158,16 +161,16 @@ def pct(v: float | None) -> str:
 
 
 def table(a) -> None:
-    from .ms_sets import set_names
+    from .ms_sets import root_sets
 
     rows = ["| set | CER % | WER % | order % | CER seq % | CER script % | pages |", "|---|---|---|---|---|---|---|"]
     out = {}
-    for name, (lang, _cat) in set_names().items():
+    for name, (lang, _cat) in root_sets(a.truth_root).items():
         td = Path(a.truth_root) / name / "truth"
         hd = Path(a.hyp_root) / name
         if not td.exists() or not hd.exists():
             continue
-        r = score_dir(td, hd, lang)
+        r = score_dir(td, hd, lang, a.present_only)
         out[name] = r
         rows.append(f"| {name} | {pct(r['cer'])} | {pct(r['wer'])} | {pct(r['order'])} | {pct(r['cer_seq'])} | {pct(r['cer_script'])} | {r['pages']} |")
     print("\n".join(rows))
@@ -220,6 +223,7 @@ def main() -> None:
         ap.add_argument("--truth-root", required=True)
         ap.add_argument("--hyp-root", required=True)
         ap.add_argument("--json")
+        ap.add_argument("--present-only", action="store_true")
         table(ap.parse_args(argv))
         return
     ap.add_argument("--truth", required=True)

@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .ms_score import score_dir
-from .ms_sets import set_names
+from .ms_sets import root_sets
 
 LANG_MODEL = {"zh-Hans": "chi_sim", "zh-Hant": "chi_tra", "ja": "jpn", "ko": "kor", "ar": "ara", "fa": "fas", "ur": "urd", "he": "heb", "hi": "hin",
               "bn": "ben", "ta": "tam", "te": "tel", "gu": "guj", "pa": "pan", "kn": "kan", "ml": "mal", "or": "ori"}
@@ -39,7 +39,7 @@ def combos(lang: str, cat: str) -> list[tuple[str, int]]:
     if cat == "vertical":
         return [(VERT_MODEL[lang], 5), (VERT_MODEL[lang], 3), (VERT_MODEL[lang], 6), (m, 3)]
     out = [(m, p) for p in (3, 4, 6, 11)]
-    if cat == "mixed":
+    if cat in ("mixed", "pdf", "web"):  # real pages carry Latin words too
         out += [(f"{m}+eng", p) for p in (3, 6)]
     return out
 
@@ -70,7 +70,7 @@ def run_page(img: Path, model: str, psm: int, out_base: Path) -> None:
 
 
 def run(a) -> None:
-    names = set_names()
+    names = root_sets(a.root)
     todo = [n for n in names if (not a.sets or n in a.sets) and (Path(a.root) / n / "pages").exists()]
     t0 = time.time()
     for n in todo:
@@ -88,7 +88,7 @@ def run(a) -> None:
 
 
 def report(a) -> None:
-    names = set_names()
+    names = root_sets(a.root)
     rows = ["| set | best-CER mode | CER % | WER % | order % | best CER % (mode) | best WER % (mode) | best order % (mode) | pages |", "|---|---|---|---|---|---|---|---|---|"]
     table = {}
     for n, (lang, cat) in names.items():
