@@ -60,6 +60,13 @@ internal static class MsRun
             OneOcr.Layout.ScriptRouting.LatinPageLog = (share, chars) => latinSeen = (share, chars);
         }
 
+        // --votelog 1: <out>/<set>/votes.tsv gets, per page, the first page vote the identifier took: weight of other-script lines, total weight, their share, decisive lines, lines.
+        (double Other, double Total, int Decisive, int Lines)? voteSeen = null;
+        if (o.ContainsKey("votelog"))
+        {
+            OneOcr.Layout.ScriptRouting.VoteLog = (other, total, decisive, lines) => voteSeen ??= (other, total, decisive, lines);
+        }
+
         if (o.ContainsKey("lines"))
         {
             return RunLines(o, engine, degree);
@@ -103,6 +110,12 @@ internal static class MsRun
                 {
                     File.AppendAllText(Path.Combine(outDir, "latin.tsv"), string.Create(CultureInfo.InvariantCulture, $"{id}\t{seen.Share:F3}\t{seen.Chars}\n"));
                     latinSeen = null;
+                }
+
+                if (voteSeen is { } vote)
+                {
+                    File.AppendAllText(Path.Combine(outDir, "votes.tsv"), string.Create(CultureInfo.InvariantCulture, $"{id}\t{vote.Other:F1}\t{vote.Total:F1}\t{(vote.Total > 0 ? vote.Other / vote.Total : 0):F3}\t{vote.Decisive}\t{vote.Lines}\n"));
+                    voteSeen = null;
                 }
 
                 File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
