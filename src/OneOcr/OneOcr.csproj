@@ -27,6 +27,7 @@
     <InternalsVisibleTo Include="$(LibName).AotSmoke" />
     <InternalsVisibleTo Include="$(LibName).Training" />
     <InternalsVisibleTo Include="$(LibName).Llm" />
+    <InternalsVisibleTo Include="$(LibName).Pdf" />
   </ItemGroup>
 
 </Project>

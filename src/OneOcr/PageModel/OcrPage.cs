@@ -180,8 +180,9 @@ public sealed record OcrWord
     }
 
     [SetsRequiredMembers]
-    internal OcrWord(string text, OcrBox box, float confidence, float rawConfidence, OcrSource source, IReadOnlyList<OcrChar> chars, OcrQuad? quad = null)
+    internal OcrWord(string text, OcrBox box, float confidence, float rawConfidence, OcrSource source, IReadOnlyList<OcrChar> chars, OcrQuad? quad = null, string? script = null)
     {
+        Script = script;
         Text = text;
         Box = box;
         Confidence = confidence;
@@ -215,9 +216,16 @@ public sealed record OcrWord
     /// <summary>The corners, for rotated text; null for upright text.</summary>
     public OcrQuad? Quad { get; init; }
 
+    /// <summary>
+    /// The word's script as an ISO 15924 code (<c>Arab</c>, <c>Hebr</c>, <c>Hani</c>, <c>Hira</c>, <c>Deva</c>, ...), set for words read by a recognizer
+    /// that is not the Latin, Greek and Cyrillic one; null otherwise, which means the script is the one the Latin-family recognizer reads
+    /// (for a text layer, unknown). It is the script with the most letters in the word; a word of digits only takes the recognizer's first script.
+    /// </summary>
+    public string? Script { get; init; }
+
     /// <inheritdoc />
     public bool Equals(OcrWord? other) =>
-        other is not null && Text == other.Text && Box == other.Box && Confidence.Equals(other.Confidence) && RawConfidence.Equals(other.RawConfidence)
+        other is not null && Text == other.Text && Script == other.Script && Box == other.Box && Confidence.Equals(other.Confidence) && RawConfidence.Equals(other.RawConfidence)
         && Source == other.Source && Quad == other.Quad && ModelEquality.Same(Chars, other.Chars);
 
     /// <inheritdoc />

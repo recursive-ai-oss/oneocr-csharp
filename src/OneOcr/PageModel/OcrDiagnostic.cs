@@ -97,6 +97,12 @@ public static class OcrDiagnosticCodes
     /// <summary>The image declares different resolutions across and down the page but was read as it is (the ratio is implausible or the stretched page would exceed the pixel limit).</summary>
     public const string PixelsNotStretched = "OCR113";
 
+    /// <summary>Lines in a script that no installed recognizer reads were left unread (a language the caller named, or a script the script identifier found).</summary>
+    public const string ScriptNotInstalled = "OCR114";
+
+    /// <summary>Lines the detector found as vertical were left unread because no installed recognizer reads vertical text.</summary>
+    public const string VerticalNotRead = "OCR115";
+
     /// <summary>The extraction model reads the page as another document type than the one asked for.</summary>
     public const string DocumentTypeDiffers = "OCR201";
 

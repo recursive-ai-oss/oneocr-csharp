@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Several recognizers by script family.** A model container may list the scripts it reads (`scripts`, ISO 15924 codes; absent means Latin, Greek and Cyrillic), `OcrEngine.WithRecognizer(...)` adds a family recognizer, `OcrEngine.Scripts` lists what the engine reads, and calibration curves can be keyed by script code. Pages are routed per line: `OcrOptions.Languages` restricts or hints (BCP 47 tags), `OcrEngine.WithScriptIdentifier` takes a classifier (`IScriptIdentifier`), and without either the allowed recognizers compete on calibrated confidence. A script with no installed recognizer leaves its lines unread with a warning (`OCR114`, vertical text `OCR115`) instead of garbage. Words read by a family recognizer carry `OcrWord.Script` (page JSON `script`, only when set). An engine with only the bundled recognizer behaves as before.
+- **Right-to-left and vertical text in the page model.** Lines with right-to-left letters are put in logical order (UAX #9, digits and Latin runs kept in order, brackets mirrored) in text, Markdown and JSON; vertical columns are read from a quarter-turned crop with quads mapped back and ordered right to left; scripts written without spaces get words cut at gaps wider than 0.6 em. Specified in `docs/spec/oneocr-page-v1.md` ("Scripts") and `model-container-v1.md`.
+- **Searchable PDFs of right-to-left and vertical pages.** Right-to-left words are drawn in print order with their logical text as `/ActualText`; vertical columns lie on their quads.
+- **Model packages by family.** `src/OneOcr.Models.Family` packs a recognizer as `RecursiveAI.OneOcr.Models.<Family>`; the files install into `oneocr-models/` beside the application and `OcrEngine.LoadBundled()` (or `WithInstalledRecognizers`) adds them, with no reflection, so trimmed and NativeAOT programs find them too.
+
 ## [1.1.0] - 2026-11-26
 
 ### Added

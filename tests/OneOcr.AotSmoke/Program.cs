@@ -455,6 +455,21 @@ if (extractReport.Fields.Count != 1 || extractReport.HeldOutDocuments != 2 || tu
 
 System.IO.Directory.Delete(extractRoot, true);
 
+// Several scripts: logical order, language tags and the family-package directory work without reflection.
+if (OneOcr.Scripts.BidiText.ToLogical(OneOcr.Scripts.BidiText.ToVisual("\u05D0\u05D1\u05D2 123", true), true) != "\u05D0\u05D1\u05D2 123"
+    || OneOcr.Scripts.ScriptCodes.ForLanguage("ja") is not { Length: > 0 })
+{
+    Console.Error.WriteLine("script helpers failed");
+    return 1;
+}
+
+OcrEngine scripted = OcrEngine.Create(LineRecognizer.FromContainer(ModelContainer.Parse(file)));
+if (scripted.WithInstalledRecognizers(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "oneocr-no-such-directory")).Scripts.Count != 3)
+{
+    Console.Error.WriteLine("missing family directory changed the engine");
+    return 1;
+}
+
 return 0;
 
 internal sealed record SmokeForm(string? Total);

@@ -34,7 +34,8 @@ internal static partial class PageReader
     public static OcrPage Read(
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, BufferPool<byte> masks, ResizerPool resizers, IPageDetector? detector,
         Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, PageDetection? first, bool turn,
-        FoundStrips? found, CancellationToken cancellationToken, (int Level, bool InkIsBright)? known = null, JunkParameters? junk = null, bool respace = true, bool digits = true, bool separators = true)
+        FoundStrips? found, CancellationToken cancellationToken, (int Level, bool InkIsBright)? known = null, JunkParameters? junk = null, bool respace = true, bool digits = true, bool separators = true,
+        ScriptRouting? routing = null)
     {
         if (detector is null)
         {
@@ -44,7 +45,7 @@ internal static partial class PageReader
             List<StripLine> cut = TableStructure.SplitStrips(strips.Strips, ruled, PixelSpans.AsBytes(gray.AsSpan(0, width * height)), width, height, strips.Threshold, strips.InkIsBright);
             return ReadStrips(
                 recognizer, limits, pixelPool, resizers, gray, width, height, cut, strips.Threshold, strips.InkIsBright, [], [], ruled, pageIndex, dpi, degree, includeChars,
-                junk, respace, digits, separators, cancellationToken);
+                junk, respace, digits, separators, cancellationToken, routing);
         }
 
         LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known);
@@ -59,7 +60,7 @@ internal static partial class PageReader
             StageClock.Stop("8b split strips", clock);
             return ReadStrips(
                 recognizer, limits, pixelPool, resizers, located.Gray, located.Width, located.Height, cut, located.Threshold, located.InkIsBright,
-                located.Regions, located.Notes, ruled, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, cancellationToken);
+                located.Regions, located.Notes, ruled, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, cancellationToken, routing);
         }
         finally
         {
@@ -222,10 +223,15 @@ internal static partial class PageReader
     private static OcrPage ReadStrips(
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, ResizerPool resizers, Gray8[] gray, int width, int height,
         List<StripLine> strips, int threshold, bool inkIsBright, List<DetectedRegion> regions, List<OcrDiagnostic> notes, List<RuleGrid> grids, int pageIndex, double? dpi, int degree,
-        bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken)
+        bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken, ScriptRouting? routing = null)
     {
         int count = checked(width * height);
         var diagnostics = new List<OcrDiagnostic>(notes);
+        if (routing is not null)
+        {
+            diagnostics.AddRange(routing.LanguageNotes());
+        }
+
         if (strips.Count > limits.MaxLinesPerPage)
         {
             // The documented bound counts the lines to read; finding them may look at more candidates (see OcrLimits.LineCandidateCap).
@@ -243,7 +249,8 @@ internal static partial class PageReader
             // Lines recovered from faint text do not take part in the page's typical line height, so they never change how the others are cropped.
             if (s.MinConfidence <= 0)
             {
-                boxes.Add(s.Box);
+                // A vertical column's text height is its thickness, so it counts with its sides swapped.
+                boxes.Add(s.Vertical ? new LineBox(s.Box.X, s.Box.Y, s.Box.Height, s.Box.Width) : s.Box);
             }
         }
 
@@ -251,7 +258,7 @@ internal static partial class PageReader
         {
             foreach (StripLine s in strips)
             {
-                boxes.Add(s.Box);
+                boxes.Add(s.Vertical ? new LineBox(s.Box.X, s.Box.Y, s.Box.Height, s.Box.Width) : s.Box);
             }
         }
 
@@ -355,6 +362,8 @@ internal static partial class PageReader
         }
 
         var itemWords = new List<OcrWord>?[items.Count];
+        var itemNonLatin = new bool[items.Count];
+        var unreadCounts = new System.Collections.Concurrent.ConcurrentDictionary<string, int>(StringComparer.Ordinal);
 
         // The recurrent layers read their weights once per step for a whole group of lines, so lines are read in groups of similar
         // width (a group runs as long as its longest line). A group is the unit of parallelism; with few lines the groups shrink so
@@ -390,6 +399,7 @@ internal static partial class PageReader
             ReadOnlySpan<byte> page = PixelSpans.AsBytes(gray.AsSpan(0, count));
             var pixels = new Gray8[lineCount][];
             var images = new LineImage[lineCount];
+            RoutedLine[]? routed = null;
             try
             {
                 for (int k = 0; k < lineCount; k++)
@@ -405,22 +415,73 @@ internal static partial class PageReader
                 }
 
                 long r0 = StageClock.Start();
-                LineWords[] lines = recognizer.RecognizeWordsGroup(images, cancellationToken, withChars: true);
+                LineWords[] lines;
+                var vertical = new bool[lineCount];
+                bool anyVertical = false;
+                for (int k = 0; k < lineCount; k++)
+                {
+                    vertical[k] = strips[items[queue[first + k].Index].Strip].Vertical;
+                    anyVertical |= vertical[k];
+                }
+
+                if (routing is null || (routing.IsPlain && !anyVertical))
+                {
+                    lines = recognizer.RecognizeWordsGroup(images, cancellationToken, withChars: true);
+                }
+                else
+                {
+                    // Lines of other scripts and vertical lines: each goes to the recognizer that reads it (see ScriptRouting).
+                    (Gray8[] Pixels, int Width)? PrepareAt(int k, int targetHeight)
+                    {
+                        ReadItem item = items[queue[first + k].Index];
+                        LineBox crop = item.Crop;
+                        if (Math.Ceiling((double)crop.Width * targetHeight / crop.Height) > limits.MaxLineWidth || PixelResizer.GetSize(crop.Width, crop.Height, null, targetHeight).Width > limits.MaxLineWidth)
+                        {
+                            return null;
+                        }
+
+                        // A span cannot be captured here, so the page is sliced again.
+                        Gray8[] cut = strips[item.Strip].Tilt is { } tilt
+                            ? TiltedLines.Prepare(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, tilt, crop, targetHeight, pixelPool, resizers, out int w)
+                            : LinePreprocessor.Prepare(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, crop, targetHeight, pixelPool, resizers, out w, item.BlankFrom, item.BlankTo);
+                        return (cut, w);
+                    }
+
+                    routed = routing.Read(images, vertical, PrepareAt, pixelPool.Return, secondPass ? new System.Collections.Concurrent.ConcurrentDictionary<string, int>(StringComparer.Ordinal) : unreadCounts, cancellationToken);
+                    lines = new LineWords[lineCount];
+                    for (int k = 0; k < lineCount; k++)
+                    {
+                        lines[k] = routed[k].Words;
+                    }
+                }
+
                 StageClock.Stop("r0 network+split (group)", r0);
+                bool Latin(int k) => routed is null || routing!.Families[routed[k].Family].IsLatinFamily;
+                LineImage Image(int k) => routed is null ? images[k] : routed[k].Image;
+                int Height(int k) => routed is null ? modelHeight : routed[k].Height;
                 long respaceClock = StageClock.Start();
                 for (int k = 0; k < lineCount && respace; k++)
                 {
-                    lines[k] = recognizer.Resegment(lines[k], PixelSpans.AsBytes(pixels[k].AsSpan(0, images[k].Width * modelHeight)), images[k].Width, modelHeight);
+                    if (Latin(k))
+                    {
+                        lines[k] = recognizer.Resegment(lines[k], PixelSpans.AsBytes(Image(k).Pixels.AsSpan(0, Image(k).Width * Height(k))), Image(k).Width, Height(k));
+                    }
                 }
 
                 for (int k = 0; k < lineCount && separators; k++)
                 {
-                    lines[k] = SeparatorGlyphs.Apply(lines[k], PixelSpans.AsBytes(pixels[k].AsSpan(0, images[k].Width * modelHeight)), images[k].Width, modelHeight);
+                    if (Latin(k))
+                    {
+                        lines[k] = SeparatorGlyphs.Apply(lines[k], PixelSpans.AsBytes(Image(k).Pixels.AsSpan(0, Image(k).Width * Height(k))), Image(k).Width, Height(k));
+                    }
                 }
 
                 for (int k = 0; k < lineCount && digits; k++)
                 {
-                    lines[k] = DigitContext.Apply(lines[k]);
+                    if (Latin(k))
+                    {
+                        lines[k] = DigitContext.Apply(lines[k]);
+                    }
                 }
 
                 StageClock.Stop("r5 resegment+glyphs+digits", respaceClock);
@@ -438,10 +499,13 @@ internal static partial class PageReader
                         // A line the page's binarization does not fit is boxed with its own.
                         int lineThreshold = strips[index].Local?.Threshold ?? threshold;
                         bool lineBright = strips[index].Local?.InkIsBright ?? inkIsBright;
-                        words.Add(strips[index].Tilt is { } along
-                            ? MakeTiltedWord(w, page, width, height, lineThreshold, lineBright, along, item.Crop, images[k].Width, includeChars)
-                            : MakeWord(w, page, width, height, lineThreshold, lineBright, ink, item.Crop, images[k].Width, includeChars));
+                        OcrWord made = strips[index].Tilt is { } along
+                            ? MakeTiltedWord(w, page, width, height, lineThreshold, lineBright, along, item.Crop, Image(k).Width, includeChars)
+                            : MakeWord(w, page, width, height, lineThreshold, lineBright, ink, item.Crop, Image(k).Width, includeChars);
+                        words.Add(Latin(k) ? made : made with { Script = w.ScriptCode });
                     }
+
+                    itemNonLatin[itemIndex] = !Latin(k);
 
                     // A line recovered from faint text is kept only for the words the recognizer reads with confidence.
                     if (StageTrace.On)
@@ -452,7 +516,7 @@ internal static partial class PageReader
                         }
                     }
 
-                    if (!secondPass && SignRescue.Enabled && item.BlankFrom == int.MaxValue && strips[index].MinConfidence <= 0 && !(strips[index].Local?.InkIsBright ?? inkIsBright))
+                    if (!secondPass && SignRescue.Enabled && Latin(k) && !strips[index].Vertical && item.BlankFrom == int.MaxValue && strips[index].MinConfidence <= 0 && !(strips[index].Local?.InkIsBright ?? inkIsBright))
                     {
                         rescue[itemIndex] = SignsBeyond(words, strips[index].Tilt?.Ink ?? ink, item.Crop, PixelSpans.AsBytes(pixels[k].AsSpan(0, images[k].Width * modelHeight)), images[k].Width, modelHeight, strips[index].Local?.Threshold ?? threshold);
                     }
@@ -490,6 +554,17 @@ internal static partial class PageReader
                     if (p is not null)
                     {
                         pixelPool.Return(p);
+                    }
+                }
+
+                if (routed is not null)
+                {
+                    foreach (RoutedLine r in routed)
+                    {
+                        if (r.Owned is { } owned)
+                        {
+                            pixelPool.Return(owned);
+                        }
                     }
                 }
             }
@@ -600,8 +675,10 @@ internal static partial class PageReader
             {
                 Leaf = strips[index].Leaf,
                 Box = new OcrBox(ink.X, ink.Y, leaders[index] is { } extended ? Math.Max(ink.Right, Math.Max(extended.To, extended.Right?.Right ?? 0)) : ink.Right, ink.Bottom),
-                Size = Math.Max(ink.Height, 0.85 * typical),
+                Size = Math.Max(strips[index].Vertical ? ink.Width : ink.Height, 0.85 * typical),
                 Words = words,
+                Vertical = strips[index].Vertical,
+                NonLatin = firstItem[index] >= 0 && itemNonLatin[firstItem[index]],
             };
         }
 
@@ -610,7 +687,46 @@ internal static partial class PageReader
         int junkWords = 0, accentWords = 0;
         if (junk is not null)
         {
-            junkWords = JunkFilter.Apply(read, junk, recognizer.WordFrequencies, out accentWords);
+            // The noise rules know Latin spelling and the sizes of Latin letters; strips read for other scripts are not shown to them.
+            bool anyOther = false;
+            foreach (OrderStrip? r in read)
+            {
+                anyOther |= r is { NonLatin: true };
+            }
+
+            if (!anyOther)
+            {
+                junkWords = JunkFilter.Apply(read, junk, recognizer.WordFrequencies, out accentWords);
+            }
+            else
+            {
+                var latinOnly = new OrderStrip?[read.Length];
+                for (int i = 0; i < read.Length; i++)
+                {
+                    latinOnly[i] = read[i] is { NonLatin: true } ? null : read[i];
+                }
+
+                junkWords = JunkFilter.Apply(latinOnly, junk, recognizer.WordFrequencies, out accentWords);
+                for (int i = 0; i < read.Length; i++)
+                {
+                    if (read[i] is not { NonLatin: true })
+                    {
+                        read[i] = latinOnly[i];
+                    }
+                }
+            }
+        }
+
+        // Lines left unread because no installed recognizer reads their script or orientation.
+        foreach (KeyValuePair<string, int> pair in unreadCounts.OrderBy(static p => p.Key, StringComparer.Ordinal))
+        {
+            diagnostics.Add(
+                pair.Key switch
+                {
+                    "vertical" => Diag.Warn(OcrDiagnosticCodes.VerticalNotRead, $"{pair.Value} vertical line(s) were left unread: no installed recognizer reads vertical text."),
+                    "languages" => Diag.Warn(OcrDiagnosticCodes.ScriptNotInstalled, $"{pair.Value} line(s) were left unread: OcrOptions.Languages allows no installed recognizer to read them."),
+                    _ => Diag.Warn(OcrDiagnosticCodes.ScriptNotInstalled, $"{pair.Value} line(s) in the {pair.Key} script were left unread: no installed recognizer reads it."),
+                });
         }
 
         if (accentWords > 0)
@@ -637,9 +753,12 @@ internal static partial class PageReader
         }
 
         long t = StageClock.Start();
-        List<OrderBlock> plan = TableStructure.Infer(
-            TableStructure.Apply(ReadingOrder.Arrange(ordered, cancellationToken), grids), regions, null,
-            () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright));
+        // Pages with right-to-left or vertical lines are arranged in a mirrored or turned frame and get no tables (see ScriptLayout).
+        List<OrderBlock> plan = ScriptLayout.NeedsTransform(ordered)
+            ? ScriptLayout.Arrange(ordered, width, cancellationToken)
+            : TableStructure.Infer(
+                TableStructure.Apply(ReadingOrder.Arrange(ordered, cancellationToken), grids), regions, null,
+                () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright));
         OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics);
         StageClock.Stop("8f order+tables+assemble", t);
         return assembled;
@@ -816,12 +935,13 @@ internal static partial class PageReader
                 }
 
                 wordIndex += words.Count;
-                lines.Add(MakeLine(words, cellStarts, text.ToString()));
+                bool isVertical = ol.Fragments.Count > 0 && strips[ol.Fragments[0].Strip].Vertical;
+                lines.Add(MakeLine(words, cellStarts, text.ToString(), !isVertical && ScriptLayout.IsRightToLeft(words), isVertical));
             }
 
             // Paragraphs set with little space between them end up in one block; they are cut apart here (see ParagraphSplitter).
             // Tables and the standalone blocks of screens and forms stay whole.
-            if (!block.IsTable && !block.IsStandalone)
+            if (!block.IsTable && !block.IsStandalone && !lines.Exists(static l => l.IsRightToLeft || l.IsVertical))
             {
                 foreach (List<OcrLine> paragraph in ParagraphSplitter.Split(lines))
                 {
@@ -864,7 +984,7 @@ internal static partial class PageReader
         return new OcrPage(pageIndex, width, height, units, blocks, regions, tables, null, diagnostics);
     }
 
-    private static OcrLine MakeLine(List<OcrWord> words, List<int> cellStarts, string text)
+    private static OcrLine MakeLine(List<OcrWord> words, List<int> cellStarts, string text, bool rightToLeft = false, bool vertical = false)
     {
         OcrBox box = words[0].Box;
         double weighted = 0, chars = 0;
@@ -875,7 +995,7 @@ internal static partial class PageReader
             chars += w.Text.Length;
         }
 
-        return new OcrLine(text, words, cellStarts, box, (float)(weighted / chars), OcrSource.Ocr, quad: EnclosingQuad(words));
+        return new OcrLine(text, words, cellStarts, box, (float)(weighted / chars), OcrSource.Ocr, rightToLeft, vertical, EnclosingQuad(words));
     }
 
     private static OcrBlock MakeBlock(bool isTable, List<OcrLine> lines)

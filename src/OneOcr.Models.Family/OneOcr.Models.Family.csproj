@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A recognizer for one script family (CJK, Arabic, Hebrew, Indic ...) as its own package, so an application pays for the scripts it reads.
+    The package holds no code: it puts <name>.onm and <name>.onm.sha256 in oneocr-models/ beside the application, where
+    OcrEngine.LoadBundled finds them (no reflection, so trimming and NativeAOT are unaffected).
+
+    Pack step:
+      dotnet pack src/OneOcr.Models.Family -p:OneOcrFamilyName=Cjk -p:OneOcrFamilyModelFile=/path/to/cjk.onm
+    The package id is RecursiveAI.OneOcr.Models.<OneOcrFamilyName>. The hash file is written from the file given, so it records what was packed.
+    Weights are never checked in.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PackageId>$(PackagePrefix)$(LibName).Models.$(OneOcrFamilyName)</PackageId>
+    <Description>Recognizer weights for one script family of RecursiveAI.OneOcr. Built with OneOcrFamilyName and OneOcrFamilyModelFile; without them the package is empty (development builds).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OneOcr/OneOcr.csproj" />
+    <None Include="buildTransitive/OneOcr.Models.Family.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
+  </ItemGroup>
+
+  <Target Name="PackFamilyModel" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(OneOcrFamilyModelFile)' != ''">
+    <Error Condition="'$(OneOcrFamilyName)' == ''" Text="OneOcrFamilyName is required with OneOcrFamilyModelFile." />
+    <Error Condition="!Exists('$(OneOcrFamilyModelFile)')" Text="OneOcrFamilyModelFile '$(OneOcrFamilyModelFile)' does not exist." />
+    <GetFileHash Files="$(OneOcrFamilyModelFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_FamilyHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_FamilyFile>$(IntermediateOutputPath)$(OneOcrFamilyName.ToLowerInvariant()).onm</_FamilyFile>
+    </PropertyGroup>
+    <Copy SourceFiles="$(OneOcrFamilyModelFile)" DestinationFiles="$(_FamilyFile)" />
+    <WriteLinesToFile File="$(_FamilyFile).sha256" Lines="@(_FamilyHash->'%(FileHash)'->ToLowerInvariant())" Overwrite="true" />
+    <ItemGroup>
+      <None Include="$(_FamilyFile)" Pack="true" PackagePath="models/" />
+      <None Include="$(_FamilyFile).sha256" Pack="true" PackagePath="models/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

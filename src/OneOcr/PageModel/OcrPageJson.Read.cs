@@ -379,7 +379,17 @@ public static partial class OcrPageJson
                 }
             }
 
-            return new OcrWord(text, box, Prob(Req(e, "confidence", path), path + ".confidence"), raw, Source(e, path), chars, Quad(e, path));
+            string? script = null;
+            if (e.TryGetProperty("script", out JsonElement scriptEl))
+            {
+                script = Str(scriptEl, path + ".script");
+                if (!OneOcr.Scripts.ScriptCodes.IsWellFormed(script))
+                {
+                    throw new OcrFormatException($"{path}.script must be an ISO 15924 code such as \"Arab\".");
+                }
+            }
+
+            return new OcrWord(text, box, Prob(Req(e, "confidence", path), path + ".confidence"), raw, Source(e, path), chars, Quad(e, path), script);
         }
 
         private OcrRegion ReadRegion(JsonElement e, string path, int blockCount)

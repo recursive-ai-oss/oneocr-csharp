@@ -174,6 +174,16 @@ internal static class DetectorLines
                 }
 
                 int leaf = LeafOf(detection, i);
+                if (detection.Lines[i].Vertical)
+                {
+                    if (VerticalStrip(detection.Lines[i], page, width, height, threshold, inkIsBright, leaf) is { } column)
+                    {
+                        strips.Add(column);
+                    }
+
+                    continue;
+                }
+
                 int before = strips.Count;
                 // A box tall enough to hold several lines is tried upright first: the axis of a component that joins lines leans with
                 // the lines it joins, and straightening along it smears the rows between them. When the upright cut finds several
@@ -221,6 +231,53 @@ internal static class DetectorLines
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// A column of vertical text: the ink inside the detected box, boxed tight, with the frame that turns it a quarter turn counter-clockwise
+    /// (first character at the left). In that frame u runs down the page and v runs from the column's right edge to its left, so a pixel (i, j)
+    /// of the turned line is the page pixel at (cx - j, cy + i). Null when the box holds no ink.
+    /// </summary>
+    internal static StripLine? VerticalStrip(DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, int leaf)
+    {
+        if (threshold < 0)
+        {
+            return null;
+        }
+
+        int x0 = Math.Clamp((int)Math.Floor(line.Left), 0, width), x1 = Math.Clamp((int)Math.Ceiling(line.Right), 0, width);
+        int y0 = Math.Clamp((int)Math.Floor(line.Top), 0, height), y1 = Math.Clamp((int)Math.Ceiling(line.Bottom), 0, height);
+        int minX = int.MaxValue, maxX = -1, minY = int.MaxValue, maxY = -1;
+        for (int y = y0; y < y1; y++)
+        {
+            for (int x = x0; x < x1; x++)
+            {
+                byte v = page[(y * width) + x];
+                if (inkIsBright ? v > threshold : v <= threshold)
+                {
+                    minX = Math.Min(minX, x);
+                    maxX = Math.Max(maxX, x);
+                    minY = Math.Min(minY, y);
+                    maxY = Math.Max(maxY, y);
+                }
+            }
+        }
+
+        if (maxX < 0)
+        {
+            return null;
+        }
+
+        var box = new LineBox(minX, minY, maxX - minX + 1, maxY - minY + 1);
+        return new StripLine(box, leaf, VerticalFrame(box), Vertical: true);
+    }
+
+    /// <summary>The frame that reads a column of vertical text as a horizontal line: x = cx - v, y = cy + u, with the column's ink as the line's ink box.</summary>
+    internal static TiltedLine VerticalFrame(LineBox column)
+    {
+        int cx = column.X + (column.Width / 2), cy = column.Y + (column.Height / 2);
+        var ink = new LineBox(column.Y - cy, cx - column.Right, column.Height, column.Width);
+        return new TiltedLine(cx, cy, 0, 1, ink);
     }
 
     // A line recovered from faint text carries the confidence its words need; its strips (a tilted line makes one) are marked here.
