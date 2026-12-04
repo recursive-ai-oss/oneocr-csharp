@@ -58,43 +58,16 @@ internal static partial class PageReader
                 routing = routing.LatinOnly();
             }
         }
-        else if (routing is { Identifier: not null, Families.Count: > 1 })
+        else if (routing is { Identifier: not null, IsDecided: false } && (routing.Families.Count > 1 || routing.IsVoting))
         {
             // With an identifier the page decides first: one identification-only pass over its lines is a vote weighted by line width and
             // confidence. A page the vote calls Latin takes the path of an engine with no other recognizer (no family reads it and the
             // page-level rules for other scripts do not run), so it reads exactly as it does without them. Only a page of other scripts
             // routes its lines to the families and gets columns of vertical text, joined line pieces and marks around lines.
-            first ??= detector.Detect(gray.AsSpan(0, checked(width * height)), width, height, pixelPool, resizers, degree, cancellationToken);
-            var seen = new ScriptRouting.ProbeResult();
-            Probe(routing.AsProbe(seen));
+            ScriptRouting.ProbeResult seen = Vote(recognizer, limits, pixelPool, resizers, detector, gray, width, height, pageIndex, dpi, degree, ref first, turn, known, routing, cancellationToken);
             scripts = seen.NonLatin;
             ScriptRouting.VoteLog?.Invoke(seen.OtherWeight, seen.TotalWeight, seen.DecisiveLines, seen.Lines);
             routing = scripts ? routing.Restricted(seen) : routing.LatinOnly();
-
-            void Probe(ScriptRouting probe)
-            {
-                // The page rules for columns of vertical text run here too: without them a vertical page shows the identifier horizontal pieces
-                // of columns, which no vote can read.
-                // The line finder erases ruling lines from the pixels it is given, and the real pass must find the tables on the page as it was,
-                // so the probe works on a copy.
-                Gray8[] copy = pixelPool.Rent(checked((long)width * height));
-                gray.AsSpan(0, width * height).CopyTo(copy);
-                LocatedPage probed = DetectorLines.Locate(detector, copy, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
-                try
-                {
-                    List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
-                    List<StripLine> split = TableStructure.SplitStrips(
-                        probed.Strips, grids, PixelSpans.AsBytes(probed.Gray.AsSpan(0, probed.Width * probed.Height)), probed.Width, probed.Height, probed.Threshold, probed.InkIsBright);
-                    ReadStrips(
-                        recognizer, limits, pixelPool, resizers, probed.Gray, probed.Width, probed.Height, split, probed.Threshold, probed.InkIsBright,
-                        probed.Regions, probed.Notes, grids, pageIndex, dpi, degree, false, null, false, false, false, cancellationToken, probe);
-                }
-                finally
-                {
-                    probed.Release(pixelPool);
-                    pixelPool.Return(copy);
-                }
-            }
         }
 
         LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: scripts);
@@ -115,6 +88,44 @@ internal static partial class PageReader
         {
             located.Release(pixelPool);
         }
+    }
+
+    /// <summary>
+    /// The page vote: one identification-only pass over the page's lines, weighted by line width and the identifier's confidence (see
+    /// <see cref="ScriptRouting"/>). Nothing is read. <paramref name="first"/> is the detector's look at the page, taken here when the caller has none
+    /// and left for the caller to reuse.
+    /// </summary>
+    internal static ScriptRouting.ProbeResult Vote(
+        LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, ResizerPool resizers, IPageDetector detector, Gray8[] gray, int width, int height,
+        int pageIndex, double? dpi, int degree, ref PageDetection? first, bool turn, (int Level, bool InkIsBright)? known, ScriptRouting routing, CancellationToken cancellationToken)
+    {
+        first ??= detector.Detect(gray.AsSpan(0, checked(width * height)), width, height, pixelPool, resizers, degree, cancellationToken);
+        var seen = new ScriptRouting.ProbeResult();
+        ScriptRouting probe = routing.AsProbe(seen);
+
+        // The page rules for columns of vertical text run here too: without them a vertical page shows the identifier horizontal pieces
+        // of columns, which no vote can read.
+        // The line finder erases ruling lines from the pixels it is given, and the real pass must find the tables on the page as it was,
+        // so the probe works on a copy.
+        Gray8[] copy = pixelPool.Rent(checked((long)width * height));
+        gray.AsSpan(0, width * height).CopyTo(copy);
+        LocatedPage probed = DetectorLines.Locate(detector, copy, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
+        try
+        {
+            List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
+            List<StripLine> split = TableStructure.SplitStrips(
+                probed.Strips, grids, PixelSpans.AsBytes(probed.Gray.AsSpan(0, probed.Width * probed.Height)), probed.Width, probed.Height, probed.Threshold, probed.InkIsBright);
+            ReadStrips(
+                recognizer, limits, pixelPool, resizers, probed.Gray, probed.Width, probed.Height, split, probed.Threshold, probed.InkIsBright,
+                probed.Regions, probed.Notes, grids, pageIndex, dpi, degree, false, null, false, false, false, cancellationToken, probe);
+        }
+        finally
+        {
+            probed.Release(pixelPool);
+            pixelPool.Return(copy);
+        }
+
+        return seen;
     }
 
     // One piece of a line that is read as its own crop: a whole line, or the part of a line before or after its dot leader.
@@ -551,7 +562,7 @@ internal static partial class PageReader
                         OcrWord made = strips[index].Tilt is { } along
                             ? MakeTiltedWord(w, page, width, height, lineThreshold, lineBright, along, item.Crop, Image(k).Width, includeChars)
                             : MakeWord(w, page, width, height, lineThreshold, lineBright, ink, item.Crop, Image(k).Width, includeChars);
-                        words.Add(Latin(k) ? made : made with { Script = w.ScriptCode });
+                        words.Add(Latin(k) ? made : made with { Script = w.ScriptCode, ContinuesPrevious = w.ContinuesPrevious });
                     }
 
                     itemNonLatin[itemIndex] = !Latin(k);

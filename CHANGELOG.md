@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **Chinese and Japanese words.** A word of a Chinese or Japanese line was one character, so text read `東 京 駅 の …`. A word is now a run of characters between gaps wider than 0.6 em, as `docs/spec/oneocr-page-v1.md` says, and the text of a phrase has no spaces inside it. The gap is measured between the glyphs' own places, since the network marks a character near its middle.
+- **Markdown of vertical Japanese.** Columns of vertical text were headings whenever the layout model called them titles; a vertical block is now a heading only when its type is larger than the page's body text. Lines of Chinese and Japanese that wrap in a paragraph join without a space.
+- **Pages in a script nobody reads.** With no family package installed, a page of Arabic, Hebrew or Indic text came back as Latin noise with no diagnostic, and with only some families installed, lines the identifier was fairly sure about (0.5 to 0.9) were read by a recognizer that does not know the script. Such lines are now left unread with `OCR114` (`OCR115` for vertical text). Pages the Latin recognizer reads with confidence are untouched and cost nothing extra.
+- **Family package descriptions.** Each of the four `RecursiveAI.OneOcr.Models.*` packages now says what it reads (it showed the development text), has its own package readme, and `tools/ci/check-packages.py` rejects the placeholder.
+
 ## [1.2.0] - 2026-12-04
 
 Chinese (Simplified and Traditional), Japanese (including vertical text), Korean, Arabic, Persian, Urdu, Hebrew and nine Indic

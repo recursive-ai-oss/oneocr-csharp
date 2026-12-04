@@ -119,6 +119,16 @@ internal sealed class MarkdownRenderer
             }
         }
 
+        // The layout head was trained on horizontal documents and calls columns of vertical text titles at random, which would turn running text into
+        // headings. A vertical block is a heading only by its size, like any block without a region.
+        for (int i = 0; i < count; i++)
+        {
+            if (regionOf[i] == OcrRegionRole.Title && _page.Blocks[i].Lines.Count > 0 && _page.Blocks[i].Lines.All(static l => l.IsVertical))
+            {
+                regionOf[i] = null;
+            }
+        }
+
         double body = BodyHeight(regionOf);
         var elements = new List<Element>();
         for (int i = 0; i < count; i++)
@@ -523,8 +533,30 @@ internal sealed class MarkdownRenderer
             return text[..^1] + n;
         }
 
+        // Lines of Chinese and Japanese run on without a space: a wrapped line is part of the same sentence, so putting one between two ideographs
+        // or kana would read as a word break that the text does not have.
+        if (EndsUnspaced(text) && StartsUnspaced(n))
+        {
+            return text + n;
+        }
+
         return text + " " + n;
     }
+
+    private static bool EndsUnspaced(string text) => text.EnumerateRunes().LastOrDefault() is { Value: > 0 } r && IsUnspacedRune(r);
+
+    private static bool StartsUnspaced(string text)
+    {
+        foreach (Rune r in text.EnumerateRunes())
+        {
+            return IsUnspacedRune(r);
+        }
+
+        return false;
+    }
+
+    // Ideographs, kana and the CJK and full-width marks that sit between them. Hangul is written with spaces and keeps them.
+    private static bool IsUnspacedRune(Rune r) => OneOcr.Scripts.ScriptCodes.IsUnspaced(r) || (OneOcr.Scripts.ScriptCodes.IsFullWidth(r) && OneOcr.Scripts.ScriptCodes.Of(r) != OneOcr.Scripts.ScriptCodes.Hangul);
 
     // Escapes what Markdown would read as markup: \ ` * _ [ ] < > everywhere, and at the start of a line # > + - = ~ and the dot or
     // bracket of "1." / "1)".

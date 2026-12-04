@@ -143,6 +143,14 @@ internal static class MsRun
 
                 File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
                 WriteSidecar(Path.Combine(outDir, id + ".json"), page);
+                if (o.ContainsKey("markdown"))
+                {
+                    // --markdown 1: <id>.md is the page's local Markdown; <id>.diag lists the diagnostics (code and message), one per line.
+                    File.WriteAllText(Path.Combine(outDir, id + ".md"), page.ToMarkdown(), new UTF8Encoding(false));
+                    File.WriteAllText(Path.Combine(outDir, id + ".page.json"), OcrPageJson.ToJson([page]), new UTF8Encoding(false));
+                    File.WriteAllLines(Path.Combine(outDir, id + ".diag"), page.Diagnostics.Select(static d => d.Code + "\t" + d.Message));
+                }
+
                 if (o.ContainsKey("layoutdump"))
                 {
                     // --layoutdump 1: <id>.layout.tsv lists every line with its block, table flag and box, in reading order.

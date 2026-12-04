@@ -669,16 +669,37 @@ The models package carries the identifier (`script-id-v1`), and an engine that g
 
 A half turn the Latin recognizer asks for in the classical orientation decision is overruled when another installed recognizer reads the page's sample lines upright with more confidence than the Latin recognizer reads them turned: the Latin recognizer reads text in a script it does not know as confident noise either way up.
 A line whose script no allowed recognizer covers is left unread and counted in one `OCR114` warning naming the script; a vertical line with
-no vertical-capable recognizer gives `OCR115`. A line is never read by a recognizer that does not know its script.
+no vertical-capable recognizer gives `OCR115`. A line is never read by a recognizer that does not know its script. On a page of other scripts
+the identifier does not have to be sure for this: a line it names, with probability 0.5 or more, in a script that no allowed recognizer reads is left
+unread (a recognizer that reads another script would give it as noise); a line it is less sure of competes between the installed recognizers as above.
+
+**No recognizer for other scripts installed.** The identifier is in the models package whether or not a family is installed, so an engine with only the
+Latin-family recognizer (and a detector, and no `Languages`) uses it, but only where it can matter: a page the Latin recognizer reads with
+confidence (at least 0.9 of its characters in words of calibrated confidence 0.9 or more, the share under which the angle search would start) is
+that reading, with no identifier run, no extra time and the same bytes as before. For a weaker reading the page vote above is taken (one
+identification-only pass; the detector's look at the page is reused). If lines in other scripts hold at least 30% of the weight, the page is read again as a
+page of other scripts with the rule above, so its lines in scripts nobody reads are left unread with `OCR114` (a column of vertical text:
+`OCR115`) instead of coming out of the Latin recognizer as noise, and the angle search, which could only turn that noise, does not run. Otherwise
+the reading stands and the angle search runs as it always did. A call with `Languages` keeps the rule for languages (above).
 
 **`script` on words.** A word read by a family recognizer carries the ISO 15924 code of its dominant script (see the container spec for the rule);
 words of the Latin-family recognizer carry none. It is written only when set and read leniently (absent means unknown or Latin).
 
 **Word unit for unspaced scripts.** A word ends at a space class of the recognizer's charset. For characters of a script written without spaces
-(Han, Hiragana, Katakana, Thai), a word also ends where the empty stretch between two characters (CTC run to run) is wider than 0.6 em, em being
+(Han, Hiragana, Katakana, Thai), a word also ends where the empty stretch between two characters is wider than 0.6 em, em being
 2/3 of the line crop height: this is the bound OnePDF uses to cut such text layers into words, so a Chinese line is one word per phrase set apart
-by gaps rather than one word per line or per character. Hangul and every other script are spaced. Where a line mixes scripts
-(`中文 abc`), the same rule applies to the boundary of each pair.
+by gaps rather than one word per line or per character, and the text of a line has no space between the characters of a phrase. Hangul and every
+other script are spaced. Where a line mixes scripts (`中文 abc`), the same rule applies to the boundary of each pair.
+The stretch is measured from where the network fired, not from ink: a character is read at a step or two near its middle with blanks on both
+sides, so the distance from one run to the next is about a glyph wide even when the glyphs touch. The stretch between two neighbours is the distance between
+their run centres (first step plus last step plus one, halved, times the step width in pixels of the crop) less half the width of each glyph, which
+is 1 em for ideographs, kana, Hangul syllables and the CJK and full-width marks (U+3000–U+303F, U+FF00–U+FF60, U+FFE0–U+FFE6) and 0.5 em for every
+other character. A line's first character is read at the first step whatever its place in the crop, so its pair with the second is never cut by
+a gap. The page stage (noise rules, line cells, columns) works on the short pieces the network's runs give, cut wherever the run-to-run distance exceeds
+the bound as before; each piece records whether a word break lies before it, and when the page is finished the pieces with no break between them are put
+together into one word (text joined, box united, characters concatenated, confidence the mean weighted by length), with `Cells` and the word indices of
+tables and key-value pairs carried over; a cell start is never merged across. (Cutting by the empty steps between runs, as this section first said, gave one word per character: the run-to-run distance of touching
+full-width glyphs is about 7 steps of 4 px against a bound of 0.6 em, 19 px at the 48 px input height.)
 
 **Logical order.** A family recognizer's characters are in print order, left to right across the crop. For a line with right-to-left letters the
 words are put in logical order with UAX #9 (rules X1-L2 over the line's characters, direction chosen by the majority of strong letters, paired

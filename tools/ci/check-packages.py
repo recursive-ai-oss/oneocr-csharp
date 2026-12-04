@@ -36,6 +36,11 @@ ALLOWED_DEPS = {
 for _f in FAMILIES:
     ALLOWED_DEPS["OneOcr.Models." + _f] = {"RecursiveAI.OneOcr"}
 
+# Text that only a development build carries (a package packed without its family name or model file).
+PLACEHOLDER_WORDS = ["development build", "built with oneocrfamilyname", "the package is empty", "todo", "placeholder", "recognizer weights for one script family"]
+# What each family's description must name, so a package never ships a generic text.
+FAMILY_DESCRIPTION_WORDS = {"Cjk": ["Chinese", "Japanese", "Korean"], "Arabic": ["Arabic", "Persian", "Urdu"], "Hebrew": ["Hebrew"], "Indic": ["Hindi", "Tamil"]}
+
 problems = []
 
 
@@ -78,6 +83,12 @@ def check(path: Path, short: str, version: str, repo_root: Path):
             fail(name, f"licence expression is '{lic.text if lic is not None else None}'")
         if len(text("description")) < 20:
             fail(name, "description missing or too short")
+        if any(bad in text("description").lower() for bad in PLACEHOLDER_WORDS):
+            fail(name, f"description is development placeholder text: '{text('description')}'")
+        if _is_family(short):
+            wanted = FAMILY_DESCRIPTION_WORDS[short.rpartition(".")[2]]
+            if not all(w in text("description") for w in wanted):
+                fail(name, f"description does not say which scripts the package reads (want {wanted}): '{text('description')}'")
         if text("authors") != "Recursive AI, LLC":
             fail(name, "authors")
         if "Recursive AI, LLC" not in text("copyright"):

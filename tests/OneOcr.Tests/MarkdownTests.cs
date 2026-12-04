@@ -208,4 +208,38 @@ public class MarkdownTests
         Assert.Equal(Expected, pages[0].ToMarkdown());
         Assert.Equal(Expected, pages.ToMarkdown());
     }
+
+    // A column of vertical text: its quad runs down the page, and its thickness (P0 to P3) is the line height.
+    private static OcrLine Column(string text, double right, double thickness = 20, double length = 400)
+    {
+        double left = right - thickness;
+        var quad = new OcrQuad(new OcrPoint(right, 50), new OcrPoint(right, 50 + length), new OcrPoint(left, 50 + length), new OcrPoint(left, 50));
+        var box = new OcrBox(left, 50, right, 50 + length);
+        return new OcrLine(text, [new OcrWord(text, box, 0.9f, 0.9f, OcrSource.Ocr, [])], [0], box, 0.9f, OcrSource.Ocr, isVertical: true, quad: quad);
+    }
+
+    [Fact]
+    public void ColumnsOfVerticalTextAreNotHeadingsJustBecauseTheLayoutCalledThemTitles()
+    {
+        // Three columns of the same size; the layout head, trained on horizontal pages, names the first one a title.
+        OcrPage plain = Page(Body(Column("\u6771\u4EAC\u99C5\u306E\u8FD1\u304F", 500)), Body(Column("\u9577\u3044\u6587\u7AE0\u3067\u3059\u3002", 460)), Body(Column("\u3082\u3046\u4E00\u3064\u306E\u5217\u3002", 420)));
+        var titled = new OcrPage(0, 612, 792, 72, plain.Blocks, [new OcrRegion(OcrRegionRole.Title, plain.Blocks[0].Box, 0.9f, OcrSource.Ocr, [0])]);
+
+        Assert.DoesNotContain('#', titled.ToMarkdown());
+        Assert.Equal(plain.ToMarkdown(), titled.ToMarkdown());
+
+        // A column in type clearly larger than the others is still a heading, by size.
+        OcrPage big = Page(Body(Column("\u898B\u51FA\u3057", 500, 40, 150)), Body(Column("\u9577\u3044\u6587\u7AE0\u3067\u3059\u3002", 440)), Body(Column("\u3082\u3046\u4E00\u3064\u306E\u5217\u3002", 400)), Body(Column("\u3055\u3089\u306B\u3002", 360)));
+        Assert.StartsWith("# \u898B\u51FA\u3057\n\n", big.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWrappedLineOfJapaneseJoinsWithoutASpaceButLatinAndHangulKeepTheirs()
+    {
+        OcrPage page = Page(Body(Line("\u6771\u4EAC\u99C5\u306E\u8FD1\u304F\u306B\u3042\u308B", 72, 100), Line("\u5E97\u3067\u98DF\u4E8B\u3092\u3057\u305F\u3002", 72, 114)));
+        Assert.Equal("\u6771\u4EAC\u99C5\u306E\u8FD1\u304F\u306B\u3042\u308B\u5E97\u3067\u98DF\u4E8B\u3092\u3057\u305F\u3002\n", page.ToMarkdown());
+        Assert.Equal("\uD55C\uAD6D\uC5B4 \uBB38\uC7A5\n", Page(Body(Line("\uD55C\uAD6D\uC5B4", 72, 100), Line("\uBB38\uC7A5", 72, 114))).ToMarkdown());
+        Assert.Equal("one two\n", Page(Body(Line("one", 72, 100), Line("two", 72, 114))).ToMarkdown());
+        Assert.Equal("\u6771\u4EAC and Tokyo\n", Page(Body(Line("\u6771\u4EAC", 72, 100), Line("and Tokyo", 72, 114))).ToMarkdown());
+    }
 }

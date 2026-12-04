@@ -23,7 +23,8 @@ works without them, using sizes and positions.
    The first row is the header row. **Spans:** a cell's text goes into its top-left position; the other positions it covers stay
    empty. Columns in which every cell is empty are left out. `|` in cell text is written `\|`. A block flagged as a table that has no
    table entry becomes a table of its lines, cut into cells at `Line.Cells`.
-3. **Headings.** A block in a title region is a heading. Without a region, a block of at most two lines, at most 160 characters, whose
+3. **Headings.** A block in a title region is a heading, except a block of vertical lines: the layout head was trained on horizontal documents
+   and names columns of vertical text titles without reason, so a vertical block is a heading only by size, like a block without a region. Without a region, a block of at most two lines, at most 160 characters, whose
    median line height is at least 1.25 times the page's body line height, that does not end with `,` or `;` and does not start with
    a list marker, is a heading (`HeadingsFromSize`; blocks that sit in any other region never are). The body line height is the
    median over the lines of body blocks that are not tables, titles, headers or footers. **Levels** follow size: the heading heights of
@@ -39,7 +40,9 @@ works without them, using sizes and positions.
 5. **Paragraphs.** The remaining lines of a block make paragraphs: lines are joined with one space (cells of a line, which are
    separated by a tab, by one space as well), and a vertical gap of more than 0.75 body line heights between two lines starts a new
    paragraph. A hyphen that ends a line and follows a letter is removed, without a space, when the next line starts with a lower-case
-   letter (a hyphenation break); otherwise lines join with a space.
+   letter (a hyphenation break); otherwise lines join with a space, except that no space is put between two characters of scripts written
+   without spaces (an ideograph, kana or CJK or full-width mark at the end of one line and at the start of the next): a wrapped line of Chinese
+   or Japanese is the same sentence.
 6. **Escaping.** `\ ` * _ [ ] < >` are escaped with a backslash wherever they occur. At the start of a paragraph, `# + - = ~` are
    escaped too, and the `.` or `)` of a leading `123. ` / `123) `. Headings and list item text escape the first set only.
 

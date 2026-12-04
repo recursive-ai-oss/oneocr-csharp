@@ -223,6 +223,12 @@ public sealed record OcrWord
     /// </summary>
     public string? Script { get; init; }
 
+    /// <summary>
+    /// For a word read by a recognizer for unspaced scripts: it follows the previous word of its line with no word break between them, so the
+    /// two are one word of the page (see <c>WordUnits</c>). Not part of the page model; the flag is gone once the words are put together.
+    /// </summary>
+    internal bool ContinuesPrevious { get; init; }
+
     /// <inheritdoc />
     public bool Equals(OcrWord? other) =>
         other is not null && Text == other.Text && Script == other.Script && Box == other.Box && Confidence.Equals(other.Confidence) && RawConfidence.Equals(other.RawConfidence)

@@ -114,6 +114,19 @@ internal static class ScriptCodes
     /// <summary>Whether lines in the script may be set vertically (top to bottom, columns from right to left).</summary>
     public static bool CanBeVertical(string script) => script is Han or Hiragana or Katakana or Hangul;
 
+    /// <summary>Whether a code point is set one em wide: ideographs, kana, Hangul syllables and the CJK and full-width punctuation and forms.</summary>
+    public static bool IsFullWidth(Rune r)
+    {
+        int v = r.Value;
+        if (v is >= 0x3000 and <= 0x303F or >= 0xFF00 and <= 0xFF60 or >= 0xFFE0 and <= 0xFFE6)
+        {
+            return true;
+        }
+
+        string script = Of(r);
+        return script is Han or Hiragana or Katakana or Hangul;
+    }
+
     /// <summary>Whether a code point is one of the characters written without spaces (ideographs, kana, Thai).</summary>
     public static bool IsUnspaced(Rune r) => Of(r) is Han or Hiragana or Katakana or Thai;
 
