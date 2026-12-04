@@ -64,6 +64,17 @@ internal static class MsRun
             OneOcr.Layout.ScriptRouting.CompeteShare = double.Parse(competeShare, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("straymin", out string? strayMin))
+        {
+            // --straymin N / --strayshare X: the line rule for stray symbols between ideographs (see StrayMarks); --straymin 1000000 switches it off.
+            OneOcr.Recognition.StrayMarks.MinStrays = int.Parse(strayMin, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("strayshare", out string? strayShare))
+        {
+            OneOcr.Recognition.StrayMarks.MinShare = double.Parse(strayShare, CultureInfo.InvariantCulture);
+        }
+
         CropDump.Install(o);
         // --latinlog 1: <out>/<set>/latin.tsv gets, per page, the confident share and character count of the Latin-first reading.
         (double Share, long Chars)? latinSeen = null;
