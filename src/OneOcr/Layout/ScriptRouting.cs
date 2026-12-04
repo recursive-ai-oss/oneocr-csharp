@@ -47,10 +47,12 @@ internal sealed class ScriptRouting
     internal static double PageShare = 0.3;
 
     /// <summary>
-    /// A decisive other-script line is confirmed when the recognizer of its script reads it with at least this calibrated confidence and at least one
-    /// character of its own scripts. Real text of a script reads at 0.9 or more; grain a Hebrew or Arabic recognizer finds letters in does not.
+    /// A decisive other-script line is confirmed when the recognizer of its script reads it with at least this calibrated confidence and as
+    /// substantial text of its scripts (see <see cref="IsConfirmedReading"/>). Measured on the Latin dev sets with every family installed: the readings
+    /// of grain and specks that held three letters or more scored 0.10 at most, and the only readings at 0.7 or more were single marks; real lines
+    /// of the scripts score 0.5 to 1.0 (an Arabic recognizer is often unsure of a dense line, so the bar is not set near 0.9).
     /// </summary>
-    internal static float VerifyConfidence = 0.9f;
+    internal static float VerifyConfidence = 0.5f;
 
     /// <summary>
     /// ... and the Latin recognizer reads the same crop with less than this confidence: a line that is really Latin, Greek or Cyrillic that the identifier
@@ -662,7 +664,7 @@ internal sealed class ScriptRouting
             latinImages[i] = primary[candidates[i].Line];
         }
 
-        LineWords[] latin = Families[0].RecognizeWordsGroup(latinImages, cancellationToken, withChars: false);
+        LineWords[] latin = Families[0].RecognizeWordsGroup(latinImages, cancellationToken, withChars: true);
         int verified = 0;
         for (int f = 1; f < Families.Count; f++)
         {
@@ -707,7 +709,7 @@ internal sealed class ScriptRouting
                     continue;
                 }
 
-                LineWords[] read = family.RecognizeWordsGroup([.. images], cancellationToken, withChars: false);
+                LineWords[] read = family.RecognizeWordsGroup([.. images], cancellationToken, withChars: true);
                 for (int j = 0; j < used.Count; j++)
                 {
                     LineWords words = read[j];
