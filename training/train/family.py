@@ -56,7 +56,8 @@ class MultiPackSet:
 
     epoch_batches = LineSet.epoch_batches
 
-    def __init__(self, dirs: list[tuple[Path, int]], charset: list[str], visual: bool):
+    def __init__(self, dirs: list[tuple[Path, int]], charset: list[str], visual: bool, natural: bool = False):
+        self.natural = natural
         index = {c: i for i, c in enumerate(charset)}
         self.mms: list[np.memmap] = []
         self.ref: list[tuple[int, int]] = []  # (pack, row) per line
@@ -94,6 +95,11 @@ class MultiPackSet:
         for k, i in enumerate(idx):
             off, hh, w = self.rows[i]
             x[k, 0, :, :w] = self.mms[self.ref[i][0]][off : off + hh * w].reshape(hh, w)
+        if self.natural:  # browser crops keep their own background: pad each line with its own paper level, not white
+            for k, i in enumerate(idx):
+                w = self.rows[i][2]
+                if w < wmax:
+                    x[k, 0, :, w:] = int(np.median(x[k, 0, :, :w][:, [0, w - 1]]))
         return torch.from_numpy(x), torch.tensor([self.widths[i] for i in idx])
 
 
@@ -121,7 +127,14 @@ def main() -> None:
     root = Path(dc["root"])
     dirs = [(d, int(dc.get("repeat", {}).get(name, 1))) for name in dc["train_sets"] for d in expand_pack_dirs(root, name)]
     train = MultiPackSet(dirs, charset, visual=bool(dc.get("visual_order")))
+    nat = None
+    if dc.get("natural"):  # browser-rendered packs: read as they are (no GPU degradation), a fixed share of every batch
+        nc = dc["natural"]
+        ndirs = [(d, 1) for name in nc["sets"] for d in expand_pack_dirs(Path(nc["root"]), name)]
+        nat = MultiPackSet(ndirs, charset, visual=bool(dc.get("visual_order")), natural=True)
+    nat_batch = int(dc["natural"]["batch"]) if nat else 0
     dev_sets = {lang: DevSet(Path(dc["dev_root"]) / lang, charset, height) for lang in dc["dev_langs"]}
+    web_dev = {lang: DevSet(Path(dc["dev_web_root"]) / lang, charset, height) for lang in dc["dev_langs"]} if dc.get("dev_web_root") else {}
     if not dc.get("visual_order"):  # dev lines are scored against the label convention the model was trained on
         for d in dev_sets.values():
             d.texts = d.logical
@@ -133,7 +146,7 @@ def main() -> None:
     manifest = run_manifest(cfg, {}, charset_path)
     manifest["parameters"] = params
     manifest["macs_per_column"] = macs_per_column(model.config)
-    manifest["data"] = {"packs": train.packs, "label_provenance": "exact-truth synthetic lines (gen.ms_lines, configs/lines-ms-v1.yaml)",
+    manifest["data"] = {"packs": train.packs, "natural_packs": nat.packs if nat else [], "natural_batch": nat_batch, "label_provenance": "exact-truth synthetic lines (gen.ms_lines, configs/lines-ms-v1.yaml)",
                         "dev": {k: sha256_file(Path(dc["dev_root"]) / k / "labels.jsonl") for k in dc["dev_langs"]}}  # fmt: skip
     if not (run_dir / "run_manifest.json").exists():
         (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -174,7 +187,12 @@ def main() -> None:
                 cached_epoch, batches = epoch, train.epoch_batches(main_batch, random.Random(seed * 100003 + epoch))
             idx = batches[i]
             x, widths = train.batch(idx)
-            q.put((x.pin_memory(), widths, [train.targets[k] for k in idx]))
+            nb = None
+            if nat:
+                nidx = random.Random(seed * 7919 + st).sample(range(len(nat)), nat_batch)
+                nx, nw = nat.batch(nidx)
+                nb = (nx.pin_memory(), nw, [nat.targets[k] for k in nidx])
+            q.put((x.pin_memory(), widths, [train.targets[k] for k in idx], nb))
 
     q: queue.Queue = queue.Queue(maxsize=16)
     threading.Thread(target=producer, args=(step, q), daemon=True).start()
@@ -184,12 +202,29 @@ def main() -> None:
     run_loss, run_n = 0.0, 0
     accum = int(tc.get("accum", 1))
     while step < stop:
-        gx, gw, gt = q.get()
+        gx, gw, gt, nb = q.get()
         gen.manual_seed(seed * 1_000_003 + step)
         gx, gw, _ = degrade(gx.to(dev, non_blocking=True), gw.to(dev), side, gen)
         gl = gw.tolist()
         imgs = [gx[k : k + 1, :, :, : int(gl[k])].float() for k in range(gx.shape[0])]
         ws = [int(w) for w in gl]
+        gen_py = random.Random(seed * 31 + step)
+        if nb is not None:
+            nx, nw, nt = nb
+            nx = nx.to(dev, non_blocking=True)
+            nl = nw.tolist()
+            for k in range(nx.shape[0]):
+                im = nx[k : k + 1, :, :, : int(nl[k])].float()
+                if im.shape[2] != height:  # packs are 48 px high; the model may read fewer rows (antialiased bicubic, as the dev crops are scaled)
+                    nw_ = max(8, round(im.shape[3] * height / im.shape[2]))
+                    im = F.interpolate(im, size=(height, nw_), mode="bicubic", antialias=True, align_corners=False)
+                    nl[k] = nw_
+                if gen_py.random() < 0.5:  # mild contrast/brightness variation on top of the browser's own rendering
+                    a, b = gen_py.uniform(0.7, 1.0), gen_py.uniform(-10, 10)
+                    im = (im - 128.0) * a + 128.0 + b
+                imgs.append(im.clamp(0, 255))
+                ws.append(int(nl[k]))
+            gt = list(gt) + nt
         for g in opt.param_groups:
             g["lr"] = lr_at(step, tc)
         model.train()
@@ -221,7 +256,12 @@ def main() -> None:
         if step % tc["eval_every"] == 0 or step == tc["steps"]:
             res = {lang: evaluate_dev(model, d, charset, dev, limit=tc.get("eval_lines", 600)) for lang, d in dev_sets.items()}
             score = float(np.mean([r["cer"] for r in res.values()]))
-            emit({"step": step, "dev_cer": score, "dev": {k: round(v["cer"], 5) for k, v in res.items()}})
+            rec = {"step": step, "dev": {k: round(v["cer"], 5) for k, v in res.items()}}
+            if web_dev:  # selection weighs the synthetic dev crops and the browser-rendered ones equally
+                wres = {lang: evaluate_dev(model, d, charset, dev, limit=tc.get("eval_lines", 600)) for lang, d in web_dev.items()}
+                rec["dev_web"] = {k: round(v["cer"], 5) for k, v in wres.items()}
+                score = 0.5 * (score + float(np.mean([r["cer"] for r in wres.values()])))
+            emit({**rec, "dev_cer": score})
             if score < best:  # selected on dev lines only
                 best = score
                 save(run_dir / "best.pt")

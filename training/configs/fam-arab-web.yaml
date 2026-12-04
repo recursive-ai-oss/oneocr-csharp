@@ -1,0 +1,42 @@
+# Arabic-script recognizer fine-tuned for browser-rendered web text, continued from the production checkpoint (same layer graph).
+# Every batch mixes the original exact-truth packs (degraded on the GPU) with browser-rendered packs read as they are (gen/web_ms_lines.py,
+# exact truth read back from the DOM). Selection: mean of the synthetic dev crops and the browser-rendered dev crops, dev fonts and articles only.
+# Run in resumable chunks: uv run python -m train.family configs/fam-arab-web.yaml --until STEP
+name: fam-arab-web
+seed: 1693
+init_from: ${HOME}/oneocr/u159/runs/fam-arab-prod/best.pt
+family: arab
+charset: data/charset-arab-v1.txt
+model:
+  input_height: 32
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+  lstm: {hidden: 192, layers: 2}
+data:
+  root: ${HOME}/oneocr/u169/lines
+  train_sets: [ar_train, ar_rare, fa_train, fa_rare, ur_train, ur_rare]
+  repeat: {}
+  visual_order: true
+  natural:
+    root: ${HOME}/oneocr/u169/lines
+    sets: [ar_webtrain, fa_webtrain, ur_webtrain]
+    batch: 56
+  dev_root: ${HOME}/oneocr/u169/dev/arab
+  dev_web_root: ${HOME}/oneocr/u169/dev/web
+  dev_langs: [ar, fa, ur]
+run_dir: ${HOME}/oneocr/u169/runs/fam-arab-web
+train:
+  steps: 12000
+  batch: 88
+  lr: 0.0004
+  warmup: 300
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 1000
+  ckpt_every: 500
+  eval_lines: 600
