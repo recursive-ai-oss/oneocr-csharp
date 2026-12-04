@@ -1,4 +1,5 @@
 using OneOcr.Layout;
+using OneOcr.Recognition;
 using Xunit;
 
 namespace OneOcr.Tests;
@@ -52,6 +53,54 @@ public class PageVoteTests
         }
 
         Assert.False(vote.NonLatin);
+    }
+
+    [Fact]
+    public void A_line_confirmed_by_its_recognizer_turns_a_page_the_share_calls_latin()
+    {
+        // A page of English with a Chinese table: the other-script lines hold under the share, but a reading confirmed them.
+        var vote = new ScriptRouting.ProbeResult();
+        for (int i = 0; i < 10; i++)
+        {
+            vote.Add(false, false, 1000);
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            vote.Add(true, true, 300);
+        }
+
+        Assert.False(vote.NonLatin);
+        vote.AddVerified(ScriptRouting.MixedLines);
+        Assert.True(vote.NonLatin);
+    }
+
+    [Fact]
+    public void Confirmed_lines_below_the_mixed_line_count_do_not_turn_a_page()
+    {
+        var vote = new ScriptRouting.ProbeResult();
+        vote.Add(false, false, 1000);
+        vote.AddVerified(ScriptRouting.MixedLines - 1);
+        Assert.False(vote.NonLatin);
+    }
+
+    private static LineWords Line(string text) =>
+        new(text, 1f, [new RecognizedWord(text, 0, 10, 0.95f, 0.95f, OneOcr.Model.OcrScript.Latin, text.Length, [])]);
+
+    [Fact]
+    public void A_reading_of_several_letters_of_the_family_confirms_a_line()
+    {
+        Assert.True(ScriptRouting.IsConfirmedReading(Line("科学精神"), ["Hani"]));
+        Assert.True(ScriptRouting.IsConfirmedReading(Line("第一次 2020 abc"), ["Hani"]));
+    }
+
+    [Fact]
+    public void A_lone_mark_or_a_latin_reading_does_not_confirm_a_line()
+    {
+        Assert.False(ScriptRouting.IsConfirmedReading(Line("،"), ["Arab"]));
+        Assert.False(ScriptRouting.IsConfirmedReading(Line("科学"), ["Hani"]));
+        Assert.False(ScriptRouting.IsConfirmedReading(Line("科学精 the quick brown fox"), ["Hani"]));
+        Assert.False(ScriptRouting.IsConfirmedReading(Line("1234 5678"), ["Hani"]));
     }
 
     [Fact]

@@ -11,6 +11,10 @@ Sets are named `ms-<lang>-<category>`; per language (zh-Hans -> zhhans, zh-Hant 
   scan      the same recipes, then the 1.0 scan degradation (skew, 150/200 dpi, faint ink, blur, noise, JPEG)
   mixed     prose and tables with Latin words, figures and acronyms inside (right-to-left lines with left-to-right runs)
   vertical  columns read right to left (ja, zh-Hant only)
+Mixed-script tune pages (not part of any cut unless named with --sets; used to pick routing constants, never as a gate): per language in
+BILINGUAL, `ms-<lang>-bilingual` (the language's page with an English title and abstract under it), `-bilingualrev` (an English page with a
+block of the language), and the same two degraded as scans (`-bilingualscan`, `-bilingualrevscan`). English text is from the held-out
+public-domain books; blocks of English are marked `latin` in the truth.
 A page is drawn in a font of the cut's own split (dev or sealed), from articles of the same split; the two splits share neither fonts nor
 articles (a script with no sealed font reuses its dev font and says so in the manifest). Truth is the browser's own geometry; geometric
 degradation moves every box with the pixels (`quad`), and `ink` boxes come from the clean render's pixels as in the Latin sets.
@@ -42,6 +46,19 @@ from pages import ms
 from .degrade import degrade_scan
 
 CATEGORIES = ("clean", "scan", "mixed")
+BILINGUAL = ("zh-Hans", "zh-Hant", "ja", "ko", "ar", "he", "hi")
+BILINGUAL_CATEGORIES = ("bilingual", "bilingualrev", "bilingualscan", "bilingualrevscan")
+_LATIN: list[str] = []
+
+
+def latin_paragraphs() -> list[str]:
+    """English prose paragraphs of the held-out books (loaded once)."""
+    if not _LATIN:
+        from data import texts
+
+        for _, paras in texts.load_books("heldout")["en"]:
+            _LATIN.extend(" ".join(p) for p in paras)
+    return _LATIN
 VERTICAL = ("ja", "zh-Hant")
 LAYOUT_CYCLE = ["plain", "plain", "two_col", "table", "plain", "form", "two_col", "table"]
 
@@ -50,8 +67,12 @@ def key(lang: str) -> str:
     return lang.lower().replace("-", "")
 
 
-def set_names() -> dict[str, tuple[str, str]]:
+def set_names(bilingual: bool = False) -> dict[str, tuple[str, str]]:
     out = {}
+    if bilingual:
+        for lang in BILINGUAL:
+            for cat in BILINGUAL_CATEGORIES:
+                out[f"ms-{key(lang)}-{cat}"] = (lang, cat)
     for lang in LANGS:
         for cat in CATEGORIES:
             out[f"ms-{key(lang)}-{cat}"] = (lang, cat)
@@ -110,7 +131,8 @@ def flatten(truth: dict) -> dict:
                 words.append({"text": w["text"], "box": w["box"], "block": b["index"], "line": li})
             lines.append({"text": ln["text"], "box": ln["box"], "block": b["index"], "direction": b["direction"], "vertical": b["vertical"], "words": widx})
             idxs.append(li)
-        blocks.append({"index": b["index"], "kind": b["kind"], "direction": b["direction"], "vertical": b["vertical"], "lines": idxs})
+        blocks.append({"index": b["index"], "kind": b["kind"], "direction": b["direction"], "vertical": b["vertical"], "lines": idxs,
+                       **({"latin": True} if b.get("latin") else {})})
     t = {k: v for k, v in truth.items() if k not in ("blocks", "lines", "words")}
     t.update(blocks=blocks, lines=lines, words=words)
     return t
@@ -136,7 +158,8 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
         fonts_split = "train" if split == "calib" else "dev"
     entries, line_hashes = [], []
     for i in range(count):
-        layout = {"vertical": "vertical", "mixed": "mixed"}.get(cat) or LAYOUT_CYCLE[i % len(LAYOUT_CYCLE)]
+        layout = {"vertical": "vertical", "mixed": "mixed", "bilingual": "bilingual", "bilingualscan": "bilingual", "bilingualrev": "bilingual_rev",
+                  "bilingualrevscan": "bilingual_rev"}.get(cat) or LAYOUT_CYCLE[i % len(LAYOUT_CYCLE)]
         if cat == "mixed" and i % 4 == 3:
             layout = "table"
         page_fonts, font_missing = fonts_split, 0
@@ -147,13 +170,15 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
             if attempt >= 6 and layout in ("table", "form", "two_col"):
                 layout = "plain"  # a layout that keeps failing for this text is replaced by plain prose
             try:
-                spec = ms.plan_page(lang, layout, split, page_fonts, seed, corpus, book)
+                spec = ms.plan_page(lang, layout, split, page_fonts, seed, corpus, book, latin_paragraphs() if layout.startswith("bilingual") else None)
                 img, truth = r.render(spec)
             except RuntimeError as exc:
                 font_missing += "font for" in str(exc)
                 continue
             if len(truth["words"]) < 20:
                 continue
+            if cat.startswith("bilingual") and not (any(b.get("latin") for b in truth["blocks"]) and any(not b.get("latin") for b in truth["blocks"])):
+                continue  # the page was cut short and lost one of its two languages
             break
         else:
             raise RuntimeError(f"{name} page {i}: no page could be drawn")
@@ -161,7 +186,7 @@ def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, o
         add_ink(t["words"], img)
         pid = f"{name.split('-', 1)[1]}-{i:03d}"
         t.update(id=pid, set=name, category=cat, seed=seed, font_split=page_fonts, text_split=split)
-        if cat == "scan":
+        if cat.endswith("scan"):
             rng = random.Random(seed)
             nrng = np.random.default_rng(seed)
             items = t["lines"] + t["words"]
@@ -193,8 +218,8 @@ def cut(a) -> None:
     base = int(os.environ[a.seeds[4:]]) if a.seeds.startswith("env:") else int(json.loads(Path(a.seeds).read_text())["seed"])
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    names = set_names()
-    todo = [n for n in names if (not a.sets or n in a.sets)]
+    names = set_names(bilingual=True)
+    todo = [n for n in names if (n in a.sets if a.sets else not names[n][1].startswith("bilingual"))]
     book = FontBook()
     cache: dict = {}
     manifest = {"name": a.name, "split": a.split, "sets": {}}
