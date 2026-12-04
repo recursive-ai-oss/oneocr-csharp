@@ -40,9 +40,9 @@ internal static class PageAngleSearch
     /// photographs, where an upright page reads with almost all of its words confident. A family recognizer is unsure of many words of a clean upright
     /// page (a Hebrew page of 1,360 characters has half of them under 0.9), and turning such a page by a few degrees and reading it again rescored 1.26 to 1.34 times
     /// the first reading, from the resampling alone, so clean pages were reported turned by 5 or 10 degrees. A page that really is turned has a
-    /// first reading with next to nothing in it and gains by orders of magnitude, so a margin of 2 keeps those corrections.
+    /// first reading with next to nothing in it (or a partial one) and gains by 1.5 times to orders of magnitude, so a margin of 1.5 stays above the resampling gain and keeps those corrections (a half-corrected photograph, first reading at 15 degrees of residual tilt, gained 1.54).
     /// </summary>
-    internal static double OtherScriptMargin = 2.0;
+    internal static double OtherScriptMargin = 1.5;
 
     /// <summary>Receives one line per reading made by the search (used to tune it).</summary>
     internal static Action<string>? Trace;

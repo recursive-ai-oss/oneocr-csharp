@@ -326,6 +326,7 @@ public class JunkFilterTests
     private static List<OrderStrip?> OtherBody() => [.. Enumerable.Range(0, 4).Select(i => (OrderStrip?)Piece(10, i * 60, 600, 40, "\uD55C\uAD6D\uC5B4 \uBB38\uC7A5", 0.97f))];
 
     [Theory]
+    [InlineData("\u0648", 7, 24, 0.99f, false)]            // the conjunction waw is a word of its own and narrow
     [InlineData("5", 5, 34, 0.98f, true)]                  // a rule's edge read as a digit, confidently
     [InlineData("\u05D3", 3, 23, 0.89f, true)]            // a thin stroke read as a letter with a bowl
     [InlineData("1", 4, 30, 0.99f, false)]                // a digit one is a stem itself

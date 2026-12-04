@@ -26,6 +26,7 @@ namespace OneOcr.Layout;
 /// <param name="AccentMargin">... and the plain spelling must be at least this many quarter-bits (four per doubling) more frequent than the accented one.</param>
 /// <param name="AccentPageShare">The rule applies only to a page on which at most this share of the words holding letters has an accented letter.</param>
 /// <param name="SliverWidth">On a page with lines of other scripts, a word of one or two characters narrower than this fraction of the page's line height is a thin stroke (a rule's edge, a stem of a glyph) read as a character, unless every character is one that is itself a thin stem (<c>1</c>, <c>l</c>, <c>|</c>, Arabic alef, Hebrew vav, danda). 0 turns the rule off.</param>
+/// <param name="SliverHeight">... but only when it is at least this fraction of the line height tall: the short narrow glyphs of Arabic script (waw, dal, reh) are words of their own and thin on a low-resolution scan, and a stroke cut from a rule is tall.</param>
 /// <param name="SpeckHeight">... and a word of one or two characters shorter than this fraction of the line height and narrower than <paramref name="SpeckWidth"/> of it is a dot or a piece of a glyph read as a letter, whatever its confidence. 0 turns the rule off.</param>
 /// <param name="SpeckWidth">See <paramref name="SpeckHeight"/>.</param>
 internal sealed record JunkParameters(
@@ -52,6 +53,7 @@ internal sealed record JunkParameters(
     int AccentMargin = 12,
     double AccentPageShare = 0.12,
     double SliverWidth = 0.2,
+    double SliverHeight = 0.45,
     double SpeckHeight = 0.25,
     double SpeckWidth = 0.4);
 
@@ -637,7 +639,7 @@ internal static class JunkFilter
     /// something, often with high confidence, as a word of its own inside the line or row they sit in. The Latin rules that would drop them do not
     /// look at these strips (they know Latin spelling and letter sizes). Geometric rules decide, against the median height of the page's text strips
     /// (those of horizontal text with at least three characters, at least <see cref="JunkParameters.MinAnchorLines"/> of them): a word of one or
-    /// two characters that is narrower than <see cref="JunkParameters.SliverWidth"/> of that height is a stroke unless it reads as a glyph that is a
+    /// two characters that is narrower than <see cref="JunkParameters.SliverWidth"/> and at least <see cref="JunkParameters.SliverHeight"/> of that height is a stroke unless it reads as a glyph that is a
     /// stem itself; one that is shorter than <see cref="JunkParameters.SpeckHeight"/> and narrower than <see cref="JunkParameters.SpeckWidth"/> of it is a
     /// speck. Numbers, captions and list markers are wider than a quarter of a line height, so they stay.
     /// </summary>
@@ -727,7 +729,7 @@ internal static class JunkFilter
                 return true;
             }
 
-            if (p.SliverWidth > 0 && width < p.SliverWidth * reference && !allStems)
+            if (p.SliverWidth > 0 && width < p.SliverWidth * reference && height >= p.SliverHeight * reference && !allStems)
             {
                 return true;
             }
@@ -753,8 +755,8 @@ internal static class JunkFilter
         return n;
     }
 
-    // Glyphs that are a thin vertical stem or a small mark of their own: digit one, l, I, bars, Arabic alef and Arabic-Indic one, Hebrew vav and final nun, danda, the Hangul vowel i.
-    private const string Stems = "1lI|!\u00A6.,:;'\u2019\u0627\u0623\u0625\u0622\u0671\u0661\u06F1\u05D5\u05DF\u05C0\u0964\u0965\u3163\u4E28\uFF5C\uFF01";
+    // Glyphs that are a thin vertical stem or a small mark of their own: digit one, l, I, bars, Arabic alef and Arabic-Indic one, the Arabic-script letters that do not join to the next letter (waw, dal, reh, zain: words of their own, narrow in every font), Hebrew vav and final nun, danda, the Hangul vowel i.
+    private const string Stems = "1lI|!\u00A6.,:;'\u2019\u0627\u0623\u0625\u0622\u0671\u0648\u0624\u062F\u0630\u0631\u0632\u0698\u0661\u06F1\u05D5\u05DF\u05C0\u0964\u0965\u3163\u4E28\uFF5C\uFF01";
 
     private static bool IsStem(System.Text.Rune rune) => rune.IsBmp && Stems.Contains((char)rune.Value);
 
