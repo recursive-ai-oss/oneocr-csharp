@@ -41,6 +41,8 @@ public class StrayMarksTests
         Assert.False(StrayMarks.IsStrayEntry("\u3002"));
         Assert.False(StrayMarks.IsStrayEntry("\uff1a"));
         Assert.False(StrayMarks.IsStrayEntry("5"));
+        Assert.False(StrayMarks.IsStrayEntry("("));
+        Assert.False(StrayMarks.IsStrayEntry("T"));
         Assert.False(StrayMarks.IsStrayEntry("\u4e2d"));
         Assert.False(StrayMarks.IsStrayEntry("ab"));
     }

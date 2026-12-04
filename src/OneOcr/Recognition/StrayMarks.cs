@@ -30,7 +30,8 @@ internal static class StrayMarks
         }
 
         int c = r.Value;
-        return (c is >= 0x21 and <= 0x7E && !char.IsDigit((char)c))
+        return (c is >= 0x21 and <= 0x7E && "!#$%&*+:;=?@^_`|~".Contains((char)c))
+            || c is >= 0x61 and <= 0x7A
             || (c is >= 0xA1 and <= 0xBF && c != 0xB7 && c is not (0xB2 or 0xB3 or 0xB9)) || c is 0xD7 or 0xF7
             || c is 0x2020 or 0x2021 or 0x2030 or 0x2031
             || c is >= 0x20A0 and <= 0x20CF
