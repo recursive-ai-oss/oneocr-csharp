@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
+Chinese (Simplified and Traditional), Japanese (including vertical text), Korean, Arabic, Persian, Urdu, Hebrew and nine Indic
+scripts, through four new model packages: `RecursiveAI.OneOcr.Models.Cjk`, `.Arabic`, `.Hebrew` and `.Indic`. Latin pages read
+exactly as in 1.1.0. The README's benchmark section has the sealed results per language, including the ten sets where
+Tesseract's best models read better and the languages whose calibration misses the 0.05 target.
+
 ### Added
 
 - **Several recognizers by script family.** A model container may list the scripts it reads (`scripts`, ISO 15924 codes; absent means Latin, Greek and Cyrillic), `OcrEngine.WithRecognizer(...)` adds a family recognizer, `OcrEngine.Scripts` lists what the engine reads, and calibration curves can be keyed by script code. Pages are routed per line: `OcrOptions.Languages` restricts or hints (BCP 47 tags), `OcrEngine.WithScriptIdentifier` takes a classifier (`IScriptIdentifier`), and without either the allowed recognizers compete on calibrated confidence. A script with no installed recognizer leaves its lines unread with a warning (`OCR114`, vertical text `OCR115`) instead of garbage. Words read by a family recognizer carry `OcrWord.Script` (page JSON `script`, only when set). An engine with only the bundled recognizer behaves as before.
@@ -29,6 +36,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Scratch pools keep 160 MiB by default** (`OcrLimits.MaxPooledBufferBytes`, was 64 MiB): a dense page at 48-pixel line height needs more than 64 MiB of page and line buffers at once, so every page allocated them again and the garbage piled up (Hebrew and Japanese vertical pages at the default degree: about 500 and 410 MB peak down to about 340).
 - **The Hebrew recognizer no longer competes for unsure lines on pages that are not Hebrew.** On scans of Japanese text it read grain as letters with more confidence than the right recognizer had (Japanese scans with all four family packages installed: 8.28 % to 3.89 % CER; CJK alone 4.23 %). It still reads Hebrew pages, and any line the identifier is sure of.
 - **The page vote has one rule: other scripts hold 30% of the weight.** The second rule (three lines named with 0.9 confidence holding 5%) turned a degraded Latin scan into a page of other scripts; non-Latin test pages never fell under 38.8%.
+
+### Known limits
+
+- Web-rendered Traditional Chinese pages: a stray symbol is often read before a character (CER about 73 % on the sealed web set, about Tesseract's level). Simplified Chinese and Japanese web pages read their text well but lose to Tesseract on reading order. Arabic web pages lose letter dots.
+- Telugu, Kannada and Gujarati: word error rate behind Tesseract's best models on some sets (vowel signs and conjuncts).
+- Calibration misses the 0.05 expected calibration error on Chinese, Japanese and Kannada (over-confident), and narrowly on Persian and Telugu.
+- Not supported: Thai, Khmer and other scripts outside the four families, handwriting, curved-page dewarping and scene text.
 
 ## [1.1.0] - 2026-11-26
 

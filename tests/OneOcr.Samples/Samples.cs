@@ -52,6 +52,22 @@ internal static class Samples
         #endregion
     }
 
+    public static void OtherScripts()
+    {
+        #region OtherScripts
+        OcrEngine engine = OcrEngine.LoadBundled();      // the bundled models plus every installed script family
+
+        OcrPage page = Image.Load("scan.png").Ocr(engine); // each line goes to the recognizer for its script
+        foreach (OcrWord word in page.Words)
+        {
+            Console.WriteLine($"{word.Script ?? "Latn"} {word.Text}");   // text in logical order, right-to-left included
+        }
+
+        // A language hint restricts the recognizers a page may use and skips the script vote.
+        OcrPage japanese = Image.Load("scan.png").Ocr(engine, new OcrOptions { Languages = ["ja", "en"] });
+        #endregion
+    }
+
     public static void Options(OcrEngine engine, Image image)
     {
         #region Options
