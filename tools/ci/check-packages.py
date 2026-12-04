@@ -4,10 +4,10 @@
     python3 tools/ci/check-packages.py <directory with the .nupkg and .snupkg files> <version> [--no-commit-check]
 
 --no-commit-check is for a checkout without git metadata (the repository commit is then missing from the package).
-Exit status 1 and a list of problems when a package is wrong. Per package it checks: all seven packages exist at the
+Exit status 1 and a list of problems when a package is wrong. Per package it checks: all eleven packages exist at the
 version, metadata (id, version, authors, copyright, licence expression, repository and project URL, readme, description),
 contents (README.md naming the package, THIRD-PARTY-NOTICES.md, both licence texts, the assembly and its XML documentation),
-that the Models packages carry the pinned weights (name, size and SHA-256 from models.json) and that the others carry none,
+that the Models packages carry the pinned weights (name, size and SHA-256 from models.json; the script identifier is required), that each family package holds exactly its pinned file and no code, and that the others carry none,
 that the core package depends on RecursiveAI.OneImage and the Models package only, and that a symbols package exists.
 """
 import hashlib
@@ -20,7 +20,8 @@ from xml.etree import ElementTree
 
 PREFIX = "RecursiveAI."
 REPO = "https://github.com/recursive-ai-oss/oneocr-csharp"
-NAMES = ["OneOcr", "OneOcr.Llm", "OneOcr.Training", "OneOcr.Pdf", "OneOcr.Models", "OneOcr.Models.Documents", "OneOcr.Tool"]
+FAMILIES = ["Cjk", "Arabic", "Hebrew", "Indic"]
+NAMES = ["OneOcr", "OneOcr.Llm", "OneOcr.Training", "OneOcr.Pdf", "OneOcr.Models", "OneOcr.Models.Documents", "OneOcr.Tool"] + ["OneOcr.Models." + f for f in FAMILIES]
 WEIGHTS = {"OneOcr.Models": "src/OneOcr.Models/models.json", "OneOcr.Models.Documents": "src/OneOcr.Models.Documents/models.json"}
 # The only package references a package may carry (the declared dependency floors).
 ALLOWED_DEPS = {
@@ -32,8 +33,15 @@ ALLOWED_DEPS = {
     "OneOcr.Models.Documents": {"RecursiveAI.OneOcr"},
     "OneOcr.Tool": set(),  # a tool carries its assemblies
 }
+for _f in FAMILIES:
+    ALLOWED_DEPS["OneOcr.Models." + _f] = {"RecursiveAI.OneOcr"}
 
 problems = []
+
+
+def _is_family(short):
+    # The four family packages share one README, which names the package id with a placeholder for the family.
+    return short.startswith("OneOcr.Models.") and short.rpartition(".")[2] in FAMILIES
 
 
 def fail(pkg, msg):
@@ -97,7 +105,9 @@ def check(path: Path, short: str, version: str, repo_root: Path):
         for need in ["README.md", "THIRD-PARTY-NOTICES.md", "licenses/LICENSE-MIT", "licenses/LICENSE-APACHE"]:
             if need not in names:
                 fail(name, f"missing {need}")
-        if short != "OneOcr.Tool":
+        if _is_family(short):
+            _check_family(name, short, names, z, repo_root)
+        elif short != "OneOcr.Tool":
             for need in (f"lib/net10.0/{short}.dll", f"lib/net10.0/{short}.xml"):
                 if need not in names:
                     fail(name, f"missing {need}")
@@ -105,7 +115,7 @@ def check(path: Path, short: str, version: str, repo_root: Path):
             fail(name, "no tool assembly")
         if "README.md" in names:
             readme = z.read("README.md").decode("utf-8")
-            if len(readme) < 200 or (PREFIX + short not in readme and short != "OneOcr.Tool"):
+            if len(readme) < 200 or (PREFIX + ("OneOcr.Models" if _is_family(short) else short) not in readme and short != "OneOcr.Tool"):
                 fail(name, "README.md does not describe this package")
             if short == "OneOcr.Tool" and "oneocr" not in readme:
                 fail(name, "README.md does not describe the tool")
@@ -123,19 +133,37 @@ def check(path: Path, short: str, version: str, repo_root: Path):
                 # Each weight is embedded verbatim as a managed resource, so its SHA-256 is found by hashing the stretch
                 # that starts at the resource's first bytes.
                 found = _find_resource(blob, m["bytes"], m["sha256"])
-                # The script identifier is optional: a build without its file runs without the identifier.
-                if not found and m.get("role") != "script-identifier":
+                if not found:
                     fail(name, f"{m['asset']} ({m['bytes']} bytes, {m['sha256'][:12]}...) is not embedded in {short}.dll")
         elif dll and len(blob) > 5_000_000:
             fail(name, f"{short}.dll is {len(blob)} bytes: weights embedded where none belong")
 
     symbols = path.with_suffix(".snupkg")
-    if not symbols.exists():
+    if _is_family(short):
+        if symbols.exists():
+            fail(name, "has a symbols package, but holds no code")
+    elif not symbols.exists():
         fail(name, "no symbols package (.snupkg)")
     else:
         with zipfile.ZipFile(symbols) as z:
             if not any(n.endswith(".pdb") for n in z.namelist()):
                 fail(name, "symbols package holds no .pdb")
+
+
+def _check_family(name, short, names, z, repo_root):
+    """A family package holds no code: its recognizer and the SHA-256 file beside it, exactly the pinned file."""
+    family = short.rpartition(".")[2]
+    pin = next(f for f in json.load(open(repo_root / "src/OneOcr.Models.Family/families.json"))["families"] if f["family"] == family)
+    model = f"models/{family.lower()}.onm"
+    for need in (model, model + ".sha256", "buildTransitive/" + PREFIX + short + ".targets"):
+        if need not in names:
+            fail(name, f"missing {need}")
+    if model in names and hashlib.sha256(z.read(model)).hexdigest() != pin["sha256"]:
+        fail(name, f"{model} is not the file pinned in families.json")
+    if model + ".sha256" in names and z.read(model + ".sha256").decode().strip() != pin["sha256"]:
+        fail(name, f"{model}.sha256 does not record the pinned hash")
+    if any(n.endswith(".dll") for n in names):
+        fail(name, "holds an assembly")
 
 
 def _find_resource(blob: bytes, size: int, sha: str) -> bool:
@@ -172,7 +200,7 @@ def main():
         print("\n".join(problems))
         print(f"{len(problems)} problem(s).")
         return 1
-    print("7 packages checked, no problems.")
+    print("11 packages checked, no problems.")
     return 0
 
 

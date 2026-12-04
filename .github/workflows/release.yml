@@ -4,10 +4,9 @@ name: release
 # Trusted Publishing: the job exchanges its GitHub identity token for a short-lived API key, so no key is stored in the
 # repository or its secrets.
 #
-# The weights are assets of the GitHub release named in tools/ci/weights-release.txt, which is the release that first published
-# them (see RELEASING.md), so a release whose weights did not change uploads none. They are checked against the pins in the
-# models.json manifests before anything is built. The packages are attached to a draft release with this tag, and the draft is
-# published only after every package is on nuget.org.
+# The weights are assets of the GitHub release named in tools/ci/weights-release.txt (see RELEASING.md), which holds every pinned
+# file. They are checked against the pins in the models.json and families.json manifests before anything is built. The packages are attached to a draft release with this tag, and the draft is
+# published only after every one of the eleven packages is on nuget.org.
 #
 #   verify   the tag is well formed, is the package version, is on main, CI passed on that commit, the changelog has the version
 #   weights  fetch the weights from the release that holds them and check size and SHA-256 against the pins
@@ -135,7 +134,8 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          # The seven packages from the binaries the tests ran on, with symbols as .snupkg files, then the same check CI runs.
+          # The eleven packages (seven core, four script families; the script identifier is embedded and required) from the binaries the
+          # tests ran on, with symbols as .snupkg files where a package has code, then the same check CI runs.
           tools/ci/pack.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/weights" --no-build
           python3 tools/ci/check-packages.py "$RUNNER_TEMP/packages" "${TAG#v}"
           ls -l "$RUNNER_TEMP/packages"
@@ -173,15 +173,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version=${TAG#v}
-          # Dependencies first. --no-symbols: pushing a .nupkg would otherwise also push the .snupkg beside it.
-          for id in OneOcr.Models OneOcr OneOcr.Models.Documents OneOcr.Llm OneOcr.Training OneOcr.Pdf OneOcr.Tool; do
-            dotnet nuget push "$RUNNER_TEMP/packages/RecursiveAI.$id.$version.nupkg" --api-key "$NUGET_API_KEY" --no-symbols \
-              --source https://api.nuget.org/v3/index.json --skip-duplicate
-          done
-          for id in OneOcr.Models OneOcr OneOcr.Models.Documents OneOcr.Llm OneOcr.Training OneOcr.Pdf OneOcr.Tool; do
-            dotnet nuget push "$RUNNER_TEMP/packages/RecursiveAI.$id.$version.snupkg" --api-key "$NUGET_API_KEY" \
-              --source https://api.nuget.org/v3/index.json --skip-duplicate
-          done
+          # Dependencies first: the weights package, the core, the four script families, then the packages built on the core.
+          tools/ci/push-packages.sh "$RUNNER_TEMP/packages" "$version"
 
   release:
     needs: publish
