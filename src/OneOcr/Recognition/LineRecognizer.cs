@@ -30,6 +30,7 @@ public sealed class LineRecognizer
     private readonly BufferPool<float> _pool;
     private readonly bool[] _isSpace;
     private readonly bool[] _isUnspaced;
+    private readonly bool[] _isStray;
     private readonly string[] _scripts;
     private readonly bool _latinFamily;
     private readonly bool _splitsByGap;
@@ -89,6 +90,7 @@ public sealed class LineRecognizer
         _pool = scratch ?? new BufferPool<float>(limits.MaxPooledBufferBytes, sizeof(float));
         _isSpace = new bool[model.Charset.Count];
         _isUnspaced = new bool[model.Charset.Count];
+        _isStray = new bool[model.Charset.Count];
         for (int i = 1; i < _isSpace.Length; i++)
         {
             _isSpace[i] = IsWhitespaceEntry(model.Charset[i]);
@@ -96,6 +98,8 @@ public sealed class LineRecognizer
             {
                 _isUnspaced[i] |= OneOcr.Scripts.ScriptCodes.IsUnspaced(r);
             }
+
+            _isStray[i] = StrayMarks.IsStrayEntry(model.Charset[i]);
         }
 
         _scripts = [.. model.Scripts];
@@ -478,6 +482,11 @@ public sealed class LineRecognizer
         RecognizedLine line = Decode(runs);
         if (!_latinFamily)
         {
+            if (_splitsByGap && !vertical && StrayMarks.Drop(runs, _isStray, _isUnspaced))
+            {
+                line = Decode(runs);
+            }
+
             return SplitWordsOfFamily(runs, line, steps, width, withChars, vertical);
         }
 

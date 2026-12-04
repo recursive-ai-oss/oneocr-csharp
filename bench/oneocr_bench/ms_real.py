@@ -188,14 +188,14 @@ def revisions(host: str, ids: list[int]) -> dict[int, int]:
     return out
 
 
-def font_for(book, lang: str, split: str, rng: random.Random) -> tuple[dict | None, str]:
+def font_for(book, lang: str, split: str, rng: random.Random, font_split: str | None = None, match: str | None = None) -> tuple[dict | None, str]:
     from gen.ms_lines import font_root
     from gen.ms_text import LANGS
 
     group = LANGS[lang].group
     # a font file over 20 MB (the large Chinese families) stalls the browser when a whole article is set in it, so a row takes a smaller one
-    cands = [f for f in book.candidates(group, split) if "Bold" not in f["file"] and (font_root() / f["file"]).stat().st_size < 20_000_000]
-    fs = split
+    fs = font_split or split  # a tune cut can draw its fonts from another split than its articles
+    cands = [f for f in book.candidates(group, fs) if "Bold" not in f["file"] and (font_root() / f["file"]).stat().st_size < 20_000_000 and (not match or match in f["file"])]
     if not cands:
         cands, fs = [f for f in book.candidates(group, "dev") if "Bold" not in f["file"]], "dev"  # a script with no sealed font reuses the dev font
     return (rng.choice(sorted(cands, key=lambda f: f["file"])) if cands else None), fs
@@ -229,7 +229,7 @@ def web_cut(a) -> None:
             if (d / "manifest.json").exists() and json.loads((d / "manifest.json").read_text())["count"] >= a.target:
                 continue  # a cut that was interrupted resumes at the next unfinished row
             d.mkdir(parents=True, exist_ok=True)
-            font, fsplit = font_for(book, lang, a.split, rng)
+            font, fsplit = font_for(book, lang, a.split, rng, a.font_split, a.font)
             entries, log, used = [], [], []
             for pid in ids:
                 if len(entries) >= a.target or len(used) >= a.articles or pid not in revs:
@@ -317,6 +317,8 @@ def main() -> None:
     w.add_argument("--target", type=int, default=30)
     w.add_argument("--max-partial", type=int, default=0, help="partly covered words tolerated inside a page (left out of its truth)")
     w.add_argument("--per-article", type=int, default=2)
+    w.add_argument("--font-split", choices=["train", "dev", "sealed", "heldout"], help="draw the page font from this split instead of the articles' split")
+    w.add_argument("--font", help="only fonts whose file name contains this text")
     w.add_argument("--min-words", type=int, default=60, help="fewest words on a captured page (short-article editions need a lower bar)")
     w.set_defaults(f=web_cut)
     z = sub.add_parser("finish")
