@@ -454,6 +454,7 @@ OcrPage japanese = Image.Load("scan.png").Ocr(engine, new OcrOptions { Languages
   reads a page poorly, the identifier in `.Models` is asked, and a page of Arabic, Hebrew, Indic or CJK text comes back empty
   with `OCR114` naming the script. A page the Latin recognizer reads with confidence never runs the identifier, so Latin pages cost
   nothing extra without a family.
+  With only the CJK family installed, a Hebrew page may still come back read as Han characters; install the Hebrew family.
 - **Cost.** With families installed, Latin pages take about 11 % longer (the vote) and family weights are loaded on the first
   line that needs them. A page of another script peaks at up to about 550 MB at four threads.
 

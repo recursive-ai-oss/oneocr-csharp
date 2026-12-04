@@ -686,6 +686,7 @@ The same check runs on an engine that has some other recognizers and the identif
 holds nothing outside Latin, Greek and Cyrillic (a page that a family already read in its scripts is left as it was). On any weak page the orientation decision
 turned (it rests on a Latin reading, so it can stand a page of another script on its head) the page as it was given is voted as well, and when that vote says
 other scripts the page is read from the given orientation with the rule above.
+Known limit: with only the CJK family installed, a Hebrew page can be read as Han characters, which the check above does not look at; install the Hebrew family.
 
 **`script` on words.** A word read by a family recognizer carries the ISO 15924 code of its dominant script (see the container spec for the rule);
 words of the Latin-family recognizer carry none. It is written only when set and read leniently (absent means unknown or Latin).
