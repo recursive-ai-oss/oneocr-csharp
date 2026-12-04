@@ -1,0 +1,48 @@
+# CJK recognizer fine-tune for text set with a pronunciation guide (bopomofo, pinyin, furigana), continued from the released CJK model.
+# The starting checkpoint is made from the released container (export/container_to_checkpoint.py), so batch norm stays frozen (train.freeze_bn).
+# New data (configs/lines-annot-v1.yaml): HTML ruby in Chromium and an annotated font, horizontal and vertical, label = base text only; replayed
+# against a re-render of the plain CJK sets (configs/lines-ms-v1.yaml, 72k + 24k rare lines per language, the same per-line seeds) so plain text is not forgotten.
+# Selection: the plain dev crops plus held-out annotated crops (dev fonts and articles; Bpmf Huninn never trains), weighted equally.
+# ${ONEOCR_START} the starting checkpoint, ${ONEOCR_PLAIN} the replay packs, ${ONEOCR_ANNOT} the annotated packs, ${ONEOCR_STATE} the state directory.
+name: fam-cjk-annot-lowlr
+seed: 1721
+init_from: ${ONEOCR_START}
+family: cjk
+charset: data/charset-cjk-v1.txt
+model:
+  input_height: 48
+  fc_fp32: true
+  conv:
+    - {out: 48, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 96, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 256, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 256, kernel: [3, 3], padding: [0, 1], pool: null}
+  lstm: {hidden: 224, layers: 2}
+data:
+  root: ${ONEOCR_PLAIN}
+  train_sets: [zhhans_train, zhhant_train, ja_train, ko_train, zhhans_rare, zhhant_rare, ja_rare, ko_rare]
+  extra_packs:
+    - root: ${ONEOCR_ANNOT}
+      sets: [ruby_zhhans_train, ruby_zhhant_train, ruby_ja_train, bpmf_zhhant_train]
+  dev_root: ${ONEOCR_STATE}/dev/plain
+  dev_langs: [zh-Hans, zh-Hant, ja, ko]
+  extra_dev:
+    ruby-zh-Hans: ${ONEOCR_STATE}/dev/ruby/zh-Hans
+    ruby-zh-Hant: ${ONEOCR_STATE}/dev/ruby/zh-Hant
+    ruby-ja: ${ONEOCR_STATE}/dev/ruby/ja
+    huninn-zh-Hant: ${ONEOCR_STATE}/dev/huninn/zh-Hant
+run_dir: ${ONEOCR_STATE}/runs/fam-cjk-annot-lowlr
+train:
+  steps: 15000
+  batch: 96
+  accum: 4
+  lr: 0.00005
+  warmup: 200
+  weight_decay: 0.01
+  freeze_bn: true
+  log_every: 100
+  eval_every: 1000
+  ckpt_every: 1000
+  eval_lines: 600
