@@ -218,6 +218,12 @@ internal sealed class OrderFragment
 
     /// <summary>The fragment ends in a colon: the label of a "Total: 45.00" row.</summary>
     public bool Label;
+
+    /// <summary>The fragment is a number: digits with punctuation and signs, no letters.</summary>
+    public bool Numeric;
+
+    /// <summary>The fragment is an item of a list set in columns, which is read column by column (see ReadingOrder.Script.cs).</summary>
+    public bool InList;
 }
 
 /// <summary>A cell of a table whose structure was read: from its ruling lines, or from the gaps between its columns.</summary>
@@ -326,9 +332,27 @@ internal static partial class ReadingOrder
             bot = Math.Max(bot, b.Bottom);
         }
 
+        bool digits = false, other = false;
+        for (int i = start; i < end && !other; i++)
+        {
+            foreach (char c in strip.Words[i].Text)
+            {
+                if (char.IsDigit(c))
+                {
+                    digits = true;
+                }
+                else if (!char.IsPunctuation(c) && !char.IsSymbol(c) && !char.IsWhiteSpace(c))
+                {
+                    other = true;
+                    break;
+                }
+            }
+        }
+
         return new OrderFragment
         {
             Strip = index,
+            Numeric = digits && !other,
             Leaf = strip.Leaf,
             WordStart = start,
             WordCount = end - start,
@@ -367,16 +391,18 @@ internal static partial class ReadingOrder
         double sum = 0, minSize = 0;
         int count = 0;
         var leaves = new HashSet<int>();
+        var current = new List<int>();
         foreach (int s in order)
         {
             double cy = Center(strips[s]);
-            if (count > 0 && !leaves.Contains(strips[s].Leaf) &&
+            if (count > 0 && (!leaves.Contains(strips[s].Leaf) || SplitOfRow(strips, current, s)) &&
                 Math.Abs(cy - (sum / count)) <= LayoutParameters.LineToleranceEm * Math.Min(minSize, strips[s].Size))
             {
                 sum += cy;
                 count++;
                 minSize = Math.Min(minSize, strips[s].Size);
                 leaves.Add(strips[s].Leaf);
+                current.Add(s);
             }
             else
             {
@@ -386,6 +412,8 @@ internal static partial class ReadingOrder
                 minSize = strips[s].Size;
                 leaves.Clear();
                 leaves.Add(strips[s].Leaf);
+                current.Clear();
+                current.Add(s);
             }
 
             lineOf[s] = lines - 1;
@@ -476,6 +504,7 @@ internal static partial class ReadingOrder
                 narrowCut = true;
             }
 
+            bool unspaced = HasUnspaced(f, strips, reg);
             if (narrowCut)
             {
                 // Columns of running text: no label, table or sidebar reading applies to them.
@@ -488,20 +517,33 @@ internal static partial class ReadingOrder
             {
                 if (IsTable(f, reg, groups, ms))
                 {
-                    for (int c = 0; c < groups.Count; c++)
+                    if (unspaced && IsColumnedList(f, groups))
                     {
-                        foreach (int id in groups[c])
-                        {
-                            f[id].Column = c;
-                        }
+                        // The items of a list in columns are read column by column; see ReadingOrder.Script.cs.
+                        narrowCut = true;
+                        MarkList(f, groups);
                     }
+                    else
+                    {
+                        for (int c = 0; c < groups.Count; c++)
+                        {
+                            foreach (int id in groups[c])
+                            {
+                                f[id].Column = c;
+                            }
+                        }
 
-                    leaves.Add((reg, true, groups.Count, chrome));
-                    continue;
+                        leaves.Add((reg, true, groups.Count, chrome));
+                        continue;
+                    }
+                }
+                else if (unspaced && InlineGapColumns(f, reg, groups, ms))
+                {
+                    groups = null;
                 }
 
                 // Clause labels in a hanging indent are read with their clause, not before or after all the text.
-                if (HangingClauses(f, strips, reg, groups, ms) is { } clauses)
+                if (groups is not null && HangingClauses(f, strips, reg, groups, ms) is { } clauses)
                 {
                     foreach (int[] clause in clauses)
                     {
@@ -517,12 +559,24 @@ internal static partial class ReadingOrder
                 groups = Partition(f, reg, false, LayoutParameters.BlockGapEm * ms);
                 if (groups is not null)
                 {
+                    if (unspaced)
+                    {
+                        groups = ColumnsOfListRuns(f, groups, ms);
+                    }
+
                     groups = MergeFieldCells(f, MergeColumnRuns(f, groups, ms), ms, standalone);
                 }
             }
             else if (!narrowCut)
             {
-                (groups, firstIsStandalone) = ChooseCut(f, reg, groups, ms);
+                if (unspaced && InfoboxFirst(f, groups))
+                {
+                    groups = [groups[1], groups[0]];
+                }
+                else
+                {
+                    (groups, firstIsStandalone) = ChooseCut(f, reg, groups, ms);
+                }
             }
 
             groups ??= SplitByLineKind(f, reg);
