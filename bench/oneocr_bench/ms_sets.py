@@ -124,12 +124,13 @@ def page_seed(base: int, name: str, i: int, attempt: int) -> int:
     return int(sha(f"{base}/{name}/{i}/{attempt}".encode())[:12], 16)
 
 
-def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, out: Path, r: ms.Renderer, corpus_cache: dict, book: FontBook) -> dict:
+def cut_set(name: str, lang: str, cat: str, count: int, base: int, split: str, out: Path, r: ms.Renderer, corpus_cache: dict, book: FontBook,
+            font_split: str | None = None) -> dict:
     L = LANGS[lang]
     if lang not in corpus_cache:
         corpus_cache[lang] = Corpus(L, split)
     corpus = corpus_cache[lang]
-    fonts_split = split
+    fonts_split = font_split or split
     if not book.candidates(L.group, split):
         # no font reserved for this cut: a calibration cut draws from the training fonts (dev fonts stay evaluation-only), the others reuse
         # the dev font; the manifest says which
@@ -205,7 +206,7 @@ def cut(a) -> None:
                 print(n, "done already", flush=True)  # a cut that was interrupted resumes at the next unfinished set
                 continue
             lang, cat = names[n]
-            m = cut_set(n, lang, cat, a.count, base, a.split, out / n, r, cache, book)
+            m = cut_set(n, lang, cat, a.count, base, a.split, out / n, r, cache, book, a.font_split)
             (out / n / "manifest.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
             manifest["sets"][n] = {k: m[k] for k in ("lang", "script", "category", "count", "font_split")}
             print(n, len(m["pages"]), flush=True)
@@ -282,6 +283,7 @@ def main() -> None:
     c.add_argument("--out", required=True)
     c.add_argument("--sets", nargs="*")
     c.add_argument("--count", type=int, default=30)
+    c.add_argument("--font-split", choices=["dev", "sealed", "calib", "train"], help="draw fonts from this split while the texts come from --split (a calibration cut that looks like the dev pages)")
     c.set_defaults(f=cut)
     o = sub.add_parser("overlap")
     o.add_argument("dir_a")
