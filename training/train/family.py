@@ -125,7 +125,9 @@ def main() -> None:
     side = {**side, "out_h": height}
 
     root = Path(dc["root"])
-    dirs = [(d, int(dc.get("repeat", {}).get(name, 1))) for name in dc["train_sets"] for d in expand_pack_dirs(root, name)]
+    dirs = [(d, int(dc.get("repeat", {}).get(name, 1))) for name in dc.get("train_sets", []) for d in expand_pack_dirs(root, name)]
+    for extra in dc.get("extra_packs", []):  # further pack roots (a fine-tune adds its new sets to a replay of the old ones)
+        dirs += [(d, int(extra.get("repeat", {}).get(name, 1))) for name in extra["sets"] for d in expand_pack_dirs(Path(extra["root"]), name)]
     train = MultiPackSet(dirs, charset, visual=bool(dc.get("visual_order")))
     nat = None
     if dc.get("natural"):  # browser-rendered packs: read as they are (no GPU degradation), a fixed share of every batch
@@ -135,6 +137,8 @@ def main() -> None:
     nat_batch = int(dc["natural"]["batch"]) if nat else 0
     dev_sets = {lang: DevSet(Path(dc["dev_root"]) / lang, charset, height) for lang in dc["dev_langs"]}
     web_dev = {lang: DevSet(Path(dc["dev_web_root"]) / lang, charset, height) for lang in dc["dev_langs"]} if dc.get("dev_web_root") else {}
+    extra_dev = {name: DevSet(Path(p), charset, height) for name, p in dc.get("extra_dev", {}).items()}  # annotated-text check sets, in the selection
+    dev_sets.update(extra_dev)
     if not dc.get("visual_order"):  # dev lines are scored against the label convention the model was trained on
         for d in dev_sets.values():
             d.texts = d.logical
@@ -228,6 +232,10 @@ def main() -> None:
         for g in opt.param_groups:
             g["lr"] = lr_at(step, tc)
         model.train()
+        if tc.get("freeze_bn"):  # a model started from a container has its batch norms folded away (identity statistics): keep them fixed
+            for mod in model.modules():
+                if isinstance(mod, torch.nn.BatchNorm2d):
+                    mod.eval()
         opt.zero_grad(set_to_none=True)
         cut = [round(len(imgs) * k / accum) for k in range(accum + 1)]
         loss_sum = 0.0
@@ -255,12 +263,16 @@ def main() -> None:
             run_loss, run_n = 0.0, 0
         if step % tc["eval_every"] == 0 or step == tc["steps"]:
             res = {lang: evaluate_dev(model, d, charset, dev, limit=tc.get("eval_lines", 600)) for lang, d in dev_sets.items()}
-            score = float(np.mean([r["cer"] for r in res.values()]))
+            plain = [r["cer"] for k, r in res.items() if k not in extra_dev]
+            annot = [r["cer"] for k, r in res.items() if k in extra_dev]
+            score = float(np.mean(plain))
             rec = {"step": step, "dev": {k: round(v["cer"], 5) for k, v in res.items()}}
             if web_dev:  # selection weighs the synthetic dev crops and the browser-rendered ones equally
                 wres = {lang: evaluate_dev(model, d, charset, dev, limit=tc.get("eval_lines", 600)) for lang, d in web_dev.items()}
                 rec["dev_web"] = {k: round(v["cer"], 5) for k, v in wres.items()}
                 score = 0.5 * (score + float(np.mean([r["cer"] for r in wres.values()])))
+            if annot:  # plain and annotated text weigh the same
+                score += float(np.mean(annot))
             emit({**rec, "dev_cer": score})
             if score < best:  # selected on dev lines only
                 best = score
