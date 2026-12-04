@@ -62,7 +62,7 @@ the one-liner. The rest is opt-in:
 | Package | What it adds |
 |---|---|
 | `RecursiveAI.OneOcr` | Local OCR, the page model and `oneocr.page` JSON, local Markdown, invoice / receipt / custom extraction (inference). No networking code. |
-| `RecursiveAI.OneOcr.Models` | The recognizer, page detector and word model, embedded and checked against their SHA-256 pins on every load. |
+| `RecursiveAI.OneOcr.Models` | The Latin/Greek/Cyrillic recognizer, page detector, word models and script identifier, embedded and checked against their SHA-256 pins on every load. |
 | `RecursiveAI.OneOcr.Models.Documents` | The invoice and receipt extraction model. |
 | `RecursiveAI.OneOcr.Models.Cjk` | Recognizer for Chinese (Simplified and Traditional), Japanese and Korean, horizontal and vertical (18.5 MB). |
 | `RecursiveAI.OneOcr.Models.Arabic` | Recognizer for Arabic, Persian and Urdu (4.7 MB). |
@@ -89,7 +89,8 @@ Target framework `net10.0`. Namespaces: `OneOcr` (core), `OneOcr.Documents`, `On
 
 Dependencies, all the .NET libraries of the same family and nothing else: `RecursiveAI.OneOcr` needs `RecursiveAI.OneImage` 1.10.4 or later
 (and `.Models`); `RecursiveAI.OneOcr.Pdf` needs `RecursiveAI.OnePdf` 1.25.0 and `RecursiveAI.OneImage.Pdf` 1.10.4; `.Llm`, `.Training` and
-`.Models.Documents` need only the packages above. The tool carries its assemblies. Moving from Tesseract? See the
+`.Models.Documents` need only the packages above; `.Models.Cjk`, `.Models.Arabic`, `.Models.Hebrew` and `.Models.Indic` hold only a
+model file and need only `RecursiveAI.OneOcr`. The tool carries its assemblies. Moving from Tesseract? See the
 [migration guide](docs/migrating-from-tesseract.md).
 
 ## Quick start
@@ -441,7 +442,7 @@ OcrPage japanese = Image.Load("scan.png").Ocr(engine, new OcrOptions { Languages
 ```
 
 - **Which recognizer reads a line.** A small script identifier (`script-id-v1`, 320 KB, in `.Models`) votes over the page
-  first. A page it calls Latin is read exactly as with no family installed, at the same cost; a page of another script is
+  first. A page it calls Latin is read exactly as with no family installed (the vote itself costs time, see Cost below); a page of another script is
   routed line by line, and a line of another script on a Latin page (a Chinese abstract, an Arabic address) is still read by
   its own recognizer once that recognizer confirms it. `OcrOptions.Languages` (BCP 47 tags) replaces the vote.
 - **Order.** Right-to-left lines are put in logical order (Unicode bidirectional algorithm, digits and Latin runs kept in
