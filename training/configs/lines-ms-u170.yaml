@@ -9,6 +9,7 @@ charsets: {indic: data/charset-indic-v1.txt}
 mixes:
   train: {book: 0.55, numbers: 0.12, mixed: 0.15, uniform: 0.12, short: 0.06}
   rare: {uniform: 0.7, symbols: 0.25, short: 0.05}
+  focus2: {book: 0.20, confwords: 0.30, conjuncts: 0.25, syllables: 0.05, numbers: 0.04, mixed: 0.08, short: 0.04, uniform: 0.04}
   focus: {book: 0.25, hardwords: 0.30, syllables: 0.20, numbers: 0.04, mixed: 0.10, short: 0.06, uniform: 0.05}
 sets:
   te_focus:
@@ -137,3 +138,21 @@ sets:
     fonts: train
     texts: train
     mix: rare
+  te_focus2:
+    lang: te
+    n: 60000
+    fonts: train
+    texts: train
+    mix: focus2
+  kn_focus2:
+    lang: kn
+    n: 60000
+    fonts: train
+    texts: train
+    mix: focus2
+  gu_focus2:
+    lang: gu
+    n: 60000
+    fonts: train
+    texts: train
+    mix: focus2

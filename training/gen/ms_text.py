@@ -220,52 +220,67 @@ BRAHMIC = {
 }
 
 
-def hardness(word: str, lang_code: str) -> float:
+# Consonants a Telugu, Kannada or Gujarati recognizer swaps for one another in the small second form a conjunct draws under or after the first
+# (aspirated for plain stops, dentals for look-alike letters). They were read off the page-level error pairs of the pre-fine-tune recognizer on
+# dev pages; lines that put them in the second position of a conjunct are drawn more often.
+CONFUSABLE = {
+    "te": "ధథదతభబఫపఛచనసగలణయశవ",
+    "kn": "ನಸಧದಥಲಟಯಕವತರ",
+    "gu": "ધદઘચરજળ",
+}
+
+
+def hardness(word: str, lang_code: str, confusable: bool = False) -> float:
     """How many of the marks that get dropped or garbled a word carries: conjunct links count 2, vowel signs 1, anusvara-like signs 1.5."""
     spec = BRAHMIC.get(lang_code)
     if not spec:
         return 0.0
     _, signs, virama, nasal = spec
     sg, ns = {chr(c) for c in signs}, {chr(c) for c in nasal}
-    return sum(2.0 if c == chr(virama) else 1.0 if c in sg else 1.5 if c in ns else 0.0 for c in word)
+    conf = CONFUSABLE.get(lang_code, "") if confusable else ""
+    score = sum(2.0 if c == chr(virama) else 1.0 if c in sg else 1.5 if c in ns else 0.0 for c in word)
+    return score + sum(3.0 for a, b in zip(word, word[1:]) if a == chr(virama) and b in conf)  # a confusable second form: the hard case
 
 
-def word_table(corpus: "Corpus") -> tuple[list[str], list[float]]:
+def word_table(corpus: "Corpus", confusable: bool = False) -> tuple[list[str], list[float]]:
     """Distinct words of the corpus split with the cumulative hardness weights (built once per corpus)."""
-    t = getattr(corpus, "_words", None)
+    attr = "_words_conf" if confusable else "_words"
+    t = getattr(corpus, attr, None)
     if t is None:
         seen = sorted({w for p in corpus.paras for w in p.split(" ") if 1 < len(w) <= 24 and all(c in corpus.charset for c in w)})
-        words = [w for w in seen if hardness(w, corpus.lang.code) > 0]
+        words = [w for w in seen if hardness(w, corpus.lang.code, confusable) > 0]
         cum, acc = [], 0.0
         for w in words:
-            acc += hardness(w, corpus.lang.code) ** 1.5  # heavier words are drawn more often, but not only the heaviest
+            acc += hardness(w, corpus.lang.code, confusable) ** 1.5  # heavier words are drawn more often, but not only the heaviest
             cum.append(acc)
-        t = corpus._words = (words, cum)
+        t = (words, cum)
+        setattr(corpus, attr, t)
     return t
 
 
-def hard_words_text(rng: random.Random, corpus: Corpus) -> str:
+def hard_words_text(rng: random.Random, corpus: Corpus, confusable: bool = False) -> str:
     import bisect
 
-    words, cum = word_table(corpus)
+    words, cum = word_table(corpus, confusable)
     if not words:
         return window(rng, rng.choice(corpus.paras), corpus.lang)
     n = rng.randint(1, 4)
     return " ".join(words[min(bisect.bisect(cum, rng.random() * cum[-1]), len(words) - 1)] for _ in range(n))
 
 
-def syllable_text(rng: random.Random, corpus: Corpus) -> str:
+def syllable_text(rng: random.Random, corpus: Corpus, bias: float = 0.0) -> str:
     """Random orthographic syllables built from the script's own rules: the stacks and sign combinations that prose rarely shows often enough."""
     cons, signs, virama, nasal = BRAHMIC[corpus.lang.code]
     cons = [chr(c) for c in cons if chr(c) in corpus.charset]
     signs = [chr(c) for c in signs if chr(c) in corpus.charset]
     nasal = [chr(c) for c in nasal if chr(c) in corpus.charset]
     v = chr(virama)
+    conf = [c for c in CONFUSABLE.get(corpus.lang.code, "") if c in corpus.charset]
 
     def syllable() -> str:
         s = rng.choice(cons)
-        for _ in range(rng.choices([0, 1, 2], [0.45, 0.45, 0.10])[0]):  # conjunct links
-            s += v + rng.choice(cons)
+        for _ in range(rng.choices([0, 1, 2], [0.45, 0.45, 0.10])[0] if not bias else rng.choices([1, 2], [0.85, 0.15])[0]):  # conjunct links
+            s += v + (rng.choice(conf) if bias and conf and rng.random() < bias else rng.choice(cons))
         if rng.random() < 0.8:
             s += rng.choice(signs)
         if rng.random() < 0.3:
@@ -294,8 +309,12 @@ def sample_line(rng: random.Random, corpus: Corpus, mix: dict[str, float]) -> tu
         t = symbols_text(rng, corpus)
     elif kind == "hardwords":
         t = hard_words_text(rng, corpus)
+    elif kind == "confwords":
+        t = hard_words_text(rng, corpus, confusable=True)
     elif kind == "syllables":
         t = syllable_text(rng, corpus)
+    elif kind == "conjuncts":
+        t = syllable_text(rng, corpus, bias=0.8)
     elif kind == "short":
         t = " ".join(para.split(" ")[: rng.randint(1, 2)]) if lang.spaced else para[: rng.randint(1, 4)]
     else:
