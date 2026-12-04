@@ -126,6 +126,28 @@ internal static class MsRun
 
                 File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));
                 WriteSidecar(Path.Combine(outDir, id + ".json"), page);
+                if (o.ContainsKey("layoutdump"))
+                {
+                    // --layoutdump 1: <id>.layout.tsv lists every line with its block, table flag and box, in reading order.
+                    var sb = new StringBuilder();
+                    int bi = 0;
+                    foreach (OcrBlock block in page.Blocks)
+                    {
+                        foreach (OcrLine line in block.Lines)
+                        {
+                            sb.Append(string.Create(CultureInfo.InvariantCulture, $"{bi}\t{(block.IsTable ? 'T' : 'B')}\t{line.Box.Left:F0}\t{line.Box.Top:F0}\t{line.Box.Right:F0}\t{line.Box.Bottom:F0}\t{line.Text}\n"));
+                        }
+
+                        bi++;
+                    }
+
+                    foreach (OcrTable t in page.Tables)
+                    {
+                        sb.Append(string.Create(CultureInfo.InvariantCulture, $"#table\t{t.Rows}x{t.Columns}\t{t.Confidence:F2}\t{t.Cells.Count}\n"));
+                    }
+
+                    File.WriteAllText(Path.Combine(outDir, id + ".layout.tsv"), sb.ToString(), new UTF8Encoding(false));
+                }
             }
 
             if (times.Count > 0)
