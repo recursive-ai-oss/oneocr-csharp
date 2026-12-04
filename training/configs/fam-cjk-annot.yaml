@@ -1,7 +1,7 @@
 # CJK recognizer fine-tune for text set with a pronunciation guide (bopomofo, pinyin, furigana), continued from the released CJK model.
 # The starting checkpoint is made from the released container (export/container_to_checkpoint.py), so batch norm stays frozen (train.freeze_bn).
 # New data (configs/lines-annot-v1.yaml): HTML ruby in Chromium and an annotated font, horizontal and vertical, label = base text only; replayed
-# against a re-render of the plain CJK sets (configs/lines-ms-v1.yaml, first lines of each set, same per-line seeds) so plain text is not forgotten.
+# against a re-render of the plain CJK sets (configs/lines-ms-v1.yaml, 72k + 24k rare lines per language, the same per-line seeds) so plain text is not forgotten.
 # Selection: the plain dev crops plus held-out annotated crops (dev fonts and articles; Bpmf Huninn never trains), weighted equally.
 # ${ONEOCR_START} the starting checkpoint, ${ONEOCR_PLAIN} the replay packs, ${ONEOCR_ANNOT} the annotated packs, ${ONEOCR_STATE} the state directory.
 name: fam-cjk-annot
@@ -35,10 +35,10 @@ data:
     huninn-zh-Hant: ${ONEOCR_STATE}/dev/huninn/zh-Hant
 run_dir: ${ONEOCR_STATE}/runs/fam-cjk-annot
 train:
-  steps: 14000
+  steps: 15000
   batch: 96
   accum: 4
-  lr: 0.0003
+  lr: 0.0002
   warmup: 300
   weight_decay: 0.01
   freeze_bn: true

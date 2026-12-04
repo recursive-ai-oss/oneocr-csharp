@@ -13,7 +13,7 @@ sets:
   ruby_zhhans_train:
     kind: ruby
     lang: zh-Hans
-    n: 20000
+    n: 30000
     fonts: train
     texts: train
     mix: annot
@@ -22,7 +22,7 @@ sets:
   ruby_zhhant_train:
     kind: ruby
     lang: zh-Hant
-    n: 20000
+    n: 30000
     fonts: train
     texts: train
     mix: annot
@@ -31,7 +31,7 @@ sets:
   ruby_ja_train:
     kind: ruby
     lang: ja
-    n: 30000
+    n: 40000
     fonts: train
     texts: train
     mix: annot
@@ -39,7 +39,7 @@ sets:
     vertical: 0.35
   bpmf_zhhant_train:
     lang: zh-Hant
-    n: 20000
+    n: 25000
     fonts: train
     texts: train
     mix: annot
