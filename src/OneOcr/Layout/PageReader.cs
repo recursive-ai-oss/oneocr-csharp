@@ -66,7 +66,9 @@ internal static partial class PageReader
             // routes its lines to the families and gets columns of vertical text, joined line pieces and marks around lines.
             first ??= detector.Detect(gray.AsSpan(0, checked(width * height)), width, height, pixelPool, resizers, degree, cancellationToken);
             var seen = new ScriptRouting.ProbeResult();
+            long voteClock = StageClock.Start();
             Probe(routing.AsProbe(seen));
+            StageClock.Stop("v0 vote total", voteClock);
             scripts = seen.NonLatin;
             ScriptRouting.VoteLog?.Invoke(seen.OtherWeight, seen.TotalWeight, seen.DecisiveLines, seen.Lines);
             routing = scripts ? routing.Restricted(seen) : routing.LatinOnly();
@@ -79,15 +81,21 @@ internal static partial class PageReader
                 // so the probe works on a copy.
                 Gray8[] copy = pixelPool.Rent(checked((long)width * height));
                 gray.AsSpan(0, width * height).CopyTo(copy);
+                long locateClock = StageClock.Start();
                 LocatedPage probed = DetectorLines.Locate(detector, copy, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: true);
+                StageClock.Stop("v1 vote locate", locateClock);
                 try
                 {
+                    long tablesClock = StageClock.Start();
                     List<RuleGrid> grids = FindGrids(probed.Gray, probed.Width, probed.Height, degree, (probed.Threshold, probed.InkIsBright));
                     List<StripLine> split = TableStructure.SplitStrips(
                         probed.Strips, grids, PixelSpans.AsBytes(probed.Gray.AsSpan(0, probed.Width * probed.Height)), probed.Width, probed.Height, probed.Threshold, probed.InkIsBright);
+                    StageClock.Stop("v2 vote table rules", tablesClock);
+                    long readClock = StageClock.Start();
                     ReadStrips(
                         recognizer, limits, pixelPool, resizers, probed.Gray, probed.Width, probed.Height, split, probed.Threshold, probed.InkIsBright,
                         probed.Regions, probed.Notes, grids, pageIndex, dpi, degree, false, null, false, false, false, cancellationToken, probe);
+                    StageClock.Stop("v3 vote crops+identify+confirm", readClock);
                 }
                 finally
                 {
@@ -759,6 +767,7 @@ internal static partial class PageReader
             else
             {
                 // On a page of other scripts the marks the detector cut from lines are large in absolute terms; see the rule.
+                junkWords += JunkFilter.DropSlivers(read, junk);
                 junkWords += JunkFilter.DropSmallOnOtherScriptPage(read, junk);
                 var latinOnly = new OrderStrip?[read.Length];
                 for (int i = 0; i < read.Length; i++)
@@ -766,7 +775,7 @@ internal static partial class PageReader
                     latinOnly[i] = read[i] is { NonLatin: true } ? null : read[i];
                 }
 
-                junkWords = JunkFilter.Apply(latinOnly, junk, recognizer.WordFrequencies, out accentWords);
+                junkWords += JunkFilter.Apply(latinOnly, junk, recognizer.WordFrequencies, out accentWords);
                 for (int i = 0; i < read.Length; i++)
                 {
                     if (read[i] is not { NonLatin: true })
