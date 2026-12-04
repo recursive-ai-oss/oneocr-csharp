@@ -215,6 +215,10 @@ def main() -> None:
             nl = nw.tolist()
             for k in range(nx.shape[0]):
                 im = nx[k : k + 1, :, :, : int(nl[k])].float()
+                if im.shape[2] != height:  # packs are 48 px high; the model may read fewer rows (antialiased bicubic, as the dev crops are scaled)
+                    nw_ = max(8, round(im.shape[3] * height / im.shape[2]))
+                    im = F.interpolate(im, size=(height, nw_), mode="bicubic", antialias=True, align_corners=False)
+                    nl[k] = nw_
                 if gen_py.random() < 0.5:  # mild contrast/brightness variation on top of the browser's own rendering
                     a, b = gen_py.uniform(0.7, 1.0), gen_py.uniform(-10, 10)
                     im = (im - 128.0) * a + 128.0 + b
