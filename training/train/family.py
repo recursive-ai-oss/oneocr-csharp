@@ -56,7 +56,7 @@ class MultiPackSet:
 
     epoch_batches = LineSet.epoch_batches
 
-    def __init__(self, dirs: list[tuple[Path, int]], charset: list[str], visual: bool, natural: bool = False):
+    def __init__(self, dirs: list[tuple[Path, int]], charset: list[str], visual: bool, natural: bool = False, max_width: int | None = None):
         self.natural = natural
         index = {c: i for i, c in enumerate(charset)}
         self.mms: list[np.memmap] = []
@@ -71,6 +71,9 @@ class MultiPackSet:
             self.mms.append(np.memmap(d / "clean.u8", dtype=np.uint8, mode="r"))
             self.packs.append({"dir": d.name, "lines": len(rows), "repeat": repeat, "labels_sha256": sha256_file(d / "labels.jsonl")})
             for k, r in enumerate(rows):
+                if max_width and r["w"] > max_width:  # a wide line makes every batch it lands in large; the GPU may be shared
+                    dropped += 1
+                    continue
                 text = reorder(r["text"], bool(r.get("rtl"))) if visual else r["text"]
                 try:
                     tgt = [index[c] for c in text]
@@ -128,12 +131,12 @@ def main() -> None:
     dirs = [(d, int(dc.get("repeat", {}).get(name, 1))) for name in dc.get("train_sets", []) for d in expand_pack_dirs(root, name)]
     for extra in dc.get("extra_packs", []):  # further pack roots (a fine-tune adds its new sets to a replay of the old ones)
         dirs += [(d, int(extra.get("repeat", {}).get(name, 1))) for name in extra["sets"] for d in expand_pack_dirs(Path(extra["root"]), name)]
-    train = MultiPackSet(dirs, charset, visual=bool(dc.get("visual_order")))
+    train = MultiPackSet(dirs, charset, visual=bool(dc.get("visual_order")), max_width=dc.get("max_width"))
     nat = None
     if dc.get("natural"):  # browser-rendered packs: read as they are (no GPU degradation), a fixed share of every batch
         nc = dc["natural"]
         ndirs = [(d, 1) for name in nc["sets"] for d in expand_pack_dirs(Path(nc["root"]), name)]
-        nat = MultiPackSet(ndirs, charset, visual=bool(dc.get("visual_order")), natural=True)
+        nat = MultiPackSet(ndirs, charset, visual=bool(dc.get("visual_order")), natural=True, max_width=dc.get("max_width"))
     nat_batch = int(dc["natural"]["batch"]) if nat else 0
     dev_sets = {lang: DevSet(Path(dc["dev_root"]) / lang, charset, height) for lang in dc["dev_langs"]}
     web_dev = {lang: DevSet(Path(dc["dev_web_root"]) / lang, charset, height) for lang in dc["dev_langs"]} if dc.get("dev_web_root") else {}
@@ -142,7 +145,7 @@ def main() -> None:
     if not dc.get("visual_order"):  # dev lines are scored against the label convention the model was trained on
         for d in dev_sets.values():
             d.texts = d.logical
-    print(f"{len(train)} training lines ({train.dropped} dropped for out-of-charset), {params / 1e6:.2f}M parameters, "
+    print(f"{len(train)} training lines ({train.dropped} dropped for out-of-charset or width), {params / 1e6:.2f}M parameters, "
           f"dev {sum(len(d) for d in dev_sets.values())}", flush=True)
 
     main_batch = tc["batch"]

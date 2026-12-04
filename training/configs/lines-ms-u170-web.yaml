@@ -1,0 +1,40 @@
+# Web-style Indic lines: Chromium-laid-out paragraphs of training-split articles in training-split fonts, one crop per rendered line (gen/ms_web_lines.py).
+name: lines-ms-u170-web
+seed: 20263171
+sets:
+  te_web:
+    lang: te
+    pages: 900
+    lines_per_page: 20
+    fonts: train
+    texts: train
+  kn_web:
+    lang: kn
+    pages: 900
+    lines_per_page: 20
+    fonts: train
+    texts: train
+  gu_web:
+    lang: gu
+    pages: 900
+    lines_per_page: 20
+    fonts: train
+    texts: train
+  te_webdev:
+    lang: te
+    pages: 90
+    lines_per_page: 12
+    fonts: dev
+    texts: dev
+  kn_webdev:
+    lang: kn
+    pages: 90
+    lines_per_page: 12
+    fonts: dev
+    texts: dev
+  gu_webdev:
+    lang: gu
+    pages: 90
+    lines_per_page: 12
+    fonts: dev
+    texts: dev

@@ -1,0 +1,41 @@
+# Second Indic fine-tune stage (adds conjunct-focused lines whose second consonant is one the first stage still swaps): starts from the shipped Indic recognizer's checkpoint (our own weights) and trains on syllable-weighted Telugu,
+# Kannada and Gujarati lines, Chromium-rendered web lines of the same languages, and a replay of all nine scripts so the others do not regress.
+# Labels: exact truth from the renderer only. Selection on dev lines (dev fonts, dev articles) only, mean line CER over the nine languages.
+# Run in resumable chunks: uv run python -m train.family configs/fam-indic-ft2.yaml --until STEP
+name: fam-indic-ft2
+seed: 1703
+family: indic
+charset: data/charset-indic-v1.txt
+init_from: ${ONEOCR_INDIC_INIT}  # the first stage's final checkpoint
+model:
+  input_height: 48
+  conv:
+    - {out: 48, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 96, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 256, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 256, kernel: [3, 3], padding: [0, 1], pool: null}
+  lstm: {hidden: 256, layers: 2}
+data:
+  root: ${HOME}/oneocr/u170/lines
+  train_sets: [te_focus2, kn_focus2, gu_focus2, te_focus, kn_focus, gu_focus, te_web, kn_web, gu_web,
+               hi_replay, bn_replay, ta_replay, te_replay, gu_replay, pa_replay, kn_replay, ml_replay, or_replay,
+               hi_rarereplay, bn_rarereplay, ta_rarereplay, te_rarereplay, gu_rarereplay, pa_rarereplay, kn_rarereplay, ml_rarereplay, or_rarereplay]
+  repeat: {te_web: 2, kn_web: 2, gu_web: 2}
+  visual_order: false
+  max_width: 2400
+  dev_root: ${HOME}/oneocr/u170/dev/indic
+  dev_langs: [hi, bn, ta, te, gu, pa, kn, ml, or]
+run_dir: ${HOME}/oneocr/u170/runs/fam-indic-ft2
+train:
+  steps: 8000
+  batch: 128
+  accum: 4  # micro-batches of 32: the GPU is shared and web lines are wide
+  lr: 0.0002
+  warmup: 200
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 1000
+  ckpt_every: 1000
+  eval_lines: 500
