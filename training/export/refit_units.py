@@ -60,6 +60,23 @@ def report(rows: list[dict], curves: dict) -> dict:
         raw = np.array([r["raw"] for r in g])
         cal = np.array([apply_map(r["raw"], curves[r["script"]]) if r["script"] in curves else r["raw"] for r in g])
         out[name] = {"units": len(g), "accuracy": float(ok.mean()), "mean_raw": float(raw.mean()), "ece_raw": ece(raw, ok), "ece": ece(cal, ok)}
+        if all("conf" in r for r in g):  # the curve the units were read with (the parent container's), for a before/after on the same units
+            out[name]["ece_parent"] = ece(np.array([r["conf"] for r in g]), ok)
+    return out
+
+
+def by_kind(rows: list[dict], curves: dict) -> dict:
+    """ECE per script and per kind (horizontal, vertical) on the same units, fitted curve beside the curve the units were read with."""
+    out = {}
+    for key in sorted({r["script"] for r in rows}):
+        g = [r for r in rows if r["script"] == key]
+        if len(g) < 30:
+            continue
+        ok = np.array([r["exact"] for r in g], dtype=float)
+        cal = np.array([apply_map(r["raw"], curves[key]) if key in curves else r["raw"] for r in g])
+        out[key] = {"units": len(g), "accuracy": float(ok.mean()), "ece": ece(cal, ok)}
+        if all("conf" in r for r in g):
+            out[key]["ece_parent"] = ece(np.array([r["conf"] for r in g]), ok)
     return out
 
 
@@ -81,6 +98,7 @@ def main() -> None:
     test_rows = [r for r in rows if (r["set"], r["page"]) in held]
     half = fit(fit_rows, scripts)
     rep = {"split_half": {"fit_pages": len(pages) - len(held), "held_pages": len(held), "held_out": report(test_rows, half)}}
+    rep["split_half"]["held_out_by_script"] = by_kind(test_rows, half)
     curves = fit(rows, scripts)
     rep["full_fit_in_sample"] = report(rows, curves)
     fmt, manifest, body = _split(Path(a.src).read_bytes())
