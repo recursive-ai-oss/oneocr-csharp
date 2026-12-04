@@ -1,0 +1,37 @@
+# Browser-rendered Arabic-script lines (gen/web_ms_lines.py). `_train` is the recognizer's web share, `_dev` the selection set
+# (development fonts and articles the train set never touches), `_calib` the calibration set (own articles, development fonts).
+# Render with: uv run python -m gen.web_ms_lines configs/web-ms-lines.yaml OUT [SET ...]
+name: web-ms-lines
+seed: 20269001
+shard: 20000
+rows_per_page: 40
+expected_keep: 0.85           # share of rows that survive the read-back and ink checks (sets the page count)
+page_width: 1800              # css px
+max_width: 1600               # px at the 48 px output height
+min_ink_h: 5                  # device px
+dpr: [1, 1, 1, 1, 1.25, 1.5, 1.5, 2, 2]
+aa: { grayscale: 0.65, subpixel: 0.35 }
+# body and caption sizes of real pages; small sizes at DPR 1 are where one-pixel dots disappear
+css_px: [10, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 18, 20, 22, 24, 28]
+themes: { light: 0.82, dark: 0.10, mid: 0.05, brand: 0.03 }
+contrast: [2.5, 17.0]
+tint_ink: 0.15
+p_weight_variety: 0.3
+p_underline: 0.05
+pad_y: [2, 10]
+pad_x: [4, 24]
+gap_y: [0, 6]
+p_rule: 0.15
+p_broad: 0.12
+mixes:
+  web: {book: 0.62, mixed: 0.14, numbers: 0.08, short: 0.12, uniform: 0.04}
+sets:
+  ar_webtrain: {lang: ar, exclude_families: [notonastaliqurdu], n: 60000, fonts: train, texts: train, mix: web}
+  fa_webtrain: {lang: fa, exclude_families: [notonastaliqurdu], n: 50000, fonts: train, texts: train, mix: web}
+  ur_webtrain: {lang: ur, n: 40000, fonts: train, texts: train, mix: web}
+  ar_webdev: {lang: ar, exclude_families: [notonastaliqurdu], n: 1500, fonts: dev, texts: dev, mix: web}
+  fa_webdev: {lang: fa, exclude_families: [notonastaliqurdu], n: 1500, fonts: dev, texts: dev, mix: web}
+  ur_webdev: {lang: ur, n: 1500, fonts: dev, texts: dev, mix: web}
+  ar_webcalib: {lang: ar, exclude_families: [notonastaliqurdu], n: 3000, fonts: dev, texts: calib, mix: web}
+  fa_webcalib: {lang: fa, exclude_families: [notonastaliqurdu], n: 3000, fonts: dev, texts: calib, mix: web}
+  ur_webcalib: {lang: ur, n: 3000, fonts: dev, texts: calib, mix: web}
