@@ -113,6 +113,16 @@ def check(path: Path, short: str, version: str, repo_root: Path):
                     fail(name, f"missing {need}")
         elif not any(n.startswith("tools/net10.0/any/") and n.endswith("OneOcr.Tool.dll") for n in names):
             fail(name, "no tool assembly")
+        else:
+            # The tool must run on any newer .NET: roll forward across major versions and ask for the .0 patch, not the SDK's.
+            configs = [n for n in names if n.startswith("tools/net10.0/any/") and n.endswith(".runtimeconfig.json")]
+            if not configs:
+                fail(name, "no runtimeconfig.json")
+            for c in configs:
+                opts = json.loads(z.read(c)).get("runtimeOptions", {})
+                fw = opts.get("framework") or (opts.get("frameworks") or [{}])[0]
+                if opts.get("rollForward") != "Major" or not re.fullmatch(r"\d+\.0\.0", fw.get("version", "")):
+                    fail(name, f"{c}: needs rollForward Major and an X.0.0 framework version, has {opts.get('rollForward')} {fw.get('version')}")
         if "README.md" in names:
             readme = z.read("README.md").decode("utf-8")
             if len(readme) < 200 or (PREFIX + ("OneOcr.Models" if _is_family(short) else short) not in readme and short != "OneOcr.Tool"):

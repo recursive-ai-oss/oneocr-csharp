@@ -6,6 +6,13 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>oneocr</ToolCommandName>
     <PublishAot>true</PublishAot>
+    <!-- The tool runs on any newer .NET runtime. PublishAot would otherwise make the framework-dependent package ask for the SDK's
+         runtime patch as its minimum, so with no runtime identifier the package asks for 10.0.0. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <TargetLatestRuntimePatch>false</TargetLatestRuntimePatch>
   </PropertyGroup>
 
   <ItemGroup>
