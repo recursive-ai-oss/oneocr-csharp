@@ -682,6 +682,11 @@ page of other scripts with the rule above, so its lines in scripts nobody reads 
 `OCR115`) instead of coming out of the Latin recognizer as noise, and the angle search, which could only turn that noise, does not run. Otherwise
 the reading stands and the angle search runs as it always did. A call with `Languages` keeps the rule for languages (above).
 
+The same check runs on an engine that has some other recognizers and the identifier, for the scripts it still lacks, but only on a weak page whose reading
+holds nothing outside Latin, Greek and Cyrillic (a page that a family already read in its scripts is left as it was). On any weak page the orientation decision
+turned (it rests on a Latin reading, so it can stand a page of another script on its head) the page as it was given is voted as well, and when that vote says
+other scripts the page is read from the given orientation with the rule above.
+
 **`script` on words.** A word read by a family recognizer carries the ISO 15924 code of its dominant script (see the container spec for the rule);
 words of the Latin-family recognizer carry none. It is written only when set and read leniently (absent means unknown or Latin).
 

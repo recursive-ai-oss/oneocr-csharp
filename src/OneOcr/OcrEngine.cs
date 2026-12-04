@@ -799,9 +799,14 @@ public sealed class OcrEngine
         // instead of reading it as Latin noise; the identifier in the models package is asked, for pages the Latin recognizer reads poorly.
         IScriptIdentifier? identifier = _identifier;
         bool checkMissing = false;
-        if (identifier is null && _extras.Count == 0 && _detector is not null && languages is not { Count: > 0 })
+        if (_detector is not null && languages is not { Count: > 0 })
         {
-            identifier = BundledIdentifier.Get();
+            // An engine with some other recognizers is in the same position for the scripts it still lacks.
+            if (identifier is null && _extras.Count == 0)
+            {
+                identifier = BundledIdentifier.Get();
+            }
+
             checkMissing = identifier is not null;
         }
 
@@ -910,7 +915,7 @@ public sealed class OcrEngine
             StageTrace.MapBack(prepared.Frame);
             OcrPage finished = prepared.Finish(page);
             StageClock.Stop("9 frame map", t);
-            if (routing is { CheckingMissing: true } && _detector is not null && PageAngleSearch.IsWeak(finished, out _))
+            if (routing is { CheckingMissing: true } && _detector is not null && PageAngleSearch.IsWeak(finished, out _) && (routing.Families.Count == 1 || ReadsOnlyLatinFamily(finished)))
             {
                 // No recognizer for other scripts is installed, and the Latin recognizer reads this page poorly: ask the identifier whether the page is in a
                 // script it cannot read. If so the page is read again with the lines of those scripts left unread (a weak Latin reading of such lines is
@@ -925,6 +930,32 @@ public sealed class OcrEngine
                         first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing.Decided(seen));
                     finished = prepared.Finish(unread);
                     searchAngle = false;
+                }
+
+                if (finished.Orientation != 0)
+                {
+                    // The orientation decision rests on a Latin reading and can turn a page of another script upside down. The turned page then shows the
+                    // identifier lines it cannot name, so the page as it was given gets the vote too.
+                    PreparedPage given = PagePreparation.Prepare(gray, width, height, false, deskew, Seam, _limits, _pixels, degree, new OrientationEvidence(), cancellationToken);
+                    try
+                    {
+                        PageDetection? givenLook = given.Detection;
+                        ScriptRouting.ProbeResult seenGiven = PageReader.Vote(
+                            _recognizer, _limits, _pixels, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, ref givenLook, false, given.Level,
+                            routing.Voting(), cancellationToken);
+                        if (seenGiven.NonLatin)
+                        {
+                            OcrPage unreadGiven = PageReader.Read(
+                                _recognizer, _limits, _pixels, _masks, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, includeChars,
+                                givenLook, turn: false, null, cancellationToken, given.Level, junk, respace, digits, separators, routing.Decided(seenGiven));
+                            finished = given.Finish(unreadGiven);
+                            searchAngle = false;
+                        }
+                    }
+                    finally
+                    {
+                        given.Release();
+                    }
                 }
             }
 
@@ -942,6 +973,25 @@ public sealed class OcrEngine
         {
             prepared.Release();
         }
+    }
+
+    // Whether every letter on the page is Latin, Greek or Cyrillic: an engine with some other recognizers has nothing to look for on a page one of them
+    // already read in its scripts.
+    private static bool ReadsOnlyLatinFamily(OcrPage page)
+    {
+        foreach (OcrWord word in page.Words)
+        {
+            foreach (System.Text.Rune r in word.Text.EnumerateRunes())
+            {
+                string script = ScriptCodes.Of(r);
+                if (script != ScriptCodes.Common && Array.IndexOf(ScriptCodes.LatinFamily, script) < 0)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     // The reporting curves of the recognizers: the first one's for words it reads as Latin, Greek or Cyrillic, and each other recognizer's for

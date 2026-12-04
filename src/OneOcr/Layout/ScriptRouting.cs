@@ -444,7 +444,7 @@ internal sealed class ScriptRouting
             allowed[f] = wanted is null || Array.Exists(wanted, code => Covers(families[f], code));
         }
 
-        return new ScriptRouting(families, identifier, allowed, wanted, uncovered) { _missing = checkMissing && identifier is not null && !hasLanguages && extras.Count == 0 };
+        return new ScriptRouting(families, identifier, allowed, wanted, uncovered) { _missing = checkMissing && identifier is not null && !hasLanguages };
     }
 
     private static bool Covers(LineRecognizer family, string script) => family.Scripts.Contains(script);
