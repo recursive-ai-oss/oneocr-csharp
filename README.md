@@ -768,7 +768,7 @@ same format.
 | `cjk` 0.1.7 | Line recognizer: 12,419 classes (Han, kana, Hangul), horizontal and vertical lines, per-script calibration | wide CRNN, 9.2 M parameters | 18.5 MB | `.Models.Cjk` |
 | `arabic` 0.1.1 | Line recognizer: Arabic, Persian, Urdu (237 classes) | CRNN | 4.7 MB | `.Models.Arabic` |
 | `hebrew` 0.1.0 | Line recognizer: Hebrew, unpointed (168 classes) | CRNN | 4.7 MB | `.Models.Hebrew` |
-| `indic` 0.1.0 | Line recognizer: nine Indic scripts in one model (960 classes) | CRNN | 9.4 MB | `.Models.Indic` |
+| `indic` 0.1.1 | Line recognizer: nine Indic scripts in one model (960 classes) | CRNN | 9.4 MB | `.Models.Indic` |
 | `docextract-v0` | Invoice and receipt word tagger; [spec](docs/spec/docextract-v0.md) | character-CNN word embedding, 2-D position embedding, small transformer | about 4 MB | `.Models.Documents` |
 
 Training-data attributions and font licences are in
