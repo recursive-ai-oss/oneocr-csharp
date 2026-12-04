@@ -16,12 +16,48 @@ namespace OneOcr.Layout;
 /// </summary>
 internal static class ScriptLayout
 {
-    /// <summary>Whether a strip needs this treatment: it is vertical, or its words are mostly right to left.</summary>
+    /// <summary>
+    /// Whether the page needs this treatment: it has a vertical strip, or most of its horizontal strips that have letters are right to left
+    /// (strips of numbers and signs have no direction and do not vote). A page that
+    /// reads left to right with a stray right-to-left strip (grain or a mark that a recognizer of another script took for letters) is
+    /// arranged in the ordinary frame, which also reads its tables.
+    /// </summary>
     public static bool NeedsTransform(IReadOnlyList<OrderStrip> strips)
     {
+        int horizontal = 0, rtl = 0;
         foreach (OrderStrip s in strips)
         {
-            if (s.Vertical || IsRightToLeft(s.Words))
+            // A strip that read as nothing (the remnant of a table rule, a speck) says nothing about the page's direction.
+            if (!HasText(s.Words))
+            {
+                continue;
+            }
+
+            if (s.Vertical)
+            {
+                return true;
+            }
+
+            int direction = Direction(s.Words);
+            if (direction != 0)
+            {
+                horizontal++;
+            }
+
+            if (direction > 0)
+            {
+                rtl++;
+            }
+        }
+
+        return rtl * 2 > horizontal;
+    }
+
+    private static bool HasText(IReadOnlyList<OcrWord> words)
+    {
+        foreach (OcrWord w in words)
+        {
+            if (w.Text.Length > 0)
             {
                 return true;
             }
@@ -31,7 +67,10 @@ internal static class ScriptLayout
     }
 
     /// <summary>Whether the words, in logical order, form a right-to-left line: they hold more right-to-left letters than left-to-right ones.</summary>
-    public static bool IsRightToLeft(IReadOnlyList<OcrWord> words)
+    public static bool IsRightToLeft(IReadOnlyList<OcrWord> words) => Direction(words) > 0;
+
+    /// <summary>1 for a right-to-left line, -1 for a left-to-right one, 0 for a line with no letters of either kind (numbers, signs).</summary>
+    private static int Direction(IReadOnlyList<OcrWord> words)
     {
         int rtl = 0, ltr = 0;
         foreach (OcrWord w in words)
@@ -48,7 +87,7 @@ internal static class ScriptLayout
             }
         }
 
-        return rtl > ltr;
+        return rtl > ltr ? 1 : ltr > rtl ? -1 : 0;
     }
 
     private static (int Rtl, int Ltr) Count(string text)
@@ -75,7 +114,7 @@ internal static class ScriptLayout
     {
         var horizontal = new List<int>();
         var vertical = new List<int>();
-        int rtlStrips = 0;
+        int rtlStrips = 0, directed = 0;
         for (int i = 0; i < strips.Count; i++)
         {
             if (strips[i].Vertical)
@@ -85,16 +124,22 @@ internal static class ScriptLayout
             else
             {
                 horizontal.Add(i);
-                if (IsRightToLeft(strips[i].Words))
+                int direction = Direction(strips[i].Words);
+                if (direction != 0)
+                {
+                    directed++;
+                }
+
+                if (direction > 0)
                 {
                     rtlStrips++;
                 }
             }
         }
 
-        bool mirror = rtlStrips * 2 > horizontal.Count;
-        List<OrderBlock> a = ArrangeSubset(strips, horizontal, mirror ? Mirror(pageWidth) : null, cancellationToken);
-        List<OrderBlock> b = ArrangeSubset(strips, vertical, Turn(pageWidth), cancellationToken);
+        bool mirror = rtlStrips * 2 > directed;
+        List<OrderBlock> a = ArrangeSubset(strips, horizontal, mirror ? Mirror(pageWidth) : null, false, cancellationToken);
+        List<OrderBlock> b = ArrangeSubset(strips, vertical, Turn(pageWidth), true, cancellationToken);
         if (b.Count == 0)
         {
             return a;
@@ -138,7 +183,7 @@ internal static class ScriptLayout
     // A quarter turn counter-clockwise: x' = y, y' = width - x.
     private static Func<OcrBox, OcrBox> Turn(int width) => b => new OcrBox(b.Top, width - b.Right, b.Bottom, width - b.Left);
 
-    private static List<OrderBlock> ArrangeSubset(List<OrderStrip> all, List<int> indices, Func<OcrBox, OcrBox>? map, CancellationToken cancellationToken)
+    private static List<OrderBlock> ArrangeSubset(List<OrderStrip> all, List<int> indices, Func<OcrBox, OcrBox>? map, bool turned, CancellationToken cancellationToken)
     {
         if (indices.Count == 0)
         {
@@ -165,6 +210,29 @@ internal static class ScriptLayout
         }
 
         List<OrderBlock> blocks = ReadingOrder.Arrange(view, cancellationToken);
+        if (!turned)
+        {
+            // Horizontal lines (in the mirrored frame on a right-to-left page): tables without rules are read as on any other page. Their cells
+            // are numbered from the left of the analysis frame, which is the start of a right-to-left row; their boxes are mapped back.
+            blocks = TableStructure.Infer(blocks, [], null, null, wrapped: true);
+            if (map is not null)
+            {
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    if (blocks[i] is { Cells: { } cells } b)
+                    {
+                        var back = new List<OrderCell>(cells.Count);
+                        foreach (OrderCell c in cells)
+                        {
+                            back.Add(c with { Box = map(c.Box) });
+                        }
+
+                        blocks[i] = new OrderBlock { IsTable = b.IsTable, IsStandalone = b.IsStandalone, Columns = b.Columns, Lines = b.Lines, Cells = back, Rows = b.Rows, TableConfidence = b.TableConfidence };
+                    }
+                }
+            }
+        }
+
         foreach (OrderBlock block in blocks)
         {
             foreach (OrderLine line in block.Lines)
