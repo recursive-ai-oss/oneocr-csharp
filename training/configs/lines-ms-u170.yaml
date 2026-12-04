@@ -1,0 +1,139 @@
+# Indic fine-tune line sets (clean packs, degraded later on the GPU like every other pack). `_focus` sets draw te/kn/gu text weighted toward the
+# syllables the recognizer drops or garbles (conjunct stacks, vowel signs, anusvara and visarga: gen/ms_text.py hard_words / syllables kinds);
+# `_replay` sets keep the nine scripts as they were trained so the fine-tune does not forget them. Training split fonts and articles only.
+# Render with: uv run python -m gen.ms_lines configs/lines-ms-u170.yaml OUT [SET ...]
+name: lines-ms-u170
+seed: 20263170
+shard: 20000
+charsets: {indic: data/charset-indic-v1.txt}
+mixes:
+  train: {book: 0.55, numbers: 0.12, mixed: 0.15, uniform: 0.12, short: 0.06}
+  rare: {uniform: 0.7, symbols: 0.25, short: 0.05}
+  focus: {book: 0.25, hardwords: 0.30, syllables: 0.20, numbers: 0.04, mixed: 0.10, short: 0.06, uniform: 0.05}
+sets:
+  te_focus:
+    lang: te
+    n: 80000
+    fonts: train
+    texts: train
+    mix: focus
+  kn_focus:
+    lang: kn
+    n: 80000
+    fonts: train
+    texts: train
+    mix: focus
+  gu_focus:
+    lang: gu
+    n: 80000
+    fonts: train
+    texts: train
+    mix: focus
+  hi_replay:
+    lang: hi
+    n: 25000
+    fonts: train
+    texts: train
+    mix: train
+  hi_rarereplay:
+    lang: hi
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  bn_replay:
+    lang: bn
+    n: 25000
+    fonts: train
+    texts: train
+    mix: train
+  bn_rarereplay:
+    lang: bn
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  ta_replay:
+    lang: ta
+    n: 25000
+    fonts: train
+    texts: train
+    mix: train
+  ta_rarereplay:
+    lang: ta
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  te_replay:
+    lang: te
+    n: 15000
+    fonts: train
+    texts: train
+    mix: train
+  te_rarereplay:
+    lang: te
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  gu_replay:
+    lang: gu
+    n: 15000
+    fonts: train
+    texts: train
+    mix: train
+  gu_rarereplay:
+    lang: gu
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  pa_replay:
+    lang: pa
+    n: 25000
+    fonts: train
+    texts: train
+    mix: train
+  pa_rarereplay:
+    lang: pa
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  kn_replay:
+    lang: kn
+    n: 15000
+    fonts: train
+    texts: train
+    mix: train
+  kn_rarereplay:
+    lang: kn
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  ml_replay:
+    lang: ml
+    n: 25000
+    fonts: train
+    texts: train
+    mix: train
+  ml_rarereplay:
+    lang: ml
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare
+  or_replay:
+    lang: or
+    n: 25000
+    fonts: train
+    texts: train
+    mix: train
+  or_rarereplay:
+    lang: or
+    n: 4000
+    fonts: train
+    texts: train
+    mix: rare

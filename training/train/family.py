@@ -56,7 +56,7 @@ class MultiPackSet:
 
     epoch_batches = LineSet.epoch_batches
 
-    def __init__(self, dirs: list[tuple[Path, int]], charset: list[str], visual: bool):
+    def __init__(self, dirs: list[tuple[Path, int]], charset: list[str], visual: bool, max_width: int | None = None):
         index = {c: i for i, c in enumerate(charset)}
         self.mms: list[np.memmap] = []
         self.ref: list[tuple[int, int]] = []  # (pack, row) per line
@@ -70,6 +70,9 @@ class MultiPackSet:
             self.mms.append(np.memmap(d / "clean.u8", dtype=np.uint8, mode="r"))
             self.packs.append({"dir": d.name, "lines": len(rows), "repeat": repeat, "labels_sha256": sha256_file(d / "labels.jsonl")})
             for k, r in enumerate(rows):
+                if max_width and r["w"] > max_width:  # a wide line makes every batch it lands in large; the GPU may be shared
+                    dropped += 1
+                    continue
                 text = reorder(r["text"], bool(r.get("rtl"))) if visual else r["text"]
                 try:
                     tgt = [index[c] for c in text]
@@ -120,12 +123,12 @@ def main() -> None:
 
     root = Path(dc["root"])
     dirs = [(d, int(dc.get("repeat", {}).get(name, 1))) for name in dc["train_sets"] for d in expand_pack_dirs(root, name)]
-    train = MultiPackSet(dirs, charset, visual=bool(dc.get("visual_order")))
+    train = MultiPackSet(dirs, charset, visual=bool(dc.get("visual_order")), max_width=dc.get("max_width"))
     dev_sets = {lang: DevSet(Path(dc["dev_root"]) / lang, charset, height) for lang in dc["dev_langs"]}
     if not dc.get("visual_order"):  # dev lines are scored against the label convention the model was trained on
         for d in dev_sets.values():
             d.texts = d.logical
-    print(f"{len(train)} training lines ({train.dropped} dropped for out-of-charset), {params / 1e6:.2f}M parameters, "
+    print(f"{len(train)} training lines ({train.dropped} dropped for out-of-charset or width), {params / 1e6:.2f}M parameters, "
           f"dev {sum(len(d) for d in dev_sets.values())}", flush=True)
 
     main_batch = tc["batch"]

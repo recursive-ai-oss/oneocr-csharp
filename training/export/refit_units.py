@@ -88,6 +88,8 @@ def main() -> None:
     ap.add_argument("--version", default="0.1.2")
     ap.add_argument("--report")
     ap.add_argument("--scripts", default="Hani,Hira,Kana")
+    ap.add_argument("--member", default="calibration", choices=["calibration", "report_calibration"],
+                    help="report_calibration changes only the confidence a page reports, never its text (spec: model-container-v1)")
     a = ap.parse_args()
     rows = load(a.units)
     scripts = set(a.scripts.split(","))
@@ -102,7 +104,8 @@ def main() -> None:
     curves = fit(rows, scripts)
     rep["full_fit_in_sample"] = report(rows, curves)
     fmt, manifest, body = _split(Path(a.src).read_bytes())
-    manifest["calibration"]["scripts"].update(curves)
+    target = manifest.setdefault(a.member, {"raw": manifest["calibration"]["raw"], "scripts": {}}) if a.member != "calibration" else manifest["calibration"]
+    target["scripts"].update(curves)
     manifest["version"] = a.version
     new = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     out = bytearray(MAGIC + struct.pack("<II", fmt, len(new)) + new)

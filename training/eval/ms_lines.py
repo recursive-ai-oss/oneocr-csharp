@@ -41,17 +41,19 @@ def read_pack(d: Path) -> tuple[list[dict], np.memmap]:
     return rows, np.memmap(d / "clean.u8", dtype=np.uint8, mode="r")
 
 
-def materialize(packs: Path, out: Path, family: str, which: str, seed: int = 20262159) -> None:
+def materialize(packs: Path, out: Path, family: str, which: str, seed: int = 20262159, langs: set[str] | None = None) -> None:
     fam = FAMILIES[family]
     sides = yaml.safe_load((BASE / "configs/ms-degrade.yaml").read_text(encoding="utf-8"))["gpu_degrade"]
     for lang, prefix in fam["langs"].items():
+        if langs and lang not in langs:
+            continue
         li = LANG_ORDER.index(lang)
         rows, mm = read_pack(packs / f"{prefix}_{which}")
         d = out / lang
         (d / "images").mkdir(parents=True, exist_ok=True)
         g = torch.Generator(device="cuda")
         g.manual_seed(seed + li)
-        names = ["clean", "heldout"] if which == "dev" else ["train", "heldout", "clean"]
+        names = ["clean", "heldout"] if which in ("dev", "webdev") else ["train", "heldout", "clean"]
         labels = []
         for s in range(0, len(rows), 250):
             idx = list(range(s, min(s + 250, len(rows))))
@@ -232,7 +234,8 @@ def main() -> None:
     m.add_argument("--packs", required=True)
     m.add_argument("--out", required=True)
     m.add_argument("--family", required=True)
-    m.add_argument("--which", default="dev", choices=["dev", "calib"])
+    m.add_argument("--which", default="dev", choices=["dev", "calib", "webdev"])
+    m.add_argument("--langs", help="comma-separated languages (default: all of the family)")
     s = sub.add_parser("score")
     s.add_argument("--checkpoint", required=True)
     s.add_argument("--dev", required=True)
@@ -246,7 +249,7 @@ def main() -> None:
     c.add_argument("--out", required=True)
     a = ap.parse_args()
     if a.cmd == "materialize":
-        materialize(Path(a.packs), Path(a.out), a.family, a.which)
+        materialize(Path(a.packs), Path(a.out), a.family, a.which, langs=set(a.langs.split(",")) if a.langs else None)
     elif a.cmd == "counts":
         Path(a.out).write_text(json.dumps(count_classes(Path(a.packs), a.family), ensure_ascii=False), encoding="utf-8")
     else:
