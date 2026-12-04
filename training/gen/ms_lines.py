@@ -52,14 +52,16 @@ def font_root() -> Path:
 class FontBook:
     """Font files of the multi-script manifest grouped by script group and split, with their code point coverage."""
 
-    def __init__(self):
+    def __init__(self, only: list[str] | None = None):
         spec = yaml.safe_load((HERE / "data" / "font_families_ms.yaml").read_text(encoding="utf-8"))
         manifest = yaml.safe_load((HERE / "data" / "fonts_ms.yaml").read_text(encoding="utf-8"))["fonts"]
         self.groups = spec["scripts"]
-        excluded = set(spec.get("excluded") or [])  # families that draw ink the label does not contain (annotation fonts)
+        # families that draw ink the label does not contain (annotation fonts) stay out of every ordinary set; a set that names its `families`
+        # (the annotated-text sets) draws from exactly those, annotation fonts included
+        excluded = set(spec.get("excluded") or []) if only is None else set()
         self.files: dict[str, list[dict]] = {}
         for f in manifest:
-            if "Italic" in f["file"] or f["family"] in excluded:
+            if "Italic" in f["file"] or f["family"] in excluded or (only is not None and f["family"] not in only):
                 continue
             self.files.setdefault(f["family"], []).append(f)
         self._cov: dict[str, frozenset[int]] = {}
@@ -136,7 +138,7 @@ def init(cfg_path: str, set_name: str):
     cfg = yaml.safe_load(Path(cfg_path).read_text(encoding="utf-8"))
     spec = cfg["sets"][set_name]
     lang = LANGS[spec["lang"]]
-    book = FontBook()
+    book = FontBook(spec.get("families"))
     _G.update(cfg=cfg, spec=spec, lang=lang, name=set_name, book=book, corpus=Corpus(lang, spec["texts"]),
               cands=book.candidates(lang.group, spec["fonts"]))
     if not _G["cands"]:
@@ -193,7 +195,7 @@ def build(cfg_path: str, out: Path, only: set[str]) -> None:
     cfg = yaml.safe_load(Path(cfg_path).read_text(encoding="utf-8"))
     shard = int(cfg.get("shard", 20000))
     for name, spec in cfg["sets"].items():
-        if only and name not in only:
+        if (only and name not in only) or spec.get("kind") == "ruby":  # ruby sets are rendered by gen.ms_ruby
             continue
         n_all = int(os.environ.get("MS_N", spec["n"]))
         for k, lo in enumerate(range(0, n_all, shard) if n_all > shard else [0]):

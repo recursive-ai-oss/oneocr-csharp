@@ -41,17 +41,21 @@ def read_pack(d: Path) -> tuple[list[dict], np.memmap]:
     return rows, np.memmap(d / "clean.u8", dtype=np.uint8, mode="r")
 
 
-def materialize(packs: Path, out: Path, family: str, which: str, seed: int = 20262159) -> None:
+def materialize(packs: Path, out: Path, family: str, which: str, seed: int = 20262159, pack_of=None, names: list[str] | None = None) -> None:
+    """`pack_of(lang, prefix)` names the pack a language is read from (default `<prefix>_<which>`), `names` the degradation draws to cycle through."""
     fam = FAMILIES[family]
     sides = yaml.safe_load((BASE / "configs/ms-degrade.yaml").read_text(encoding="utf-8"))["gpu_degrade"]
     for lang, prefix in fam["langs"].items():
         li = LANG_ORDER.index(lang)
-        rows, mm = read_pack(packs / f"{prefix}_{which}")
+        pack = pack_of(lang, prefix) if pack_of else f"{prefix}_{which}"
+        if not (packs / pack).exists():
+            continue
+        rows, mm = read_pack(packs / pack)
         d = out / lang
         (d / "images").mkdir(parents=True, exist_ok=True)
         g = torch.Generator(device="cuda")
         g.manual_seed(seed + li)
-        names = ["clean", "heldout"] if which == "dev" else ["train", "heldout", "clean"]
+        names = names or (["clean", "heldout"] if which == "dev" else ["train", "heldout", "clean"])
         labels = []
         for s in range(0, len(rows), 250):
             idx = list(range(s, min(s + 250, len(rows))))
@@ -256,6 +260,8 @@ def main() -> None:
         fam = FAMILIES[a.family]
         out = {}
         for lang in fam["langs"]:
+            if not (Path(a.dev) / lang).exists():  # a dev root may hold only some of the family's languages
+                continue
             data = DevSet(Path(a.dev) / lang, charset, input_height(model.config), a.limit)
             out[lang] = score(hyps_of(model, data, charset), data, fam["rtl"], counts, visual=bool(ck["manifest"]["config"]["data"].get("visual_order", True)))
             print(lang, {k: round(v["cer"], 4) for k, v in out[lang].items() if k != "_buckets"}, flush=True)

@@ -1,0 +1,109 @@
+# Annotated CJK line sets: text set with a pronunciation guide beside or above each ideograph; the label is the base text only.
+# `kind: ruby` sets are HTML <ruby> in Chromium (uv run python -m gen.ms_ruby configs/lines-annot-v1.yaml OUT [SET ...]); the others name annotation
+# `families` (fonts that draw the bopomofo themselves) and go through gen.ms_lines. `_train` trains the recognizer, `_dev` is the held-out check (fonts
+# and articles training never touches), `_calib` the calibration cut. Bpmf Huninn belongs to the sealed font split, so it is only ever drawn by the
+# held-out `huninn_` sets and never trains.
+name: lines-annot-v1
+seed: 20267201
+shard: 20000
+charsets: {cjk: data/charset-cjk-v1.txt}
+mixes:
+  annot: {book: 0.7, numbers: 0.08, mixed: 0.1, uniform: 0.07, short: 0.05}
+sets:
+  ruby_zhhans_train:
+    kind: ruby
+    lang: zh-Hans
+    n: 20000
+    fonts: train
+    texts: train
+    mix: annot
+    schemes: {pinyin: 0.8, zhuyin: 0.2}
+    vertical: 0.1
+  ruby_zhhant_train:
+    kind: ruby
+    lang: zh-Hant
+    n: 20000
+    fonts: train
+    texts: train
+    mix: annot
+    schemes: {zhuyin: 0.6, pinyin: 0.4}
+    vertical: 0.25
+  ruby_ja_train:
+    kind: ruby
+    lang: ja
+    n: 30000
+    fonts: train
+    texts: train
+    mix: annot
+    schemes: {kana: 1.0}
+    vertical: 0.35
+  bpmf_zhhant_train:
+    lang: zh-Hant
+    n: 20000
+    fonts: train
+    texts: train
+    mix: annot
+    families: [bpmfiansui]
+    vertical: 0.25
+  ruby_zhhans_dev:
+    kind: ruby
+    lang: zh-Hans
+    n: 1000
+    fonts: dev
+    texts: dev
+    mix: annot
+    schemes: {pinyin: 0.8, zhuyin: 0.2}
+    vertical: 0.1
+  ruby_zhhant_dev:
+    kind: ruby
+    lang: zh-Hant
+    n: 1000
+    fonts: dev
+    texts: dev
+    mix: annot
+    schemes: {zhuyin: 0.6, pinyin: 0.4}
+    vertical: 0.25
+  ruby_ja_dev:
+    kind: ruby
+    lang: ja
+    n: 1000
+    fonts: dev
+    texts: dev
+    mix: annot
+    schemes: {kana: 1.0}
+    vertical: 0.35
+  huninn_zhhant_dev:
+    lang: zh-Hant
+    n: 1000
+    fonts: sealed
+    texts: dev
+    mix: annot
+    families: [bpmfhuninn]
+    vertical: 0.25
+  ruby_zhhans_calib:
+    kind: ruby
+    lang: zh-Hans
+    n: 1500
+    fonts: dev
+    texts: calib
+    mix: annot
+    schemes: {pinyin: 0.8, zhuyin: 0.2}
+    vertical: 0.1
+  ruby_zhhant_calib:
+    kind: ruby
+    lang: zh-Hant
+    n: 1500
+    fonts: dev
+    texts: calib
+    mix: annot
+    schemes: {zhuyin: 0.6, pinyin: 0.4}
+    vertical: 0.25
+  ruby_ja_calib:
+    kind: ruby
+    lang: ja
+    n: 1500
+    fonts: dev
+    texts: calib
+    mix: annot
+    schemes: {kana: 1.0}
+    vertical: 0.35
