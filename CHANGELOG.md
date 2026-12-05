@@ -2,7 +2,7 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.2.1] - unreleased
+## [1.2.1] - 2026-12-05
 
 Three retrained script-family models, and fixes to how pages in other scripts are read. Latin pages read exactly as in 1.2.0. On the sealed multi-script gate, 66 of 71 sets are now at or better than Tesseract best (1.2.0: 61); the losses and calibration misses stay named in the README.
 
