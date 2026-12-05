@@ -9,6 +9,10 @@ namespace OneOcr.Tests;
 
 public class DetectorEngineTests
 {
+    // The test recognizer has random weights, so its reading is weak; with the script identifier installed, a weak page would be checked for
+    // scripts no recognizer covers. These pages are Latin, so the call says so and the test sees only the orientation decision.
+    private static readonly string[] Latin = ["en"];
+
     private sealed class StubDetector(Func<int, PageDetection> detect) : IPageDetector
     {
         public List<(int Width, int Height)> Calls { get; } = [];
@@ -108,7 +112,7 @@ public class DetectorEngineTests
         Image rotated = Image.FromPixels<Gray8>(ccw.AsSpan(0, cw * ch).ToArray(), cw, ch);
 
         var stub = new StubDetector(call => call == 0 ? Detection([], quarter: 1) : Detection(planned));
-        OcrPage page = classical.WithDetector(stub, confirmTurns: false).Ocr(rotated, new OcrOptions { SearchAngle = false });
+        OcrPage page = classical.WithDetector(stub, confirmTurns: false).Ocr(rotated, new OcrOptions { SearchAngle = false, Languages = Latin });
         Assert.Equal([(420, 900), (900, 420)], stub.Calls);
         // Coordinates stay in the image as given; the turn is reported as the orientation.
         Assert.Equal(420, page.Width);
@@ -121,13 +125,13 @@ public class DetectorEngineTests
 
         // With the classical check on (the default), a turn the head asks for on a page the line reading finds upright is not made.
         var wrong = new StubDetector(_ => Detection(planned, quarter: 2, confidence: 0.99f));
-        OcrPage kept = classical.WithDetector(wrong).Ocr(upright, new OcrOptions { SearchAngle = false });
+        OcrPage kept = classical.WithDetector(wrong).Ocr(upright, new OcrOptions { SearchAngle = false, Languages = Latin });
         Assert.DoesNotContain(kept.Diagnostics, d => d.Message.Contains("turned", StringComparison.Ordinal));
         Assert.Equal((900, 420), (kept.Width, kept.Height));
 
         // Not sure enough: read as it is.
         var unsure = new StubDetector(_ => Detection(planned, quarter: 2, confidence: 0.6f));
-        OcrPage asIs = classical.WithDetector(unsure).Ocr(upright, new OcrOptions { SearchAngle = false });
+        OcrPage asIs = classical.WithDetector(unsure).Ocr(upright, new OcrOptions { SearchAngle = false, Languages = Latin });
         Assert.Single(unsure.Calls);
         Assert.DoesNotContain(asIs.Diagnostics, d => d.Message.Contains("turned", StringComparison.Ordinal));
         Assert.Equal(classical.Ocr(upright).Text, asIs.Text);
@@ -149,7 +153,7 @@ public class DetectorEngineTests
         Image rotated = Image.FromPixels<Gray8>(turned.AsSpan(0, w * h).ToArray(), w, h);
 
         var stub = new StubDetector(call => call == 0 ? Detection([], quarter: 4 - turnedBy) : Detection(planned));
-        OcrPage page = classical.WithDetector(stub, confirmTurns: false).Ocr(rotated, new OcrOptions { SearchAngle = false });
+        OcrPage page = classical.WithDetector(stub, confirmTurns: false).Ocr(rotated, new OcrOptions { SearchAngle = false, Languages = Latin });
         Assert.Equal((w, h), (page.Width, page.Height));
         Assert.Equal(90 * turnedBy, page.Orientation);
         Assert.Equal(classical.Ocr(upright).Text, page.Text);

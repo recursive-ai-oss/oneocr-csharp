@@ -8,6 +8,10 @@ namespace OneOcr.Tests;
 
 public class OrientationTests
 {
+    // The test recognizer has random weights, so its reading is weak; with the script identifier installed, a weak page would be checked for
+    // scripts no recognizer covers. These pages are Latin, so the call says so and the test sees only the orientation decision.
+    private static readonly string[] Latin = ["en"];
+
     private const int W = 1000, H = 700;
 
     // Text-like lines; about half of the ink pixels, scattered by a hash, are paper again, so glyphs are as thin as the strokes of real text.
@@ -315,7 +319,7 @@ public class OrientationTests
         Gray8[] sideways = Turn(Gray(sheared), W, h, 3);
         Image image = Image.FromPixels<Gray8>(sideways, h, W);
         var stub = new HeadStub(call => call == 0 ? Head(1, 0.97f) : Head(0, 0.99f));
-        OcrPage page = Engine().WithDetector(stub, confirmTurns: false).Ocr(image, new OcrOptions { SearchAngle = false });
+        OcrPage page = Engine().WithDetector(stub, confirmTurns: false).Ocr(image, new OcrOptions { SearchAngle = false, Languages = Latin });
 
         // First look at the page as given, then a look at the page turned and straightened (a larger canvas).
         Assert.Equal(2, stub.Calls.Count);
