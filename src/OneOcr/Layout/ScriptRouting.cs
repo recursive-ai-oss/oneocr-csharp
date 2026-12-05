@@ -88,6 +88,14 @@ internal sealed class ScriptRouting
         return own >= VerifyMinLetters && 2 * own >= letters;
     }
 
+    /// <summary>
+    /// The share of the vote weight that lines named in another script with at least <see cref="DecisiveConfidence"/> must hold before a page the Latin recognizer reads poorly
+    /// is taken for a page of a script nobody installed and its lines are left unread (see <see cref="ProbeResult.ConfidentlyNonLatin"/>). Measured with the shipped identifier
+    /// and no family installed: pages of Arabic, Hebrew, Japanese, Korean and Persian text 0.83 to 1.0; five Latin pictures that read poorly (a small stock list, a
+    /// skewed page, a row of words in a small font) 0 to 0.37, the same pages that the half-sure lines alone (<see cref="PageShare"/>) called pages of other scripts.
+    /// </summary>
+    internal static double MissingShare = 0.6;
+
     /// <summary>Confirmed lines that turn a page the share would call Latin into a page of other scripts.</summary>
     internal static int MixedLines = 1;
 
@@ -130,7 +138,7 @@ internal sealed class ScriptRouting
     internal sealed class ProbeResult
     {
         private readonly object _gate = new();
-        private double _other, _total;
+        private double _other, _total, _decisiveWeight;
         private int _lines, _decisive, _verified;
         private readonly Dictionary<string, double> _byScript = new(StringComparer.Ordinal);
 
@@ -168,6 +176,22 @@ internal sealed class ScriptRouting
             }
         }
 
+        /// <summary>
+        /// Whether the lines named in another script with at least <see cref="DecisiveConfidence"/> hold at least <see cref="MissingShare"/> of the vote weight: the evidence
+        /// an engine that cannot read those scripts needs before it leaves lines unread (see <see cref="CheckingMissing"/>). Unlike <see cref="NonLatin"/> it
+        /// ignores lines the identifier is only half sure of, which it names as Arabic or Hebrew on short and odd Latin lines.
+        /// </summary>
+        public bool ConfidentlyNonLatin
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _total > 0 && _decisiveWeight >= MissingShare * _total;
+                }
+            }
+        }
+
         internal void AddVerified(int lines)
         {
             lock (_gate)
@@ -195,6 +219,7 @@ internal sealed class ScriptRouting
                 if (decisive)
                 {
                     _decisive++;
+                    _decisiveWeight += weight;
                 }
             }
         }

@@ -108,4 +108,38 @@ public class PageVoteTests
     {
         Assert.False(new ScriptRouting.ProbeResult().NonLatin);
     }
+
+    [Fact]
+    public void Lines_the_identifier_is_half_sure_of_do_not_make_a_page_of_a_missing_script()
+    {
+        // A poorly read Latin picture: every line named Arabic or Hebrew, none with confidence over 0.9.
+        var vote = new ScriptRouting.ProbeResult();
+        for (int i = 0; i < 12; i++)
+        {
+            vote.Add(true, false, 600);
+        }
+
+        vote.Add(false, false, 200);
+        Assert.True(vote.NonLatin);
+        Assert.False(vote.ConfidentlyNonLatin);
+    }
+
+    [Fact]
+    public void Confident_lines_in_another_script_make_a_page_of_a_missing_script()
+    {
+        var vote = new ScriptRouting.ProbeResult();
+        for (int i = 0; i < 8; i++)
+        {
+            vote.Add(true, true, 500);
+        }
+
+        vote.Add(false, false, 300);
+        Assert.True(vote.ConfidentlyNonLatin);
+    }
+
+    [Fact]
+    public void An_empty_vote_is_not_a_page_of_a_missing_script()
+    {
+        Assert.False(new ScriptRouting.ProbeResult().ConfidentlyNonLatin);
+    }
 }

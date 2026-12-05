@@ -923,7 +923,7 @@ public sealed class OcrEngine
                 ScriptRouting.ProbeResult seen = PageReader.Vote(
                     _recognizer, _limits, _pixels, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, ref first, false, prepared.Level,
                     routing.Voting(), cancellationToken);
-                if (seen.NonLatin)
+                if (seen.ConfidentlyNonLatin)
                 {
                     OcrPage unread = PageReader.Read(
                         _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
@@ -943,7 +943,7 @@ public sealed class OcrEngine
                         ScriptRouting.ProbeResult seenGiven = PageReader.Vote(
                             _recognizer, _limits, _pixels, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, ref givenLook, false, given.Level,
                             routing.Voting(), cancellationToken);
-                        if (seenGiven.NonLatin)
+                        if (seenGiven.ConfidentlyNonLatin)
                         {
                             OcrPage unreadGiven = PageReader.Read(
                                 _recognizer, _limits, _pixels, _masks, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, includeChars,
