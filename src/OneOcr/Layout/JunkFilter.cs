@@ -140,7 +140,7 @@ internal static class JunkFilter
         // is a repeat whatever the page's quality.
         if (p.RepeatFraction > 0)
         {
-            dropped += DropRepeats(strips, p.RepeatFraction);
+            dropped += DropRepeats(strips, p.RepeatFraction, "repeat");
         }
 
         return dropped;
@@ -440,10 +440,17 @@ internal static class JunkFilter
         return doomed.Count == 0 ? 0 : DropWords(strips, "contained", doomed.Contains);
     }
 
+    /// <summary>
+    /// The repeat rule alone, for pages with lines of other scripts: the rest of the noise rules know Latin spelling and sizes and are not shown
+    /// those strips, but a stretch of a line the detector boxed twice is the same ink read twice in any script. Returns how many words went.
+    /// </summary>
+    internal static int DropRepeatedReadings(OrderStrip?[] strips, JunkParameters p)
+        => p.RepeatFraction > 0 ? DropRepeats(strips, p.RepeatFraction, "repeat-other") : 0;
+
     // A stretch of a line that the detector boxed a second time is read again: "firea" and "arn" over "firearms.", a second "in" over
     // "in". The repeat is made of letters and digits that are a run of the longer word's, and sits inside its box; two printed words
     // never do both. Of equal readings the less confident one goes (the later one on a tie).
-    private static int DropRepeats(OrderStrip?[] strips, double fraction)
+    private static int DropRepeats(OrderStrip?[] strips, double fraction, string rule)
     {
         var all = new List<OcrWord>();
         foreach (OrderStrip? s in strips)
@@ -522,17 +529,19 @@ internal static class JunkFilter
             }
         }
 
-        return doomed.Count == 0 ? 0 : DropWords(strips, "repeat", doomed.Contains);
+        return doomed.Count == 0 ? 0 : DropWords(strips, rule, doomed.Contains);
     }
 
     // The word's letters and digits, case-folded: what two readings of the same ink share even when the marks around them differ.
+    // Combining marks stay: in Indic, Arabic and Hebrew scripts the vowel signs are part of the word ("है" is a consonant and a sign,
+    // and without the sign it would be one letter and never match its own repeat).
     private static string Letters(string text)
     {
         var chars = new char[text.Length];
         int n = 0;
         foreach (char c in text)
         {
-            if (char.IsLetterOrDigit(c))
+            if (char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark)
             {
                 chars[n++] = char.ToLowerInvariant(c);
             }
