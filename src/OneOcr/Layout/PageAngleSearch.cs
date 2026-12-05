@@ -35,15 +35,6 @@ internal static class PageAngleSearch
     /// <summary>Coarse step in units of 5 degrees (2 = 10 degrees).</summary>
     internal static int CoarseStep = 2;
 
-    /// <summary>
-    /// The margin when the first reading is mostly in scripts beyond Latin, Greek and Cyrillic. The trigger and the margin of 1.1 were set on Latin
-    /// photographs, where an upright page reads with almost all of its words confident. A family recognizer is unsure of many words of a clean upright
-    /// page (a Hebrew page of 1,360 characters has half of them under 0.9), and turning such a page by a few degrees and reading it again rescored 1.26 to 1.34 times
-    /// the first reading, from the resampling alone, so clean pages were reported turned by 5 or 10 degrees. A page that really is turned has a
-    /// first reading with next to nothing in it (or a partial one) and gains by 1.5 times to orders of magnitude, so a margin of 1.5 stays above the resampling gain and keeps those corrections (a half-corrected photograph, first reading at 15 degrees of residual tilt, gained 1.54).
-    /// </summary>
-    internal static double OtherScriptMargin = 1.5;
-
     /// <summary>Receives one line per reading made by the search (used to tune it).</summary>
     internal static Action<string>? Trace;
 
@@ -66,22 +57,6 @@ internal static class PageAngleSearch
         }
 
         return sum;
-    }
-
-    /// <summary>Whether at least half of the reading's characters are in words read for scripts beyond Latin, Greek and Cyrillic.</summary>
-    public static bool IsOtherScript(OcrPage page)
-    {
-        long all = 0, other = 0;
-        foreach (OcrWord w in page.Words)
-        {
-            all += w.Text.Length;
-            if (w.Script is not null && Array.IndexOf(Scripts.ScriptCodes.LatinFamily, w.Script) < 0)
-            {
-                other += w.Text.Length;
-            }
-        }
-
-        return all > 0 && 2 * other >= all;
     }
 
     /// <summary>Whether the reading is weak enough to look for a better angle: little of its text is confidently read.</summary>
@@ -138,7 +113,7 @@ internal static class PageAngleSearch
     public static (OcrPage Page, int? AngleDegrees) Search(OcrPage first, Func<int, OcrPage?> readAt, CancellationToken cancellationToken, bool light = false)
     {
         int maxStep = light ? CoarseStep : MaxStep;
-        double threshold = Score(first) * (IsOtherScript(first) ? Math.Max(Margin, OtherScriptMargin) : Margin);
+        double threshold = Score(first) * Margin;
         Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"first {Score(first):0.##}"));
         OcrPage best = first;
         int bestStep = 0;

@@ -133,32 +133,4 @@ public class AngleSearchTests
         Assert.Equal(off, OcrPageJson.ToJson([scalar.Ocr(image, new OcrOptions { MaxDegreeOfParallelism = 1 })]));
         Assert.Equal(off, OcrPageJson.ToJson([best.Ocr(image, new OcrOptions { MaxDegreeOfParallelism = 4 })]));
     }
-
-    // A page read for a script beyond Latin, Greek and Cyrillic with the given number of confident characters.
-    private static OcrPage OtherScripts(int chars)
-    {
-        var word = new OcrWord(new string('\u05D0', chars), new OcrBox(0, 0, 10, 10), 1f, 1f, OcrSource.Ocr, []) { Script = "Hebr" };
-        var line = new OcrLine(word.Text, [word], [0], new OcrBox(0, 0, 10, 10), 1f, OcrSource.Ocr);
-        return new OcrPage(0, 100, 100, 72, [new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 10, 10), [line], 1f)]);
-    }
-
-    [Fact]
-    public void ACleanPageOfAnotherScriptIsNotTurnedForTheGainOfResampling()
-    {
-        Assert.True(PageAngleSearch.IsOtherScript(OtherScripts(10)));
-        Assert.False(PageAngleSearch.IsOtherScript(Scored(10)));
-
-        // Resampling an upright Hebrew page rescored 1.3 times the first reading: that is no evidence of a turn.
-        (OcrPage kept, int? angle) = PageAngleSearch.Search(OtherScripts(100), _ => OtherScripts(130), default);
-        Assert.Null(angle);
-        Assert.Equal(100, PageAngleSearch.Score(kept), 6);
-
-        // A page that really is turned reads as next to nothing at first and gains by far more.
-        (_, angle) = PageAngleSearch.Search(OtherScripts(4), s => s == 181 ? OtherScripts(600) : OtherScripts(3), default);
-        Assert.Equal(10, angle);
-
-        // The same 1.3 times for a page of Latin text still turns it: the Latin margin is unchanged.
-        (_, angle) = PageAngleSearch.Search(Scored(100), s => s == 181 ? Scored(130) : Scored(5), default);
-        Assert.Equal(10, angle);
-    }
 }

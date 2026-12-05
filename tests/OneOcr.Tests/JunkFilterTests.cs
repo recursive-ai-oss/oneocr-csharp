@@ -332,6 +332,7 @@ public class JunkFilterTests
     [InlineData("1", 4, 30, 0.99f, false)]                // a digit one is a stem itself
     [InlineData("\u0627", 4, 30, 0.9f, false)]            // so is an Arabic alef
     [InlineData("\u30B3", 5, 3, 0.68f, true)]             // a speck read as a kana
+    [InlineData("\u6CC1", 4, 28, 0.90f, false)]          // a thin ideograph is a word of its own
     [InlineData("\u062A", 10, 9, 0.99f, true)]           // the dot of a letter read as a letter
     [InlineData("\u2014", 5, 4, 0.72f, false)]            // marks alone are not this rule's: hyphens and commas stand beside words
     [InlineData("\u2014", 18, 4, 0.72f, false)]           // a dash as a list marker or an empty cell

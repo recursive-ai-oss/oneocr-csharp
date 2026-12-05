@@ -702,13 +702,15 @@ internal static class JunkFilter
     private static bool IsSliver(OcrWord w, JunkParameters p, double reference)
     {
         int characters = 0;
-        bool allStems = true, letters = false;
+        bool allStems = true, letters = false, ideograph = false;
         foreach (System.Text.Rune rune in w.Text.EnumerateRunes())
         {
             if (System.Text.Rune.IsWhiteSpace(rune))
             {
                 continue;
             }
+
+            ideograph |= IsIdeographOrKana(rune);
 
             characters++;
             letters |= System.Text.Rune.IsLetterOrDigit(rune);
@@ -729,7 +731,8 @@ internal static class JunkFilter
                 return true;
             }
 
-            if (p.SliverWidth > 0 && width < p.SliverWidth * reference && height >= p.SliverHeight * reference && !allStems)
+            // A thin ideograph or kana (a one-stroke character, a narrow glyph on a low-resolution scan) is a word of its own, never a stroke.
+            if (p.SliverWidth > 0 && width < p.SliverWidth * reference && height >= p.SliverHeight * reference && !allStems && !ideograph)
             {
                 return true;
             }
@@ -757,6 +760,9 @@ internal static class JunkFilter
 
     // Glyphs that are a thin vertical stem or a small mark of their own: digit one, l, I, bars, Arabic alef and Arabic-Indic one, the Arabic-script letters that do not join to the next letter (waw, dal, reh, zain: words of their own, narrow in every font), Hebrew vav and final nun, danda, the Hangul vowel i.
     private const string Stems = "1lI|!\u00A6.,:;'\u2019\u0627\u0623\u0625\u0622\u0671\u0648\u0624\u062F\u0630\u0631\u0632\u0698\u0661\u06F1\u05D5\u05DF\u05C0\u0964\u0965\u3163\u4E28\uFF5C\uFF01";
+
+    private static bool IsIdeographOrKana(System.Text.Rune rune) =>
+        rune.Value is >= 0x3040 and <= 0x30FF or >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x2FA1F;
 
     private static bool IsStem(System.Text.Rune rune) => rune.IsBmp && Stems.Contains((char)rune.Value);
 
