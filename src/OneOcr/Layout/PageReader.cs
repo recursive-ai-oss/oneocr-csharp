@@ -780,6 +780,7 @@ internal static partial class PageReader
                 // On a page of other scripts the marks the detector cut from lines are large in absolute terms; see the rule.
                 junkWords += JunkFilter.DropSlivers(read, junk);
                 junkWords += JunkFilter.DropSmallOnOtherScriptPage(read, junk);
+                junkWords += JunkFilter.DropRepeatedReadings(read, junk);
                 var latinOnly = new OrderStrip?[read.Length];
                 for (int i = 0; i < read.Length; i++)
                 {

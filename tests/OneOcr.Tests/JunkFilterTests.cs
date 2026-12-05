@@ -300,6 +300,22 @@ public class JunkFilterTests
         Assert.Null(strips[1]);
     }
 
+    [Fact]
+    public void ALineEndBoxedAgainIsARepeatInScriptsWhoseVowelSignsAreMarks()
+    {
+        // Hindi "है" is a consonant and a combining vowel sign. The detector boxed the end of the line a second time and both
+        // boxes were read; the sign must count as part of the word or the repeat is one letter and escapes the rule.
+        OrderStrip?[] strips =
+        [
+            Placed(("आज", 0.99f, new OcrBox(62, 30, 144, 65)), ("है", 0.99f, new OcrBox(516, 22, 540, 73))),
+            Placed(("है", 0.93f, new OcrBox(514, 15, 536, 68))),
+        ];
+
+        Assert.Equal(1, JunkFilter.DropRepeatedReadings(strips, new JunkParameters()));
+        Assert.Equal(["आज", "है"], strips[0]!.Words.Select(w => w.Text));
+        Assert.Null(strips[1]);
+    }
+
     [Theory]
     [InlineData("\u5F70\u3002", 0.30f, true)]   // marks and one letter, unsure: grain
     [InlineData("\uFFE3\u201D", 0.45f, true)]    // only marks, unsure

@@ -587,11 +587,13 @@ the word as a line of its own: `p` over `perfect`, `(` over `(with`). Two printe
 word is dropped, whatever its confidence. Candidates are found through a grid with 128-pixel cells, so a page costs one pass.
 
 *Repeats* (any strip height, any page): when a word has at least `RepeatFraction` of its box area inside the box of another word, has at
-least two letters or digits, and its letters and digits (case-folded, marks left out) are a contiguous run of the other word's, it is the
+least two letters, digits or combining marks (Unicode categories Mn and Mc: the vowel signs of Indic scripts belong to the word, so `है` is two
+of them; case-folded, punctuation left out), and those are a contiguous run of the other word's, it is the
 same ink read again (the detector boxed a stretch of a line a second time, so `firea` and `ms.` appear over `firearms.`, or a second `in`
 over `in`). The repeat is dropped; of two readings with equal letters the less confident goes (the later one when equally confident). A
 misread repeat (`arn` for `arm`) is not a run of the word's letters and stays. Same grid as above. Unlike the two rules above it does not
-wait for a clean page: it needs a shared box and shared letters, which two printed words never have.
+wait for a clean page: it needs a shared box and shared letters, which two printed words never have. On a page with lines read for other
+scripts, which the other rules in this section are not shown, this rule alone runs over every strip.
 
 The parameters are `MaxConfidence` = 0.5, `RelativeHeight` = 0.6, `MaxHeight` = 12 px, `TinyHeight` = 8 px, `TinyConfidence` = 0.99,
 `AnchorConfidence` = 0.9, `MinAnchorLines` = 3, `SpeckConfidence` = 0.9, `SpeckPageMin` = 3, `ControlConfidence` = 0.9,
