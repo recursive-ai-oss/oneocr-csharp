@@ -251,11 +251,12 @@ range by the alignment of the network's output and carry `approximate: true`.
 ### Pages in scripts written without spaces
 
 Web pages in Chinese and Japanese break the habits of the Latin analysis in three ways. The rules below apply to a region only when one of
-its words has a script written without spaces (`Hani`, `Hira`, `Kana`, `Thai`), so pages in every other script read as they always did.
+its words has a script written without spaces (`Hani`, `Hira`, `Kana`, `Thai`) and a character of it (a stray mark that a recognizer for
+ideographs read on a page of another script does not count), so pages in every other script read as they always did.
 
 - **Gaps inside a line.** A detector box that a wide gap cut into two strips of one region (a stripped footnote mark leaves a few em of space
   inside a paragraph) is one line when the strips lie on one row and do not overlap sideways, and its fragments are read left to right.
-  Kept apart, the strip whose centre was a pixel higher was read first even when it lay to the right. Two columns cut at such a gap are not
+  Kept apart, the strip whose centre was a pixel higher was read first even when it lay to the right. Exactly two columns cut at such a gap are not
   columns when one of them has a line at least 12 em wide (running text) and the other holds a single line, or lines that are not
   neighbours (the first column's lines in between stop before the gap) and are at most a third of the region's lines (at least three):
   that column is the end of lines of a paragraph, and the region is cut at its empty bands as if it had no column gutter.

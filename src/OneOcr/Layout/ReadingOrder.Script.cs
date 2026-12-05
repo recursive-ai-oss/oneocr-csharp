@@ -31,7 +31,22 @@ internal static partial class ReadingOrder
     {
         foreach (OcrWord w in strip.Words)
         {
-            if (w.Script is not null && Scripts.ScriptCodes.IsUnspaced(w.Script))
+            // A stray mark that a recognizer for ideographs reads on a page of another script carries that recognizer's script tag; only a
+            // word with a character of its own counts.
+            if (w.Script is not null && Scripts.ScriptCodes.IsUnspaced(w.Script) && HasUnspacedCharacter(w.Text))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasUnspacedCharacter(string text)
+    {
+        foreach (System.Text.Rune r in text.EnumerateRunes())
+        {
+            if (Scripts.ScriptCodes.IsUnspaced(r))
             {
                 return true;
             }

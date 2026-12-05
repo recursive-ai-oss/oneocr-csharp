@@ -10,11 +10,24 @@ public class ReadingOrderScriptTests
     // One strip with its words at the given x positions (each word 6 wide per character); ink height 10.
     private static OrderStrip Strip(double y, bool unspaced, params (double X, string Text)[] words) => StripIn(Interlocked.Increment(ref leaf), y, unspaced, words);
 
+    // Letters as ideographs, so that a word of the script has a character of it.
+    private static string U(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        foreach (char c in text)
+        {
+            sb.Append(char.IsAsciiLetter(c) ? (char)(0x4E00 + c) : c);
+        }
+
+        return sb.ToString();
+    }
+
     private static OrderStrip StripIn(int leafId, double y, bool unspaced, params (double X, string Text)[] words)
     {
         var list = new List<OcrWord>();
-        foreach ((double x, string text) in words)
+        foreach ((double x, string rawText) in words)
         {
+            string text = unspaced ? U(rawText) : rawText;
             list.Add(new OcrWord(text, new OcrBox(x, y, x + (6 * text.Length), y + 10), 0.99f, 0.99f, OcrSource.Ocr, []) { Script = unspaced ? "Hani" : "Latn" });
         }
 
@@ -61,7 +74,7 @@ public class ReadingOrderScriptTests
     [Fact]
     public void AGapInsideALineOfOtherScriptsDoesNotMakeItsEndAColumn()
     {
-        Assert.Equal(Letters("A", 60) + " BBBBBBBB CCCCCCCCCCCCCC " + Letters("D", 60) + " EEEEEEEE", Read(Paragraph(true)));
+        Assert.Equal(U(Letters("A", 60) + " BBBBBBBB CCCCCCCCCCCCCC " + Letters("D", 60) + " EEEEEEEE"), Read(Paragraph(true)));
     }
 
     [Fact]
@@ -85,7 +98,7 @@ public class ReadingOrderScriptTests
     [Fact]
     public void TwoStripsOfOneRowAreOneLineReadLeftToRight()
     {
-        Assert.Equal(Letters("A", 60) + " BBBBBBBB " + Letters("C", 60), Read(SplitLine(true)));
+        Assert.Equal(U(Letters("A", 60) + " BBBBBBBB " + Letters("C", 60)), Read(SplitLine(true)));
     }
 
     [Fact]
@@ -98,6 +111,12 @@ public class ReadingOrderScriptTests
     {
         // Two columns of four short items, their left edges 400 apart: one row per line.
         var strips = new List<OrderStrip>();
+        if (unspaced && figures)
+        {
+            // A caption in the script, so that the region has a word with a character of it.
+            strips.Add(Strip(84, unspaced, (50, "CAP")));
+        }
+
         for (int r = 0; r < 4; r++)
         {
             strips.Add(Strip(100 + (r * 16), unspaced, (50, figures ? $"1{r}.5" : $"L{r}xxxxx"), (450, figures ? $"2{r}.5" : $"R{r}xxxxx")));
@@ -109,13 +128,13 @@ public class ReadingOrderScriptTests
     [Fact]
     public void ItemsOfAListInColumnsAreReadColumnByColumn()
     {
-        Assert.Equal("L0xxxxx L1xxxxx L2xxxxx L3xxxxx R0xxxxx R1xxxxx R2xxxxx R3xxxxx", Read(Grid(true, false)));
+        Assert.Equal(U("L0xxxxx L1xxxxx L2xxxxx L3xxxxx R0xxxxx R1xxxxx R2xxxxx R3xxxxx"), Read(Grid(true, false)));
     }
 
     [Fact]
     public void ARowTableOfOtherScriptsKeepsItsRows()
     {
-        Assert.Equal("10.5 20.5 11.5 21.5 12.5 22.5 13.5 23.5", Read(Grid(true, true)));
+        Assert.Equal(U("CAP") + " 10.5 20.5 11.5 21.5 12.5 22.5 13.5 23.5", Read(Grid(true, true)));
     }
 
     [Fact]
