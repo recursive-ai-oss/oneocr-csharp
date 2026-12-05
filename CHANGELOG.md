@@ -2,9 +2,24 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.1] - unreleased
+
+Three retrained script-family models, and fixes to how pages in other scripts are read. Latin pages read exactly as in 1.2.0.
+
+### Changed
+
+- **Retrained family models.** `RecursiveAI.OneOcr.Models.Arabic` 0.1.1 is fine-tuned on browser-rendered Arabic, Persian and Urdu web text (dots, word spaces and letter variants on web fonts). `.Models.Cjk` 0.1.7 is fine-tuned on ruby and bopomofo-annotated text, labelled with the base text only, and carries a reporting curve refit on page units. `.Models.Indic` 0.1.1 is weighted towards syllables and conjuncts and trained on browser-rendered lines, which helps Telugu, Kannada and Gujarati most. The Hebrew model and the script identifier are unchanged. The release holds all ten weight files under the names the pins give.
+- **Reading order of Chinese and Japanese pages.** Pages written without spaces now read correctly when a row is cut into strips by wide gaps, when a paragraph ends before the column does, when lists run in columns, and when an infobox sits beside the text.
+- **The command-line tool runs on any newer .NET.** `RecursiveAI.OneOcr.Tool` rolls forward across major versions and asks for 10.0.0; the package check enforces it.
+- **README cost of installed families.** The README states the measured cost of installing family packages on a Latin page (a steady 4 to 17 % plus about 95 ms of model load), instead of an estimate.
+- Package validation compares with 1.2.0.
 
 ### Fixed
+
+- **Annotation marks beside ideographs.** A font that draws a pronunciation guide (bopomofo, pinyin, kana) beside every glyph made the ideograph recognizer read the guides as stray symbols between characters. Such stray symbols and lone lower-case letters are now dropped from lines of ideographs and kana when a line has several of them. A thin ideograph or kana is never taken for a stroke.
+- **Strokes and specks on pages of other scripts.** Family recognizers read rules, strokes and specks as letters; these are dropped, and the angle search needs a larger gain before it turns such a page. Latin pages are untouched.
+- **Pages in a script no installed family reads.** A page of that script is also found when the orientation decision turned it, and on engines with only some families installed.
+- **Arabic letters.** Waw, dal, reh and zain are words of their own.
 
 - **Chinese and Japanese words.** A word of a Chinese or Japanese line was one character, so text read `東 京 駅 の …`. A word is now a run of characters between gaps wider than 0.6 em, as `docs/spec/oneocr-page-v1.md` says, and the text of a phrase has no spaces inside it. The gap is measured between the glyphs' own places, since the network marks a character near its middle.
 - **Markdown of vertical Japanese.** Columns of vertical text were headings whenever the layout model called them titles; a vertical block is now a heading only when its type is larger than the page's body text. Lines of Chinese and Japanese that wrap in a paragraph join without a space.
