@@ -61,7 +61,7 @@ internal static partial class TableStructure
             }
 
             List<int> narrow = InsideBlocks(slots, region, includeStandalone: false);
-            if (narrow.Count == 0)
+            if (narrow.Count == 0 || IsColumnedList(slots, narrow))
             {
                 continue;
             }
@@ -194,6 +194,26 @@ internal static partial class TableStructure
         }
 
         return result;
+    }
+
+    // Blocks the reading order made out of the columns of a list (items one under the other, the page's source order running down each
+    // column in turn): the detector calls such a list a table, but its columns are not a table's rows and stay as they were read.
+    private static bool IsColumnedList(OrderBlock?[] slots, List<int> inside)
+    {
+        int items = 0, listed = 0;
+        foreach (int i in inside)
+        {
+            foreach (OrderLine l in slots[i]!.Lines)
+            {
+                foreach (OrderFragment fr in l.Fragments)
+                {
+                    items++;
+                    listed += fr.InList ? 1 : 0;
+                }
+            }
+        }
+
+        return items > 0 && listed * 2 >= items;
     }
 
     // A wrapped line of a cell sits between the baselines of the cells beside it, so the reading order makes it a block of its own (often one it

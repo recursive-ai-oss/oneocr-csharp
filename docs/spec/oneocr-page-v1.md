@@ -248,6 +248,28 @@ of PDF fragments:
 Word boxes are the ink extent inside the horizontal range the recognizer aligned the word to. Character boxes tile that
 range by the alignment of the network's output and carry `approximate: true`.
 
+### Pages in scripts written without spaces
+
+Web pages in Chinese and Japanese break the habits of the Latin analysis in three ways. The rules below apply to a region only when one of
+its words has a script written without spaces (`Hani`, `Hira`, `Kana`, `Thai`) and a character of it (a stray mark that a recognizer for
+ideographs read on a page of another script does not count), so pages in every other script read as they always did.
+
+- **Gaps inside a line.** A detector box that a wide gap cut into two strips of one region (a stripped footnote mark leaves a few em of space
+  inside a paragraph) is one line when the strips lie on one row and do not overlap sideways, and its fragments are read left to right.
+  Kept apart, the strip whose centre was a pixel higher was read first even when it lay to the right. Exactly two columns cut at such a gap are not
+  columns when one of them has a line at least 12 em wide (running text) and the other holds a single line, or lines that are not
+  neighbours (the first column's lines in between stop before the gap) and are at most a third of the region's lines (at least three):
+  that column is the end of lines of a paragraph, and the region is cut at its empty bands as if it had no column gutter.
+- **Lists in columns.** The items of a list that the page sets in columns (a cast list, terms with their translations) come in the page's
+  source order, which runs down the first column and then the next. A region whose columns have evenly spaced left edges (pitch within 10%
+  of the first), items of one left edge (within 0.75 em), at least three lines each, items at most 60% of the pitch wide, similar median
+  item widths (within 1.7), and at most 30% numbers, is read column by column, never row by row, and is not rebuilt as a table later
+  (`table-structure-v1.md`). Rows of such a list that the horizontal cut separated into one band per row are put back into the columns
+  they came from when three or more consecutive bands share the same left edges.
+- **Infobox.** Two columns, the right one narrower (15% to 40% of their width) with at least 8 lines and starting within six text heights
+  of the first line of the body (at least 5 lines, longer than the box is wide), are read box first. In the page's source order, and in
+  the narrow layout of the same page, a box that floats beside the text comes before it.
+
 ### Hanging-indent clause labels
 
 A clause label set in the margin (`(a)`, `1.2`, `§ 4`, a bullet) with the clause text indented past it would be cut as two columns: every

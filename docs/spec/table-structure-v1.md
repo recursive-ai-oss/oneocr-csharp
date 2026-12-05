@@ -82,6 +82,10 @@ cell by cell. (Page rules are the horizontal rules of the ruled-table finder, fo
 
 A word that the recognizer read across a column gap stays one word and goes to one cell. Words are never split to fit a grid.
 
+A detected `table` region whose blocks are the columns of a list set in columns (see `oneocr-page-v1.md` → Pages in scripts written
+without spaces) is left as the reading order made it: those items are not a table's rows, and building cells from them would read the
+list across.
+
 ## Order and downstream
 
 Reading order inside a table is row by row, cell by cell, header first. The table block takes the place in the page's block order
