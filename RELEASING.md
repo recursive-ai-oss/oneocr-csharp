@@ -20,33 +20,33 @@ A release is one tag. Everything after the tag runs in GitHub Actions; nobody pu
 
 The release is eleven packages: `RecursiveAI.OneOcr.Models`, `RecursiveAI.OneOcr`, the four families (`.Models.Cjk`, `.Models.Arabic`, `.Models.Hebrew`, `.Models.Indic`), `.Models.Documents`, `.Llm`, `.Training`, `.Pdf` and `.Tool`, pushed in that order (`tools/ci/push-packages.sh`; `DRY_RUN=1` lists it). The families depend on the core, so they go after it. The family consumer smoke (`tools/ci/consumer-smoke-families.sh`) needs evaluation pages that are not in the repository, so the release workflow does not run it; the core consumer smoke runs.
 
-Run from a clean checkout of the commit to release (replace `1.2.0`). `W` is a directory holding the ten weight files under the asset names in the manifests (for the first upload, the files from the training exports; afterwards `GH_TOKEN=... tools/ci/fetch-weights.sh v1.2.0 "$W"` downloads them and checks every file against its pin). `tools/ci/verify-weights.py "$W"` checks a directory by itself; the pack refuses a file whose SHA-256 differs from its pin.
+Run from a clean checkout of the commit to release (replace `1.2.1`). `W` is a directory holding the ten weight files under the asset names in the manifests (for the first upload, the files from the training exports; afterwards `GH_TOKEN=... tools/ci/fetch-weights.sh v1.2.1 "$W"` downloads them and checks every file against its pin). `tools/ci/verify-weights.py "$W"` checks a directory by itself; the pack refuses a file whose SHA-256 differs from its pin.
 
 ```sh
-# 1. Version and notes are in the commit: Directory.Build.props <Version> and a "## [1.2.0] - date" section in CHANGELOG.md
+# 1. Version and notes are in the commit: Directory.Build.props <Version> and a "## [1.2.1] - date" section in CHANGELOG.md
 #    (replace "unreleased" by the release date; the section's text becomes the release notes).
 
 # 2. Check the weights and the packages locally if you like (needs the dotnet SDK from global.json and network access for the validation baseline).
 tools/ci/verify-weights.py "$W"
-tools/ci/pack.sh /tmp/packages "$W" && python3 tools/ci/check-packages.py /tmp/packages 1.2.0
-tools/ci/consumer-smoke.sh /tmp/packages 1.2.0 linux-x64
+tools/ci/pack.sh /tmp/packages "$W" && python3 tools/ci/check-packages.py /tmp/packages 1.2.1
+tools/ci/consumer-smoke.sh /tmp/packages 1.2.1 linux-x64
 
 # 3. Create the draft release. It carries the ten weight files now and the packages when the workflow finishes; nothing is public yet.
-gh release create v1.2.0 --repo recursive-ai-oss/oneocr-csharp --draft --title v1.2.0 --notes "draft" \
+gh release create v1.2.1 --repo recursive-ai-oss/oneocr-csharp --draft --title v1.2.1 --notes "draft" \
   "$W"/crnn-v0-0.7.3.onm "$W"/dbnet-lite-v1-0.3.2.onm "$W"/charlm-v1.bin "$W"/wordfreq-v2.bin "$W"/docextract-v0-0.1.0.onm \
   "$W"/script-id-v1-0.3.0.onm "$W"/cjk-0.1.7.onm "$W"/arabic-0.1.1.onm "$W"/hebrew-0.1.0.onm "$W"/indic-0.1.1.onm
 
 # 4. CI on the exact commit (its weights job reads the draft; on a ci-check branch a missing release fails the run).
-git push origin HEAD:refs/heads/ci-check/release-1.2.0        # wait for a green ci run
+git push origin HEAD:refs/heads/ci-check/release-1.2.1        # wait for a green ci run
 
 # 5. Commit and tag go to GitHub in one push.
-git tag -s v1.2.0
-git push --atomic origin HEAD:refs/heads/main v1.2.0
+git tag -s v1.2.1
+git push --atomic origin HEAD:refs/heads/main v1.2.1
 ```
 
-Until the draft `v1.2.0` exists, the CI weights job on `main` warns that no release holds the weights and builds without them; the tests that need them skip.
+Until the draft `v1.2.1` exists, the CI weights job on `main` warns that no release holds the weights and builds without them; the tests that need them skip.
 
-Release candidates (`1.2.0-rc.N`) are packed with `-p:Version=1.2.0-rc.N` into a local feed and never pushed; the tag is only for the final version.
+Release candidates (`1.2.1-rc.N`) are packed with `-p:Version=1.2.1-rc.N` into a local feed and never pushed; the tag is only for the final version.
 
 The consumer smoke test (step 2) installs the packages into a fresh program, reads an image, makes a searchable PDF from it and checks the PDF with OnePDF's text extraction, reads a standard-mode fax TIFF (`testdata/fax`), and does all of it again as a NativeAOT binary.
 

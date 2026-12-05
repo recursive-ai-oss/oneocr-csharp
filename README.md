@@ -29,8 +29,8 @@ machine; the method is written next to the tables so you can repeat it.
   ([spec](docs/spec/oneocr-page-v1.md)).
 - **Confidence you can use.** A word's `Confidence` is the calibrated probability that the word
   is exactly right, calibrated per script on held-out data. The release gate requires an expected
-  calibration error of at most 0.05 in every category; on the scripts added in 1.2, Chinese, Japanese and
-  Kannada miss it today (see [Benchmarks](#benchmarks)).
+  calibration error of at most 0.05 in every category; on the scripts added in 1.2, Chinese, Japanese,
+  Kannada and Persian miss it today (see [Benchmarks](#benchmarks)).
 - **Same bytes everywhere.** Text, boxes and confidences are bit-identical on AVX-512, AVX2,
   128-bit vectors (SSE and NEON) and the scalar path, and at every degree of parallelism. The
   rules are written down in [docs/spec/numerics.md](docs/spec/numerics.md).
@@ -959,134 +959,141 @@ The 1.0 test set above was run again on the 1.1 release commit: no row is worse,
 8.14 / 14.24 to 7.49 / 12.82 recall-CER / recall-WER. The 1.0 table is kept as published. Speed on the six development sets is within
 about 3% of the 1.0 row on every set, at one and four threads (clean print 528 → 522 ms at one thread).
 
-### Other scripts (1.2)
+### Other scripts (1.2.1)
 
-**Result for 1.2, stated as measured: OneOcr is at or better than Tesseract's best models on 61 of 71 sealed sets.**
+**Result for 1.2.1, stated as measured: OneOcr is at or better than Tesseract's best models on 66 of 71 sealed sets** (1.2.0: 61).
 It is ahead on every Hebrew set and on every synthetic Chinese, Japanese (including vertical) and Korean set, by a wide
-margin. It loses ten sets, all named in the table:
+margin. One set is a tie (Japanese web, reading order, 0.02 points behind, inside the 0.2-point tie rule). It loses five sets,
+all named in the table:
 
-- **Web pages in Chinese and Japanese.** On Traditional Chinese web pages a stray symbol is read before many characters,
-  so CER is about as bad as Tesseract's. Simplified Chinese and Japanese web pages lose on reading order.
-- **Arabic web pages.** Letter dots are lost on web fonts.
-- **Telugu, Kannada and Gujarati.** Word error rate (vowel signs and conjuncts) and, on two sets, reading order.
+- **Arabic web pages.** CER, word error rate and reading order all lose; letter dots and word spaces are still lost on some
+  web fonts, although CER improved from 16.17 to 14.68.
+- **Telugu.** Word error rate on mixed and web pages, and reading order on web pages (vowel signs and conjuncts).
+- **Gujarati scan.** Word error rate (6.45 vs 5.20); reading order is 0.12 points behind, a tie.
+- **Simplified Chinese web pages.** Reading order (1.17 vs 0.51).
 
-Calibration misses the 0.05 target on Chinese, Japanese and Kannada (over-confident) and, narrowly, on Persian and Telugu.
+Since 1.2.0, Traditional Chinese web pages (CER 73.05 → 3.26), Japanese web order, Kannada mixed and scan, and Telugu scan
+have moved to wins or a tie, and no set moved the other way across the line. Persian and Urdu web CER got worse (Persian web
+18.78 → 22.27, Urdu web 14.25 → 16.56) but still beat Tesseract.
+
+Calibration (confidence higher than accuracy in every miss) misses the 0.05 target on Chinese, Japanese and Kannada and on
+Persian (0.079, was 0.052). Telugu now meets it (0.046).
 
 One run of the release gate on a held-out (sealed) set that no tuning step saw: 71 sets of 30 pages (one PDF set of 10) for 17
 languages. Generated pages with exact truth (clean, scan-degraded, mixed with Latin, vertical) are drawn in fonts and from
 articles no model saw. Wikipedia pages are rendered in Chromium with the browser's own text as truth, and an Urdu PDF set has a
-verified text layer. Engine at the 1.2.0 commit with all four family packages, four threads; AMD Ryzen 9 7950X3D, 32 threads
+verified text layer. Engine at the 1.2.1 commit with all four family packages, four threads; AMD Ryzen 9 7950X3D, 32 threads
 (accuracy only, so machine load does not change the numbers). Tesseract 5.3.4 with its stock `tessdata_best` models, best
 page-segmentation mode per metric. Scorer `ms1` in [`bench/`](bench/README.md) (Chinese and Japanese: sequence CER, no WER).
 
-*Error rate %, CER / WER / reading order (lower is better).*
+*Error rate %, CER / WER / reading order (lower is better). "tie": worse than Tesseract by at most 0.2 points.*
 
 | Language | Set | OneOcr CER / WER / order | Tesseract (best) | vs Tesseract |
 |---|---|---|---|---|
 | Chinese (Simplified) | clean | 1.74 / – / 0.80 | 13.99 / – / 9.15 | win / win |
-| Chinese (Simplified) | scan | 1.83 / – / 1.23 | 7.74 / – / 4.22 | win / win |
-| Chinese (Simplified) | mixed | 1.62 / – / 1.07 | 6.00 / – / 1.54 | win / win |
-| Chinese (Simplified) | web | 3.21 / – / 2.54 | 3.59 / – / 0.51 | win / loss |
-| Chinese (Traditional) | clean | 11.52 / – / 2.06 | 20.59 / – / 9.74 | win / win |
-| Chinese (Traditional) | scan | 19.32 / – / 2.66 | 26.26 / – / 10.87 | win / win |
-| Chinese (Traditional) | mixed | 8.05 / – / 0.47 | 13.31 / – / 3.08 | win / win |
-| Chinese (Traditional) | vertical | 24.63 / – / 1.86 | 41.20 / – / 3.44 | win / win |
-| Chinese (Traditional) | web | 73.05 / – / 2.58 | 71.32 / – / 6.58 | loss / win |
-| Japanese | clean | 1.25 / – / 0.64 | 10.50 / – / 6.78 | win / win |
-| Japanese | scan | 4.28 / – / 3.29 | 8.76 / – / 6.01 | win / win |
-| Japanese | mixed | 0.54 / – / 0.33 | 3.07 / – / 0.53 | win / win |
-| Japanese | vertical | 0.57 / – / 0.11 | 11.82 / – / 1.46 | win / win |
-| Japanese | web | 2.08 / – / 1.17 | 4.18 / – / 0.35 | win / loss |
-| Korean | clean | 1.41 / 1.80 / 2.36 | 10.16 / 11.38 / 37.09 | win / win / win |
-| Korean | scan | 1.73 / 3.61 / 4.76 | 9.87 / 12.37 / 26.80 | win / win / win |
-| Korean | mixed | 0.86 / 1.30 / 1.64 | 9.39 / 10.42 / 10.82 | win / win / win |
-| Korean | web | 6.97 / 14.50 / 20.20 | 13.53 / 20.64 / 25.93 | win / win / win |
-| Arabic | clean | 5.78 / 13.88 / 16.47 | 12.88 / 21.30 / 25.46 | win / win / win |
-| Arabic | scan | 10.23 / 17.70 / 25.72 | 12.81 / 23.26 / 27.75 | win / win / win |
-| Arabic | mixed | 6.45 / 14.47 / 19.36 | 11.71 / 19.70 / 25.02 | win / win / win |
-| Arabic | web | 16.17 / 41.25 / 44.23 | 10.48 / 21.46 / 22.04 | loss / loss / loss |
-| Persian | clean | 6.47 / 12.92 / 18.23 | 16.04 / 22.77 / 24.80 | win / win / win |
-| Persian | scan | 6.74 / 13.91 / 23.41 | 12.71 / 23.17 / 27.52 | win / win / win |
-| Persian | mixed | 6.34 / 12.35 / 15.49 | 19.47 / 25.53 / 26.99 | win / win / win |
-| Persian | web | 18.78 / 30.80 / 32.73 | 24.45 / 37.95 / 39.57 | win / win / win |
-| Urdu | clean | 5.98 / 12.22 / 20.05 | 18.05 / 22.86 / 25.95 | win / win / win |
-| Urdu | scan | 7.89 / 16.71 / 28.19 | 16.63 / 22.69 / 28.58 | win / win / win |
-| Urdu | mixed | 7.66 / 14.95 / 18.80 | 15.49 / 22.34 / 26.80 | win / win / win |
-| Urdu | web | 14.25 / 25.25 / 26.11 | 23.81 / 34.09 / 34.41 | win / win / win |
+| Chinese (Simplified) | scan | 1.81 / – / 1.22 | 7.74 / – / 4.22 | win / win |
+| Chinese (Simplified) | mixed | 1.33 / – / 0.78 | 6.00 / – / 1.54 | win / win |
+| Chinese (Simplified) | web | 1.76 / – / 1.17 | 3.59 / – / 0.51 | win / loss |
+| Chinese (Traditional) | clean | 2.88 / – / 2.03 | 20.59 / – / 9.74 | win / win |
+| Chinese (Traditional) | scan | 4.23 / – / 2.20 | 26.26 / – / 10.87 | win / win |
+| Chinese (Traditional) | mixed | 1.04 / – / 0.41 | 13.31 / – / 3.08 | win / win |
+| Chinese (Traditional) | vertical | 1.87 / – / 0.06 | 41.20 / – / 3.44 | win / win |
+| Chinese (Traditional) | web | 3.26 / – / 0.99 | 71.32 / – / 6.58 | win / win |
+| Japanese | clean | 1.17 / – / 0.52 | 10.50 / – / 6.78 | win / win |
+| Japanese | scan | 2.41 / – / 1.56 | 8.76 / – / 6.01 | win / win |
+| Japanese | mixed | 0.62 / – / 0.32 | 3.07 / – / 0.53 | win / win |
+| Japanese | vertical | 0.57 / – / 0.02 | 11.82 / – / 1.46 | win / win |
+| Japanese | web | 1.47 / – / 0.37 | 4.18 / – / 0.35 | win / tie |
+| Korean | clean | 1.37 / 1.88 / 2.36 | 10.16 / 11.38 / 37.09 | win / win / win |
+| Korean | scan | 1.84 / 3.52 / 4.86 | 9.87 / 12.37 / 26.80 | win / win / win |
+| Korean | mixed | 0.99 / 1.51 / 1.95 | 9.39 / 10.42 / 10.82 | win / win / win |
+| Korean | web | 7.12 / 15.19 / 20.82 | 13.53 / 20.64 / 25.93 | win / win / win |
+| Arabic | clean | 5.94 / 13.54 / 16.44 | 12.88 / 21.30 / 25.46 | win / win / win |
+| Arabic | scan | 10.42 / 17.43 / 26.79 | 12.81 / 23.26 / 27.75 | win / win / win |
+| Arabic | mixed | 5.51 / 12.83 / 17.86 | 11.71 / 19.70 / 25.02 | win / win / win |
+| Arabic | web | 14.68 / 38.14 / 40.60 | 10.48 / 21.46 / 22.04 | loss / loss / loss |
+| Persian | clean | 6.97 / 13.84 / 19.90 | 16.04 / 22.77 / 24.80 | win / win / win |
+| Persian | scan | 6.99 / 14.36 / 23.89 | 12.71 / 23.17 / 27.52 | win / win / win |
+| Persian | mixed | 6.86 / 12.97 / 16.08 | 19.47 / 25.53 / 26.99 | win / win / win |
+| Persian | web | 22.27 / 35.49 / 37.02 | 24.45 / 37.95 / 39.57 | win / win / win |
+| Urdu | clean | 5.57 / 12.26 / 22.14 | 18.05 / 22.86 / 25.95 | win / win / win |
+| Urdu | scan | 7.55 / 16.45 / 28.58 | 16.63 / 22.69 / 28.58 | win / win / win |
+| Urdu | mixed | 6.64 / 13.26 / 17.44 | 15.49 / 22.34 / 26.80 | win / win / win |
+| Urdu | web | 16.56 / 27.65 / 28.52 | 23.81 / 34.09 / 34.41 | win / win / win |
 | Urdu | PDF | 0.62 / 2.24 / 4.78 | 95.48 / 97.32 / 98.77 | win / win / win |
-| Hebrew | clean | 1.31 / 4.29 / 8.26 | 8.41 / 10.61 / 14.78 | win / win / win |
-| Hebrew | scan | 2.79 / 7.01 / 13.96 | 9.21 / 12.41 / 18.14 | win / win / win |
-| Hebrew | mixed | 2.16 / 6.14 / 8.76 | 4.86 / 7.71 / 13.88 | win / win / win |
-| Hebrew | web | 4.85 / 15.78 / 17.39 | 9.18 / 21.26 / 22.54 | win / win / win |
-| Hindi | clean | 0.62 / 1.98 / 2.54 | 5.72 / 10.73 / 14.34 | win / win / win |
-| Hindi | scan | 1.02 / 3.63 / 5.23 | 5.40 / 11.87 / 16.71 | win / win / win |
-| Hindi | mixed | 0.38 / 1.34 / 1.43 | 6.97 / 11.43 / 12.18 | win / win / win |
-| Hindi | web | 2.11 / 6.61 / 8.85 | 5.01 / 9.40 / 10.31 | win / win / win |
-| Bengali | clean | 1.62 / 7.30 / 8.17 | 7.05 / 13.52 / 18.92 | win / win / win |
-| Bengali | scan | 2.20 / 9.55 / 11.05 | 5.86 / 13.21 / 16.20 | win / win / win |
-| Bengali | mixed | 1.60 / 6.44 / 6.53 | 5.68 / 12.03 / 12.93 | win / win / win |
-| Bengali | web | 3.11 / 11.15 / 15.30 | 8.65 / 17.40 / 20.67 | win / win / win |
-| Punjabi (Gurmukhi) | clean | 0.16 / 0.61 / 0.78 | 7.37 / 8.03 / 12.58 | win / win / win |
-| Punjabi (Gurmukhi) | scan | 1.72 / 4.00 / 4.86 | 4.62 / 7.01 / 9.96 | win / win / win |
-| Punjabi (Gurmukhi) | mixed | 0.16 / 0.63 / 0.75 | 6.00 / 7.09 / 7.81 | win / win / win |
-| Punjabi (Gurmukhi) | web | 1.21 / 3.64 / 4.33 | 5.12 / 8.75 / 8.89 | win / win / win |
-| Gujarati | clean | 0.59 / 2.30 / 2.69 | 4.14 / 5.66 / 7.25 | win / win / win |
-| Gujarati | scan | 1.99 / 6.67 / 8.13 | 2.14 / 5.20 / 8.78 | win / loss / win |
-| Gujarati | mixed | 0.56 / 2.16 / 2.18 | 1.66 / 3.03 / 4.52 | win / win / win |
-| Gujarati | web | 2.78 / 10.85 / 12.87 | 6.00 / 14.52 / 15.41 | win / win / win |
-| Odia | clean | 0.91 / 3.39 / 5.14 | 11.16 / 24.77 / 31.14 | win / win / win |
-| Odia | scan | 1.27 / 5.36 / 5.97 | 7.72 / 22.81 / 28.83 | win / win / win |
-| Odia | mixed | 1.04 / 3.90 / 5.24 | 11.51 / 27.38 / 30.30 | win / win / win |
-| Odia | web | 2.17 / 7.57 / 10.96 | 12.26 / 28.59 / 30.01 | win / win / win |
-| Tamil | clean | 0.34 / 1.70 / 6.30 | 4.27 / 9.73 / 17.72 | win / win / win |
-| Tamil | scan | 1.41 / 6.41 / 9.88 | 3.79 / 11.41 / 17.84 | win / win / win |
-| Tamil | mixed | 0.38 / 1.71 / 3.32 | 2.88 / 6.51 / 9.33 | win / win / win |
-| Tamil | web | 1.04 / 5.44 / 6.32 | 1.84 / 8.41 / 8.90 | win / win / win |
-| Telugu | clean | 1.85 / 8.64 / 10.60 | 4.00 / 9.33 / 14.90 | win / win / win |
-| Telugu | scan | 1.97 / 9.58 / 11.28 | 2.79 / 9.04 / 13.01 | win / loss / win |
-| Telugu | mixed | 3.86 / 16.09 / 16.25 | 5.65 / 12.62 / 15.93 | win / loss / loss |
-| Telugu | web | 4.91 / 19.56 / 21.66 | 4.92 / 12.67 / 13.30 | win / loss / loss |
-| Kannada | clean | 6.41 / 30.89 / 31.78 | 11.64 / 32.20 / 35.12 | win / win / win |
-| Kannada | scan | 7.32 / 31.55 / 37.47 | 10.83 / 33.15 / 35.84 | win / win / loss |
-| Kannada | mixed | 5.98 / 27.69 / 28.06 | 11.01 / 26.57 / 30.60 | win / loss / win |
-| Kannada | web | 7.92 / 35.38 / 37.36 | 13.84 / 36.68 / 37.59 | win / win / win |
-| Malayalam | clean | 0.34 / 1.69 / 6.04 | 6.30 / 22.94 / 32.70 | win / win / win |
-| Malayalam | scan | 1.39 / 5.85 / 15.98 | 8.28 / 30.53 / 34.23 | win / win / win |
-| Malayalam | mixed | 0.27 / 1.42 / 2.39 | 6.89 / 22.26 / 23.12 | win / win / win |
-| Malayalam | web | 1.82 / 8.04 / 12.56 | 7.33 / 26.92 / 31.15 | win / win / win |
+| Hebrew | clean | 1.36 / 4.29 / 8.24 | 8.41 / 10.61 / 14.78 | win / win / win |
+| Hebrew | scan | 2.84 / 6.95 / 13.81 | 9.21 / 12.41 / 18.14 | win / win / win |
+| Hebrew | mixed | 2.25 / 6.17 / 8.83 | 4.86 / 7.71 / 13.88 | win / win / win |
+| Hebrew | web | 4.85 / 15.80 / 17.42 | 9.18 / 21.26 / 22.54 | win / win / win |
+| Hindi | clean | 0.70 / 2.03 / 2.49 | 5.72 / 10.73 / 14.34 | win / win / win |
+| Hindi | scan | 1.20 / 3.88 / 5.69 | 5.40 / 11.87 / 16.71 | win / win / win |
+| Hindi | mixed | 0.39 / 1.40 / 1.50 | 6.97 / 11.43 / 12.18 | win / win / win |
+| Hindi | web | 2.15 / 6.66 / 8.87 | 5.01 / 9.40 / 10.31 | win / win / win |
+| Bengali | clean | 1.70 / 7.43 / 8.34 | 7.05 / 13.52 / 18.92 | win / win / win |
+| Bengali | scan | 2.28 / 9.22 / 10.79 | 5.86 / 13.21 / 16.20 | win / win / win |
+| Bengali | mixed | 1.62 / 6.31 / 6.40 | 5.68 / 12.03 / 12.93 | win / win / win |
+| Bengali | web | 3.39 / 11.03 / 15.38 | 8.65 / 17.40 / 20.67 | win / win / win |
+| Punjabi (Gurmukhi) | clean | 0.16 / 0.64 / 1.00 | 7.37 / 8.03 / 12.58 | win / win / win |
+| Punjabi (Gurmukhi) | scan | 1.78 / 4.08 / 5.00 | 4.62 / 7.01 / 9.96 | win / win / win |
+| Punjabi (Gurmukhi) | mixed | 0.19 / 0.72 / 0.85 | 6.00 / 7.09 / 7.81 | win / win / win |
+| Punjabi (Gurmukhi) | web | 1.28 / 3.88 / 4.56 | 5.12 / 8.75 / 8.89 | win / win / win |
+| Gujarati | clean | 0.55 / 2.08 / 2.48 | 4.14 / 5.66 / 7.25 | win / win / win |
+| Gujarati | scan | 1.93 / 6.45 / 8.89 | 2.14 / 5.20 / 8.78 | win / loss / tie |
+| Gujarati | mixed | 0.48 / 1.86 / 1.87 | 1.66 / 3.03 / 4.52 | win / win / win |
+| Gujarati | web | 2.65 / 10.17 / 12.14 | 6.00 / 14.52 / 15.41 | win / win / win |
+| Odia | clean | 0.77 / 3.11 / 4.68 | 11.16 / 24.77 / 31.14 | win / win / win |
+| Odia | scan | 1.28 / 5.27 / 6.08 | 7.72 / 22.81 / 28.83 | win / win / win |
+| Odia | mixed | 0.91 / 3.35 / 3.52 | 11.51 / 27.38 / 30.30 | win / win / win |
+| Odia | web | 2.25 / 7.96 / 11.45 | 12.26 / 28.59 / 30.01 | win / win / win |
+| Tamil | clean | 0.29 / 1.68 / 6.19 | 4.27 / 9.73 / 17.72 | win / win / win |
+| Tamil | scan | 1.27 / 5.92 / 9.40 | 3.79 / 11.41 / 17.84 | win / win / win |
+| Tamil | mixed | 0.37 / 1.38 / 2.90 | 2.88 / 6.51 / 9.33 | win / win / win |
+| Tamil | web | 1.08 / 5.60 / 6.48 | 1.84 / 8.41 / 8.90 | win / win / win |
+| Telugu | clean | 1.60 / 7.37 / 9.31 | 4.00 / 9.33 / 14.90 | win / win / win |
+| Telugu | scan | 1.71 / 8.03 / 9.60 | 2.79 / 9.04 / 13.01 | win / win / win |
+| Telugu | mixed | 3.33 / 14.24 / 14.34 | 5.65 / 12.62 / 15.93 | win / loss / win |
+| Telugu | web | 4.26 / 16.81 / 18.77 | 4.92 / 12.67 / 13.30 | win / loss / loss |
+| Kannada | clean | 5.87 / 29.40 / 29.85 | 11.64 / 32.20 / 35.12 | win / win / win |
+| Kannada | scan | 6.67 / 29.85 / 33.85 | 10.83 / 33.15 / 35.84 | win / win / win |
+| Kannada | mixed | 5.42 / 26.08 / 26.30 | 11.01 / 26.57 / 30.60 | win / win / win |
+| Kannada | web | 7.20 / 33.90 / 35.67 | 13.84 / 36.68 / 37.59 | win / win / win |
+| Malayalam | clean | 0.33 / 1.51 / 5.84 | 6.30 / 22.94 / 32.70 | win / win / win |
+| Malayalam | scan | 1.34 / 5.42 / 15.61 | 8.28 / 30.53 / 34.23 | win / win / win |
+| Malayalam | mixed | 0.26 / 1.29 / 2.26 | 6.89 / 22.26 / 23.12 | win / win / win |
+| Malayalam | web | 1.80 / 7.97 / 12.53 | 7.33 / 26.92 / 31.15 | win / win / win |
 
 *Calibration, pooled over each language's sets.*
 
 | Language | ECE (target ≤ 0.05) |
 |---|---|
-| Chinese (Simplified) | 0.172 (miss) |
-| Chinese (Traditional) | 0.224 (miss) |
-| Japanese | 0.136 (miss) |
-| Korean | 0.028 |
-| Arabic | 0.028 |
-| Persian | 0.052 (miss) |
-| Urdu | 0.033 |
+| Chinese (Simplified) | 0.174 (miss) |
+| Chinese (Traditional) | 0.257 (miss) |
+| Japanese | 0.149 (miss) |
+| Korean | 0.030 |
+| Arabic | 0.041 |
+| Persian | 0.079 (miss) |
+| Urdu | 0.046 |
 | Hebrew | 0.011 |
 | Hindi | 0.006 |
-| Bengali | 0.028 |
-| Punjabi (Gurmukhi) | 0.006 |
-| Gujarati | 0.014 |
-| Odia | 0.005 |
-| Tamil | 0.010 |
-| Telugu | 0.051 (miss) |
-| Kannada | 0.202 (miss) |
-| Malayalam | 0.014 |
+| Bengali | 0.023 |
+| Punjabi (Gurmukhi) | 0.008 |
+| Gujarati | 0.013 |
+| Odia | 0.007 |
+| Tamil | 0.011 |
+| Telugu | 0.046 |
+| Kannada | 0.204 (miss) |
+| Malayalam | 0.015 |
 
 *Information rows.* PaddleOCR (its recognizer for each language it offers, and PP-OCRv6 on Chinese and Japanese) on the
-first 10 pages of each set, mean CER against ours on the same pages: Chinese, Japanese and Korean 30.65 vs 8.57 (PaddleOCR is
-ahead on the Traditional Chinese web and mixed sets and on the Simplified Chinese and Japanese web sets); Arabic, Persian and
-Urdu 34.80 vs 8.59; Hindi, Tamil and Telugu 6.54 vs 1.61. It offers no Hebrew, Bengali, Gurmukhi, Gujarati, Odia or Malayalam
+first 10 pages of each set, mean CER against ours on the same pages: Chinese, Japanese and Korean 30.65 vs 1.88 (PaddleOCR is
+ahead on the Traditional and Simplified Chinese web sets and on the Japanese mixed and web sets); Arabic, Persian and
+Urdu 34.80 vs 8.86; Hindi, Tamil and Telugu 6.54 vs 1.43. It offers no Hebrew, Bengali, Gurmukhi, Gujarati, Odia or Malayalam
 recognizer, and its Kannada recognizer did not load. Apple Vision (accurate) reads the Chinese, Japanese, Korean, Arabic and
-Hindi sets: it is ahead of OneOcr on the Arabic clean, scan and web sets and on the Chinese web sets, and behind elsewhere
+Hindi sets: it is ahead of OneOcr on the Arabic clean, scan and web sets and on the Simplified Chinese web set (and level on Korean scan), and behind elsewhere
 (Hindi clean 33.6 vs 0.6 % CER; it does not read vertical Japanese).
 
-On the 1.0 and 1.1 test sets, the 1.2 release reads every page byte for byte as 1.1 did, so those tables stand. Speed on Latin
-pages is unchanged when no family package is installed.
+On the 1.0 and 1.1 test sets, including the financial sets, 1.2.1 reads every page byte for byte as 1.2.0 and 1.1 did, so
+those tables stand. Speed on Latin pages is unchanged when no family package is installed.
 
 ## Not yet
 
