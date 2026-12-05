@@ -17,10 +17,9 @@ Three retrained script-family models, and fixes to how pages in other scripts ar
 ### Fixed
 
 - **Annotation marks beside ideographs.** A font that draws a pronunciation guide (bopomofo, pinyin, kana) beside every glyph made the ideograph recognizer read the guides as stray symbols between characters. Such stray symbols and lone lower-case letters are now dropped from lines of ideographs and kana when a line has several of them. A thin ideograph or kana is never taken for a stroke.
-- **Strokes and specks on pages of other scripts.** Family recognizers read rules, strokes and specks as letters; these are dropped, and the angle search needs a larger gain before it turns such a page. Latin pages are untouched.
+- **Strokes and specks on pages of other scripts.** Family recognizers read rules, strokes and specks as letters; these are dropped. Latin pages are untouched.
 - **Pages in a script no installed family reads.** A page of that script is also found when the orientation decision turned it, and on engines with only some families installed.
 - **Arabic letters.** Waw, dal, reh and zain are words of their own.
-
 - **Chinese and Japanese words.** A word of a Chinese or Japanese line was one character, so text read `東 京 駅 の …`. A word is now a run of characters between gaps wider than 0.6 em, as `docs/spec/oneocr-page-v1.md` says, and the text of a phrase has no spaces inside it. The gap is measured between the glyphs' own places, since the network marks a character near its middle.
 - **Markdown of vertical Japanese.** Columns of vertical text were headings whenever the layout model called them titles; a vertical block is now a heading only when its type is larger than the page's body text. Lines of Chinese and Japanese that wrap in a paragraph join without a space.
 - **Pages in a script nobody reads.** With no family package installed, a page of Arabic, Hebrew or Indic text came back as Latin noise with no diagnostic, and with only some families installed, lines the identifier was fairly sure about (0.5 to 0.9) were read by a recognizer that does not know the script. Such lines are now left unread with `OCR114` (`OCR115` for vertical text). Pages the Latin recognizer reads with confidence are untouched and cost nothing extra.
