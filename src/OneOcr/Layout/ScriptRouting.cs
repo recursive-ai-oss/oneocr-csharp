@@ -108,6 +108,10 @@ internal sealed class ScriptRouting
 
     private readonly bool[] _allowed;
 
+    // Set on the routing of an engine that has no recognizer for scripts beyond Latin, Greek and Cyrillic (see CheckingMissing), on its clone that
+    // votes (see Voting) and on the clone for a page the vote called a page of other scripts (see Decided).
+    private bool _missing, _voting, _decided;
+
     // When set, a line the identifier did not decide competes only between these recognizers (see Restricted).
     private bool[]? _competes;
     private readonly string[]? _wanted;
@@ -338,8 +342,42 @@ internal sealed class ScriptRouting
         return share >= LatinPageShare;
     }
 
-    /// <summary>True when nothing changes for horizontal lines: one recognizer, allowed, and no identifier.</summary>
-    public bool IsPlain => Families.Count == 1 && _allowed[0] && Identifier is null && Families[0].IsLatinFamily;
+    /// <summary>
+    /// True when nothing changes for horizontal lines: one recognizer, allowed, and no identifier, or one that is only waiting to be asked
+    /// about a page the Latin recognizer reads poorly (see <see cref="CheckingMissing"/>).
+    /// </summary>
+    public bool IsPlain => Families.Count == 1 && _allowed[0] && (Identifier is null || CheckingMissing) && Families[0].IsLatinFamily;
+
+    /// <summary>
+    /// Whether this routing belongs to an engine with no recognizer for other scripts that still asks the identifier, but only for a page whose
+    /// Latin reading is weak: a page the Latin recognizer reads with confidence cannot be a page of text it does not know, so it costs nothing
+    /// and reads as before. A weak page is put to the page vote (<see cref="Voting"/>); a page of other scripts is read again with its lines in
+    /// scripts nobody reads left unread (<see cref="Decided"/>).
+    /// </summary>
+    public bool CheckingMissing => _missing && !_voting && !_decided;
+
+    /// <summary>Whether this routing is the one that votes on a page: the page vote runs even though one recognizer is installed.</summary>
+    public bool IsVoting => _voting;
+
+    /// <summary>Whether the page vote has been taken and this routing is for the page it called a page of other scripts.</summary>
+    public bool IsDecided => _decided;
+
+    /// <summary>A copy of this routing that takes the page vote (see <see cref="CheckingMissing"/>).</summary>
+    public ScriptRouting Voting()
+    {
+        var copy = (ScriptRouting)MemberwiseClone();
+        copy._voting = true;
+        return copy;
+    }
+
+    /// <summary>The routing for a page of other scripts found by <see cref="Voting"/>: lines the identifier names in a script no recognizer reads are left unread.</summary>
+    public ScriptRouting Decided(ProbeResult seen)
+    {
+        ScriptRouting copy = Restricted(seen);
+        copy._voting = false;
+        copy._decided = true;
+        return copy;
+    }
 
     /// <summary>Whether any installed, allowed recognizer reads vertical text.</summary>
     public bool ReadsVertical
@@ -362,7 +400,7 @@ internal sealed class ScriptRouting
     /// The routing of a call, or null when it would change nothing: no other recognizers, no identifier, no languages. The result is
     /// not null when languages are given, even with one recognizer, because they can exclude it.
     /// </summary>
-    public static ScriptRouting? Create(LineRecognizer primary, IReadOnlyList<LineRecognizer> extras, IScriptIdentifier? identifier, IReadOnlyList<string>? languages)
+    public static ScriptRouting? Create(LineRecognizer primary, IReadOnlyList<LineRecognizer> extras, IScriptIdentifier? identifier, IReadOnlyList<string>? languages, bool checkMissing = false)
     {
         bool hasLanguages = languages is { Count: > 0 };
         if (extras.Count == 0 && identifier is null && !hasLanguages && primary.IsLatinFamily)
@@ -406,10 +444,27 @@ internal sealed class ScriptRouting
             allowed[f] = wanted is null || Array.Exists(wanted, code => Covers(families[f], code));
         }
 
-        return new ScriptRouting(families, identifier, allowed, wanted, uncovered);
+        return new ScriptRouting(families, identifier, allowed, wanted, uncovered) { _missing = checkMissing && identifier is not null && !hasLanguages };
     }
 
     private static bool Covers(LineRecognizer family, string script) => family.Scripts.Contains(script);
+
+    /// <summary>The identifier's confidence a line needs to be left unread because its script is one no allowed recognizer reads.</summary>
+    internal static float UncoveredConfidence = 0.5f;
+
+    // Whether an allowed recognizer reads the script.
+    private bool CoveredByAllowed(string script)
+    {
+        for (int f = 0; f < Families.Count; f++)
+        {
+            if (_allowed[f] && Covers(Families[f], script))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool CanBeVertical(LineRecognizer family)
     {
@@ -472,6 +527,14 @@ internal sealed class ScriptRouting
                         unread.AddOrUpdate(guess.Script, 1, static (_, c) => c + 1);
                         done[k] = true;
                     }
+                }
+                else if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= UncoveredConfidence && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0 && !CoveredByAllowed(guess.Script))
+                {
+                    // A line named in a script no allowed recognizer reads is left unread even when the identifier is not sure enough to decide routing:
+                    // the recognizers that are installed read such a line as noise.
+                    decided[k] = true;
+                    done[k] = true;
+                    unread.AddOrUpdate(guess.Script, 1, static (_, c) => c + 1);
                 }
             }
 

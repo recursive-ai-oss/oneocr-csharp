@@ -30,6 +30,7 @@ public sealed class LineRecognizer
     private readonly BufferPool<float> _pool;
     private readonly bool[] _isSpace;
     private readonly bool[] _isUnspaced;
+    private readonly bool[] _isFullWidth;
     private readonly bool[] _isStray;
     private readonly string[] _scripts;
     private readonly bool _latinFamily;
@@ -90,6 +91,7 @@ public sealed class LineRecognizer
         _pool = scratch ?? new BufferPool<float>(limits.MaxPooledBufferBytes, sizeof(float));
         _isSpace = new bool[model.Charset.Count];
         _isUnspaced = new bool[model.Charset.Count];
+        _isFullWidth = new bool[model.Charset.Count];
         _isStray = new bool[model.Charset.Count];
         for (int i = 1; i < _isSpace.Length; i++)
         {
@@ -97,6 +99,7 @@ public sealed class LineRecognizer
             foreach (System.Text.Rune r in model.Charset[i].EnumerateRunes())
             {
                 _isUnspaced[i] |= OneOcr.Scripts.ScriptCodes.IsUnspaced(r);
+                _isFullWidth[i] |= OneOcr.Scripts.ScriptCodes.IsFullWidth(r);
             }
 
             _isStray[i] = StrayMarks.IsStrayEntry(model.Charset[i]);
@@ -560,24 +563,30 @@ public sealed class LineRecognizer
         double stepWidth = steps == 0 ? 0 : (double)width / steps;
         double gapBound = OneOcr.Scripts.ScriptCodes.CjkWordGapEm * EmShare * InputHeight;
         int first = -1;
+        bool continues = false;
         for (int i = 0; i <= runs.Count; i++)
         {
             bool space = i < runs.Count && _isSpace[runs[i].Class];
             if (first >= 0 && i < runs.Count && !space && _splitsByGap && (_isUnspaced[runs[i].Class] || _isUnspaced[runs[i - 1].Class])
                 && (runs[i].First - runs[i - 1].Last - 1) * stepWidth > gapBound)
             {
-                words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars, vertical));
+                // The pieces the page stage works on (noise rules, line cells, columns) stay as short as they always were; whether the cut is a word
+                // break in the page model is decided by the stretch between the glyphs, and the pieces that are not breaks are put back together at
+                // the end (see WordUnits).
+                words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars, vertical, continues));
                 first = -1;
+                continues = FiredAtEdge(runs, i) || InkGap(runs, i, stepWidth) <= gapBound;
             }
 
             if (i == runs.Count || space)
             {
                 if (first >= 0)
                 {
-                    words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars, vertical));
+                    words.Add(MakeFamilyWord(runs, first, i - 1, stepWidth, withChars, vertical, continues));
                     first = -1;
                 }
 
+                continues = false;
                 continue;
             }
 
@@ -590,7 +599,23 @@ public sealed class LineRecognizer
         return new LineWords(line.Text, line.Confidence, words);
     }
 
-    private RecognizedWord MakeFamilyWord(List<CharRun> runs, int first, int last, double stepWidth, bool withChars, bool vertical)
+    // The empty stretch between the characters of runs[i - 1] and runs[i], in pixels of the line image. A CTC run is where the network fired for a
+    // character, and for these models that is a step or two near the glyph's middle with blanks on both sides, so the distance from one run to the
+    // next is about a whole glyph even when the glyphs touch. The stretch is therefore taken between the glyphs' own edges: the distance between
+    // the runs' centres less half the width of each glyph, a full em for ideographs, kana, Hangul and full-width marks and half an em for the rest.
+    private double InkGap(List<CharRun> runs, int i, double stepWidth)
+    {
+        double em = EmShare * InputHeight;
+        double centres = ((runs[i].First + runs[i].Last + 1) - (runs[i - 1].First + runs[i - 1].Last + 1)) / 2.0 * stepWidth;
+        double halves = (((_isFullWidth[runs[i].Class] ? 1.0 : 0.5) + (_isFullWidth[runs[i - 1].Class] ? 1.0 : 0.5)) / 2.0) * em;
+        return centres - halves;
+    }
+
+    // A line's first character is read at the very first step whatever the glyph's place in the crop (the network has no context to its left),
+    // so its position says nothing about the gap to the second one and the pair is never cut by a gap.
+    private static bool FiredAtEdge(List<CharRun> runs, int i) => i == 1 && runs[0].First <= 1;
+
+    private RecognizedWord MakeFamilyWord(List<CharRun> runs, int first, int last, double stepWidth, bool withChars, bool vertical, bool continuesPrevious)
     {
         var text = new StringBuilder();
         float total = 0f;
@@ -619,7 +644,7 @@ public sealed class LineRecognizer
             chars = list;
         }
 
-        return new RecognizedWord(word, (float)(left * stepWidth), (float)(right * stepWidth), calibrated, raw, OcrScript.Latin, last - first + 1, chars, code);
+        return new RecognizedWord(word, (float)(left * stepWidth), (float)(right * stepWidth), calibrated, raw, OcrScript.Latin, last - first + 1, chars, code, continuesPrevious);
     }
 
     /// <summary>
@@ -773,7 +798,7 @@ internal readonly record struct CharRun(int Class, int First, int Last, float Ma
 
 /// <summary>A word of a line: x edges in pixels of the line image, calibrated and raw confidence, script, and the number of characters it was built from.</summary>
 internal readonly record struct RecognizedWord(
-    string Text, float X0, float X1, float Confidence, float RawConfidence, OcrScript Script, int Characters, IReadOnlyList<RecognizedChar> Chars, string? ScriptCode = null);
+    string Text, float X0, float X1, float Confidence, float RawConfidence, OcrScript Script, int Characters, IReadOnlyList<RecognizedChar> Chars, string? ScriptCode = null, bool ContinuesPrevious = false);
 
 /// <summary>One character of a recognized word: its text, the extent of its run of steps in pixels of the line image, and the run's largest probability.</summary>
 internal readonly record struct RecognizedChar(string Text, double X0, double X1, float Probability);

@@ -450,7 +450,11 @@ OcrPage japanese = Image.Load("scan.png").Ocr(engine, new OcrOptions { Languages
   carry logical order; a word read by a family recognizer has `OcrWord.Script` (ISO 15924).
 - **Words.** Chinese and Japanese have no spaces, so a word is a run of characters between gaps wider than 0.6 em.
 - **Missing family.** A line in a script with no installed recognizer is left unread with diagnostic `OCR114` (vertical text
-  `OCR115`), never read as garbage by the Latin model.
+  `OCR115`), never read as garbage by the Latin model. This holds with no family installed at all: when the Latin recognizer
+  reads a page poorly, the identifier in `.Models` is asked, and a page of Arabic, Hebrew, Indic or CJK text comes back empty
+  with `OCR114` naming the script. A page the Latin recognizer reads with confidence never runs the identifier, so Latin pages cost
+  nothing extra without a family.
+  With only the CJK family installed, a Hebrew page may still come back read as Han characters; install the Hebrew family.
 - **Cost.** With the four family packages and the identifier installed, a Latin page pays for the vote: every line is shown to the identifier
   (about 60 % of the vote), and the page is found and cut once more. Measured on four sets of Latin pages (steady pages, JIT, 8-core
   shared host, indicative): at one thread +9 % on clean print (700 to 765 ms), +14 % on degraded scans, +16 % on layout, +7 % on screenshots;

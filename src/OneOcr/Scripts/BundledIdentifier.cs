@@ -8,8 +8,12 @@ internal static class BundledIdentifier
 {
     private static readonly Lazy<LineScriptIdentifier?> s_identifier = new(Read);
 
+    /// <summary>An identifier a test puts in the bundled one's place for the calling thread; null in normal use.</summary>
+    [ThreadStatic]
+    internal static IScriptIdentifier? Substitute;
+
     /// <summary>The bundled identifier, or null when this build of the models package carries none.</summary>
-    public static LineScriptIdentifier? Get() => s_identifier.Value;
+    public static IScriptIdentifier? Get() => Substitute ?? s_identifier.Value;
 
     private static LineScriptIdentifier? Read()
     {

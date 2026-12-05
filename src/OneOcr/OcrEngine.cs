@@ -795,7 +795,22 @@ public sealed class OcrEngine
 
     private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
     {
-        ScriptRouting? routing = ScriptRouting.Create(_recognizer, _extras, _identifier, languages);
+        // An engine with no recognizer for other scripts has no identifier either, but it still has to leave a page in an uncovered script unread
+        // instead of reading it as Latin noise; the identifier in the models package is asked, for pages the Latin recognizer reads poorly.
+        IScriptIdentifier? identifier = _identifier;
+        bool checkMissing = false;
+        if (_detector is not null && languages is not { Count: > 0 })
+        {
+            // An engine with some other recognizers is in the same position for the scripts it still lacks.
+            if (identifier is null && _extras.Count == 0)
+            {
+                identifier = BundledIdentifier.Get();
+            }
+
+            checkMissing = identifier is not null;
+        }
+
+        ScriptRouting? routing = ScriptRouting.Create(_recognizer, _extras, identifier, languages, checkMissing);
         if (routing is { LatinFirst: true })
         {
             // Several recognizers and nothing to say which script a line is in: the page is read as an engine with only the Latin recognizer reads it,
@@ -833,7 +848,7 @@ public sealed class OcrEngine
             var stretchNotes = new List<OcrDiagnostic>();
             if (!PageStretch.Plan(dpi, verticalDpi, width, height, _limits.MaxImagePixels, stretchNotes, out int stretchedWidth, out int stretchedHeight))
             {
-                OcrPage plain = ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
+                OcrPage plain = WordUnits.Group(ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken));
                 return stretchNotes.Count == 0 ? plain : WithNotes(plain, stretchNotes);
             }
 
@@ -850,7 +865,7 @@ public sealed class OcrEngine
 
                 StageClock.Stop("2 stretch", stretchClock);
                 OcrPage read = ReadPrepared(square, stretchedWidth, stretchedHeight, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
-                return PageStretch.MapBack(read, width, height, stretchedWidth, stretchedHeight, dpi!.Value, verticalDpi ?? dpi.Value, stretchNotes);
+                return WordUnits.Group(PageStretch.MapBack(read, width, height, stretchedWidth, stretchedHeight, dpi!.Value, verticalDpi ?? dpi.Value, stretchNotes));
             }
             finally
             {
@@ -887,6 +902,12 @@ public sealed class OcrEngine
         {
             // The head's first look is reusable when the pixels the reader gets are the ones it looked at.
             PageDetection? first = prepared.Detection ?? (ReferenceEquals(prepared.Pixels, gray) ? evidence.Detection : null);
+            if (first is null && routing is { CheckingMissing: true } && _detector is not null)
+            {
+                // The reader would detect on these pixels itself; doing it here lets a page vote that may follow use the same look.
+                first = _detector.Detect(prepared.Pixels.AsSpan(0, checked(prepared.Width * prepared.Height)), prepared.Width, prepared.Height, _pixels, _resizers, degree, cancellationToken);
+            }
+
             OcrPage page = PageReader.Read(
                 _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
                 first, turn: false, ReferenceEquals(prepared.Pixels, gray) ? evidence.Strips : null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing);
@@ -894,6 +915,50 @@ public sealed class OcrEngine
             StageTrace.MapBack(prepared.Frame);
             OcrPage finished = prepared.Finish(page);
             StageClock.Stop("9 frame map", t);
+            if (routing is { CheckingMissing: true } && _detector is not null && PageAngleSearch.IsWeak(finished, out _) && (routing.Families.Count == 1 || ReadsOnlyLatinFamily(finished)))
+            {
+                // No recognizer for other scripts is installed, and the Latin recognizer reads this page poorly: ask the identifier whether the page is in a
+                // script it cannot read. If so the page is read again with the lines of those scripts left unread (a weak Latin reading of such lines is
+                // noise), and the angle search, which would only turn noise, is skipped. A page the Latin recognizer reads with confidence never gets here.
+                ScriptRouting.ProbeResult seen = PageReader.Vote(
+                    _recognizer, _limits, _pixels, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, ref first, false, prepared.Level,
+                    routing.Voting(), cancellationToken);
+                if (seen.NonLatin)
+                {
+                    OcrPage unread = PageReader.Read(
+                        _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
+                        first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing.Decided(seen));
+                    finished = prepared.Finish(unread);
+                    searchAngle = false;
+                }
+
+                if (finished.Orientation != 0)
+                {
+                    // The orientation decision rests on a Latin reading and can turn a page of another script upside down. The turned page then shows the
+                    // identifier lines it cannot name, so the page as it was given gets the vote too.
+                    PreparedPage given = PagePreparation.Prepare(gray, width, height, false, deskew, Seam, _limits, _pixels, degree, new OrientationEvidence(), cancellationToken);
+                    try
+                    {
+                        PageDetection? givenLook = given.Detection;
+                        ScriptRouting.ProbeResult seenGiven = PageReader.Vote(
+                            _recognizer, _limits, _pixels, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, ref givenLook, false, given.Level,
+                            routing.Voting(), cancellationToken);
+                        if (seenGiven.NonLatin)
+                        {
+                            OcrPage unreadGiven = PageReader.Read(
+                                _recognizer, _limits, _pixels, _masks, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, includeChars,
+                                givenLook, turn: false, null, cancellationToken, given.Level, junk, respace, digits, separators, routing.Decided(seenGiven));
+                            finished = given.Finish(unreadGiven);
+                            searchAngle = false;
+                        }
+                    }
+                    finally
+                    {
+                        given.Release();
+                    }
+                }
+            }
+
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
                 long searchClock = StageClock.Start();
@@ -908,6 +973,25 @@ public sealed class OcrEngine
         {
             prepared.Release();
         }
+    }
+
+    // Whether every letter on the page is Latin, Greek or Cyrillic: an engine with some other recognizers has nothing to look for on a page one of them
+    // already read in its scripts.
+    private static bool ReadsOnlyLatinFamily(OcrPage page)
+    {
+        foreach (OcrWord word in page.Words)
+        {
+            foreach (System.Text.Rune r in word.Text.EnumerateRunes())
+            {
+                string script = ScriptCodes.Of(r);
+                if (script != ScriptCodes.Common && Array.IndexOf(ScriptCodes.LatinFamily, script) < 0)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     // The reporting curves of the recognizers: the first one's for words it reads as Latin, Greek or Cyrillic, and each other recognizer's for
