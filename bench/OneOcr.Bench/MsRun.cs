@@ -25,6 +25,10 @@ internal static class MsRun
         string[]? only = o.TryGetValue("sets", out string? s) ? s.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
         string[]? languages = o.TryGetValue("languages", out string? l) ? l.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
         bool hint = o.ContainsKey("hint");
+        int limit = o.TryGetValue("limit", out string? lim) ? int.Parse(lim, CultureInfo.InvariantCulture) : int.MaxValue;
+        bool stages = o.ContainsKey("stages");
+        var stageTotals = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        StageClock.Enabled = stages;
 
         var clock = Stopwatch.StartNew();
         OcrEngine engine = OcrEngine.LoadBundled();
@@ -75,6 +79,12 @@ internal static class MsRun
             OneOcr.Recognition.StrayMarks.MinShare = double.Parse(strayShare, CultureInfo.InvariantCulture);
         }
 
+        if (o.ContainsKey("angletrace"))
+        {
+            // --angletrace 1: every reading the page angle search makes, on the console.
+            OneOcr.Layout.PageAngleSearch.Trace = line => Console.WriteLine("  angle " + line);
+        }
+
         CropDump.Install(o);
         // --latinlog 1: <out>/<set>/latin.tsv gets, per page, the confident share and character count of the Latin-first reading.
         (double Share, long Chars)? latinSeen = null;
@@ -96,6 +106,11 @@ internal static class MsRun
         }
 
         double loadMs = clock.Elapsed.TotalMilliseconds;
+        if (stages)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"engine load {loadMs:F0} ms"));
+        }
+
         Dictionary<string, string> langOf = ReadLanguages(root);
         Directory.CreateDirectory(outRoot);
         foreach (string setDir in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
@@ -111,7 +126,7 @@ internal static class MsRun
             string outDir = Path.Combine(outRoot, set);
             Directory.CreateDirectory(outDir);
             var times = new List<(string Id, double Ms)>();
-            foreach (string path in Directory.GetFiles(pagesDir).Where(static f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+            foreach (string path in Directory.GetFiles(pagesDir).Where(static f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(limit))
             {
                 string id = Path.GetFileNameWithoutExtension(path);
                 if (resume && File.Exists(Path.Combine(outDir, id + ".json")))
@@ -123,12 +138,37 @@ internal static class MsRun
                 CropDump.Page = id;
                 // --latinshare 1 (with no families installed): the Latin-first gate's look at every page, angle search off, written to latin.tsv.
                 var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare") };
+                // --drops 1: <id>.drops.tsv lists what the noise rules took away (rule, box, confidence, text).
+                List<OneOcr.Layout.TraceEntry>? dropSink = o.ContainsKey("drops") ? [] : null;
+                OneOcr.Layout.StageTrace.Sink = dropSink;
                 OcrPage page = engine.OcrPages(path, options)[0];
+                OneOcr.Layout.StageTrace.Sink = null;
+                if (dropSink is not null)
+                {
+                    File.WriteAllLines(
+                        Path.Combine(outDir, id + ".drops.tsv"),
+                        dropSink.Where(static e => e.Stage.StartsWith("junk-drop:", StringComparison.Ordinal))
+                            .Select(static e => string.Create(CultureInfo.InvariantCulture, $"{e.Stage}\t{e.Box.Left:F0}\t{e.Box.Top:F0}\t{e.Box.Right:F0}\t{e.Box.Bottom:F0}\t{e.Confidence:F2}\t{e.Text}")),
+                        new UTF8Encoding(false));
+                }
+
                 if (o.ContainsKey("latinshare"))
                 {
                     OneOcr.Layout.ScriptRouting.IsLatinPage(page);
                 }
                 times.Add((id, clock.Elapsed.TotalMilliseconds));
+                if (stages)
+                {
+                    Dictionary<string, double> taken = StageClock.Take();
+                    if (times.Count > 1)
+                    {
+                        foreach ((string stage, double ms) in taken)
+                        {
+                            stageTotals[stage] = stageTotals.GetValueOrDefault(stage) + ms;
+                        }
+                    }
+                }
+
                 if (latinSeen is { } seen)
                 {
                     File.AppendAllText(Path.Combine(outDir, "latin.tsv"), string.Create(CultureInfo.InvariantCulture, $"{id}\t{seen.Share:F3}\t{seen.Chars}\n"));
@@ -145,19 +185,25 @@ internal static class MsRun
                 WriteSidecar(Path.Combine(outDir, id + ".json"), page);
                 if (o.ContainsKey("layoutdump"))
                 {
-                    // --layoutdump 1: <id>.layout.tsv lists every line with its block, table flag and box, in reading order.
+                    // --layoutdump 1: <id>.layout.tsv lists every line with its block, table flag, box and confidence, in reading order.
                     var sb = new StringBuilder();
                     int bi = 0;
                     foreach (OcrBlock block in page.Blocks)
                     {
                         foreach (OcrLine line in block.Lines)
                         {
-                            sb.Append(string.Create(CultureInfo.InvariantCulture, $"{bi}\t{(block.IsTable ? 'T' : 'B')}\t{line.Box.Left:F0}\t{line.Box.Top:F0}\t{line.Box.Right:F0}\t{line.Box.Bottom:F0}\t{line.Text}\n"));
+                            sb.Append(string.Create(CultureInfo.InvariantCulture, $"{bi}\t{(block.IsTable ? 'T' : 'B')}\t{line.Box.Left:F0}\t{line.Box.Top:F0}\t{line.Box.Right:F0}\t{line.Box.Bottom:F0}\t{line.Confidence:F2}\t{line.Text}\n"));
                         }
 
                         bi++;
                     }
 
+                    foreach (OcrDiagnostic diagnostic in page.Diagnostics)
+                    {
+                        sb.Append(string.Create(CultureInfo.InvariantCulture, $"#diag\t{diagnostic.Code}\t{diagnostic.Message}\n"));
+                    }
+
+                    sb.Append(string.Create(CultureInfo.InvariantCulture, $"#page\torientation {page.Orientation}\tskew {page.SkewDegrees:F2}\n"));
                     foreach (OcrTable t in page.Tables)
                     {
                         sb.Append(string.Create(CultureInfo.InvariantCulture, $"#table\t{t.Rows}x{t.Columns}\t{t.Confidence:F2}\t{t.Cells.Count}\n"));
@@ -173,6 +219,16 @@ internal static class MsRun
             }
 
             Console.WriteLine($"{set}: {times.Count} pages, {(times.Count == 0 ? 0 : times.Average(t => t.Ms)):F0} ms/page");
+            if (stages && times.Count > 1)
+            {
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  first page {times[0].Ms:F0} ms; the other {times.Count - 1} pages {times.Skip(1).Average(t => t.Ms):F1} ms/page, stages (mean ms per page):"));
+                foreach ((string stage, double ms) in stageTotals)
+                {
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"    {stage,-34} {ms / (times.Count - 1),8:F1}"));
+                }
+
+                stageTotals.Clear();
+            }
         }
 
         return 0;

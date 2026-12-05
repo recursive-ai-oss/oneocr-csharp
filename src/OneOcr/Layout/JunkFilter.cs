@@ -25,6 +25,10 @@ namespace OneOcr.Layout;
 /// <param name="AccentConfidence">A word read with an accent or dot under a letter is a candidate for <see cref="StrayAccents"/> only when its confidence is below this. 0 turns the rule off.</param>
 /// <param name="AccentMargin">... and the plain spelling must be at least this many quarter-bits (four per doubling) more frequent than the accented one.</param>
 /// <param name="AccentPageShare">The rule applies only to a page on which at most this share of the words holding letters has an accented letter.</param>
+/// <param name="SliverWidth">On a page with lines of other scripts, a word of one or two characters narrower than this fraction of the page's line height is a thin stroke (a rule's edge, a stem of a glyph) read as a character, unless every character is one that is itself a thin stem (<c>1</c>, <c>l</c>, <c>|</c>, Arabic alef, Hebrew vav, danda). 0 turns the rule off.</param>
+/// <param name="SliverHeight">... but only when it is at least this fraction of the line height tall: the short narrow glyphs of Arabic script (waw, dal, reh) are words of their own and thin on a low-resolution scan, and a stroke cut from a rule is tall.</param>
+/// <param name="SpeckHeight">... and a word of one or two characters shorter than this fraction of the line height and narrower than <paramref name="SpeckWidth"/> of it is a dot or a piece of a glyph read as a letter, whatever its confidence. 0 turns the rule off.</param>
+/// <param name="SpeckWidth">See <paramref name="SpeckHeight"/>.</param>
 internal sealed record JunkParameters(
     float MaxConfidence = 0.5f,
     double RelativeHeight = 0.6,
@@ -47,7 +51,11 @@ internal sealed record JunkParameters(
     int SmallNumberPageMin = 3,
     float AccentConfidence = 0.97f,
     int AccentMargin = 12,
-    double AccentPageShare = 0.12);
+    double AccentPageShare = 0.12,
+    double SliverWidth = 0.2,
+    double SliverHeight = 0.45,
+    double SpeckHeight = 0.25,
+    double SpeckWidth = 0.4);
 
 /// <summary>
 /// Removes detections that are noise read as text: specks, scan grain and edges that the detector cut as tiny lines and the
@@ -624,6 +632,139 @@ internal static class JunkFilter
 
         return dropped;
     }
+
+    /// <summary>
+    /// The noise rule for words read by a recognizer for other scripts. The detector cuts thin strokes, dots and pieces of glyphs out of clean
+    /// pages (the edge of a table rule, the dot of an Arabic letter, a speck beside a Korean line), and a recognizer has to read them as
+    /// something, often with high confidence, as a word of its own inside the line or row they sit in. The Latin rules that would drop them do not
+    /// look at these strips (they know Latin spelling and letter sizes). Geometric rules decide, against the median height of the page's text strips
+    /// (those of horizontal text with at least three characters, at least <see cref="JunkParameters.MinAnchorLines"/> of them): a word of one or
+    /// two characters that is narrower than <see cref="JunkParameters.SliverWidth"/> and at least <see cref="JunkParameters.SliverHeight"/> of that height is a stroke unless it reads as a glyph that is a
+    /// stem itself; one that is shorter than <see cref="JunkParameters.SpeckHeight"/> and narrower than <see cref="JunkParameters.SpeckWidth"/> of it is a
+    /// speck. Numbers, captions and list markers are wider than a quarter of a line height, so they stay.
+    /// </summary>
+    public static int DropSlivers(OrderStrip?[] strips, JunkParameters p)
+    {
+        if (p.SliverWidth <= 0 && p.SpeckHeight <= 0)
+        {
+            return 0;
+        }
+
+        var heights = new List<double>();
+        foreach (OrderStrip? s in strips)
+        {
+            if (s is { Vertical: false } && CharacterCount(s) >= 3)
+            {
+                heights.Add(Thickness(s));
+            }
+        }
+
+        if (heights.Count < p.MinAnchorLines)
+        {
+            return 0;
+        }
+
+        heights.Sort();
+        double reference = heights[heights.Count / 2];
+        int dropped = 0;
+        for (int i = 0; i < strips.Length; i++)
+        {
+            if (strips[i] is not { NonLatin: true, Vertical: false } s || s.Words.Count == 0)
+            {
+                continue;
+            }
+
+            var kept = new List<OcrWord>(s.Words.Count);
+            foreach (OcrWord w in s.Words)
+            {
+                if (IsSliver(w, p, reference))
+                {
+                    Trace("sliver", w);
+                }
+                else
+                {
+                    kept.Add(w);
+                }
+            }
+
+            if (kept.Count == s.Words.Count)
+            {
+                continue;
+            }
+
+            dropped += s.Words.Count - kept.Count;
+            strips[i] = kept.Count == 0 ? null : new OrderStrip { Leaf = s.Leaf, Box = s.Box, Size = s.Size, Words = kept, Vertical = s.Vertical, NonLatin = s.NonLatin };
+        }
+
+        return dropped;
+    }
+
+    private static bool IsSliver(OcrWord w, JunkParameters p, double reference)
+    {
+        int characters = 0;
+        bool allStems = true, letters = false, ideograph = false;
+        foreach (System.Text.Rune rune in w.Text.EnumerateRunes())
+        {
+            if (System.Text.Rune.IsWhiteSpace(rune))
+            {
+                continue;
+            }
+
+            ideograph |= IsIdeographOrKana(rune);
+
+            characters++;
+            letters |= System.Text.Rune.IsLetterOrDigit(rune);
+            allStems &= IsStem(rune);
+        }
+
+        // Marks alone (hyphens, commas, bullets, dashes) stand beside words as they are; grain read as a mark is IsMarkOnlyStrip's.
+        if (!letters)
+        {
+            return false;
+        }
+
+        double width = w.Box.Right - w.Box.Left, height = w.Box.Bottom - w.Box.Top;
+        if (characters <= 2)
+        {
+            if (p.SpeckHeight > 0 && height < p.SpeckHeight * reference && width < p.SpeckWidth * reference)
+            {
+                return true;
+            }
+
+            // A thin ideograph or kana (a one-stroke character, a narrow glyph on a low-resolution scan) is a word of its own, never a stroke.
+            if (p.SliverWidth > 0 && width < p.SliverWidth * reference && height >= p.SliverHeight * reference && !allStems && !ideograph)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int CharacterCount(OrderStrip s)
+    {
+        int n = 0;
+        foreach (OcrWord w in s.Words)
+        {
+            foreach (System.Text.Rune rune in w.Text.EnumerateRunes())
+            {
+                if (!System.Text.Rune.IsWhiteSpace(rune))
+                {
+                    n++;
+                }
+            }
+        }
+
+        return n;
+    }
+
+    // Glyphs that are a thin vertical stem or a small mark of their own: digit one, l, I, bars, Arabic alef and Arabic-Indic one, the Arabic-script letters that do not join to the next letter (waw, dal, reh, zain: words of their own, narrow in every font), Hebrew vav and final nun, danda, the Hangul vowel i.
+    private const string Stems = "1lI|!\u00A6.,:;'\u2019\u0627\u0623\u0625\u0622\u0671\u0648\u0624\u062F\u0630\u0631\u0632\u0698\u0661\u06F1\u05D5\u05DF\u05C0\u0964\u0965\u3163\u4E28\uFF5C\uFF01";
+
+    private static bool IsIdeographOrKana(System.Text.Rune rune) =>
+        rune.Value is >= 0x3040 and <= 0x30FF or >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x2FA1F;
+
+    private static bool IsStem(System.Text.Rune rune) => rune.IsBmp && Stems.Contains((char)rune.Value);
 
     // The extent across the line: a vertical strip's width, otherwise its height.
     private static double Thickness(OrderStrip s) => s.Vertical ? s.Box.Right - s.Box.Left : s.Box.Bottom - s.Box.Top;

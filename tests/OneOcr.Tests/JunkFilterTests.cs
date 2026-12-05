@@ -312,4 +312,83 @@ public class JunkFilterTests
         OrderStrip strip = Strip(0, 20, (text, confidence));
         Assert.Equal(grain, JunkFilter.IsMarkOnlyStrip(strip));
     }
+
+    // A strip of another script with its own box; the body lines of these tests are 40 px high.
+    private static OrderStrip Piece(double left, double top, double width, double height, string text, float confidence, bool nonLatin = true) => new()
+    {
+        Leaf = 0,
+        Box = new OcrBox(left, top, left + width, top + height),
+        Size = height,
+        NonLatin = nonLatin,
+        Words = [Word(text, confidence, new OcrBox(left, top, left + width, top + height))],
+    };
+
+    private static List<OrderStrip?> OtherBody() => [.. Enumerable.Range(0, 4).Select(i => (OrderStrip?)Piece(10, i * 60, 600, 40, "\uD55C\uAD6D\uC5B4 \uBB38\uC7A5", 0.97f))];
+
+    [Theory]
+    [InlineData("\u0648", 7, 24, 0.99f, false)]            // the conjunction waw is a word of its own and narrow
+    [InlineData("5", 5, 34, 0.98f, true)]                  // a rule's edge read as a digit, confidently
+    [InlineData("\u05D3", 3, 23, 0.89f, true)]            // a thin stroke read as a letter with a bowl
+    [InlineData("1", 4, 30, 0.99f, false)]                // a digit one is a stem itself
+    [InlineData("\u0627", 4, 30, 0.9f, false)]            // so is an Arabic alef
+    [InlineData("\u30B3", 5, 3, 0.68f, true)]             // a speck read as a kana
+    [InlineData("\u6CC1", 4, 28, 0.90f, false)]          // a thin ideograph is a word of its own
+    [InlineData("\u062A", 10, 9, 0.99f, true)]           // the dot of a letter read as a letter
+    [InlineData("\u2014", 5, 4, 0.72f, false)]            // marks alone are not this rule's: hyphens and commas stand beside words
+    [InlineData("\u2014", 18, 4, 0.72f, false)]           // a dash as a list marker or an empty cell
+    [InlineData("\u2022", 10, 10, 0.9f, false)]           // a bullet
+    [InlineData("12", 18, 30, 0.9f, false)]               // a number
+    [InlineData("\u0661\u0662", 14, 25, 0.8f, false)]      // an Arabic number
+    public void SmallFamilyStripsAreDroppedByTheirShapeNotTheirConfidence(string text, double width, double height, float confidence, bool dropped)
+    {
+        List<OrderStrip?> list = OtherBody();
+        list.Add(Piece(700, 20, width, height, text, confidence));
+        OrderStrip?[] strips = [.. list];
+
+        int count = JunkFilter.DropSlivers(strips, new JunkParameters());
+
+        Assert.Equal(dropped, strips[4] is null);
+        Assert.Equal(dropped ? 1 : 0, count);
+        Assert.All(strips.Take(4), s => Assert.NotNull(s));
+    }
+
+    [Fact]
+    public void AStrokeInsideARowGoesAndItsNeighboursStay()
+    {
+        // A table row is one strip; the stroke sits in it as a word of its own.
+        List<OrderStrip?> list = OtherBody();
+        list.Add(new OrderStrip
+        {
+            Leaf = 0,
+            Box = new OcrBox(10, 400, 700, 440),
+            Size = 40,
+            NonLatin = true,
+            Words = [Word("\uD55C\uAD6D\uC5B4", 0.9f, new OcrBox(10, 400, 200, 440)), Word("5", 0.98f, new OcrBox(300, 405, 305, 439)), Word("12:30", 0.95f, new OcrBox(500, 400, 700, 440))],
+        });
+        OrderStrip?[] strips = [.. list];
+
+        Assert.Equal(1, JunkFilter.DropSlivers(strips, new JunkParameters()));
+        Assert.Equal(["\uD55C\uAD6D\uC5B4", "12:30"], strips[4]!.Words.Select(w => w.Text));
+    }
+
+    [Fact]
+    public void TheShapeRulesLeaveLatinStripsAndVerticalTextAlone()
+    {
+        List<OrderStrip?> list = OtherBody();
+        list.Add(Piece(700, 20, 5, 34, "5", 0.98f, nonLatin: false));
+        OrderStrip vertical = Piece(900, 20, 5, 34, "5", 0.98f);
+        list.Add(new OrderStrip { Leaf = 0, Box = vertical.Box, Size = vertical.Size, Words = vertical.Words, NonLatin = true, Vertical = true });
+        OrderStrip?[] strips = [.. list];
+
+        Assert.Equal(0, JunkFilter.DropSlivers(strips, new JunkParameters()));
+        Assert.All(strips, s => Assert.NotNull(s));
+    }
+
+    [Fact]
+    public void ThePageNeedsTextLinesToMeasureAgainst()
+    {
+        // Two lines are not a page to judge a speck against: nothing goes.
+        OrderStrip?[] strips = [Piece(10, 0, 600, 40, "\uD55C\uAD6D\uC5B4", 0.97f), Piece(10, 60, 600, 40, "\uD55C\uAD6D\uC5B4", 0.97f), Piece(700, 20, 5, 34, "5", 0.98f)];
+        Assert.Equal(0, JunkFilter.DropSlivers(strips, new JunkParameters()));
+    }
 }

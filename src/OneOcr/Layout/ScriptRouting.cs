@@ -624,7 +624,9 @@ internal sealed class ScriptRouting
 
             ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
             CropLog?.Invoke(gray, primary[k].Width, primaryHeight, vertical[k]);
+            long identifyClock = StageClock.Start();
             ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
+            StageClock.Stop("v4 identify (in v3)", identifyClock);
             ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
             bool other = !string.IsNullOrEmpty(guess.Script) && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0;
             bool decisive = other && guess.Confidence >= DecisiveConfidence;
@@ -644,7 +646,9 @@ internal sealed class ScriptRouting
 
         if (candidates is not null)
         {
+            long confirmClock = StageClock.Start();
             _probe!.AddVerified(CountVerified(primary, candidates, prepare, release, cancellationToken));
+            StageClock.Stop("v5 confirm (in v3)", confirmClock);
         }
 
         return result;

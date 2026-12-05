@@ -451,8 +451,14 @@ OcrPage japanese = Image.Load("scan.png").Ocr(engine, new OcrOptions { Languages
 - **Words.** Chinese and Japanese have no spaces, so a word is a run of characters between gaps wider than 0.6 em.
 - **Missing family.** A line in a script with no installed recognizer is left unread with diagnostic `OCR114` (vertical text
   `OCR115`), never read as garbage by the Latin model.
-- **Cost.** With families installed, Latin pages take about 11 % longer (the vote) and family weights are loaded on the first
-  line that needs them. A page of another script peaks at up to about 550 MB at four threads.
+- **Cost.** With the four family packages and the identifier installed, a Latin page pays for the vote: every line is shown to the identifier
+  (about 60 % of the vote), and the page is found and cut once more. Measured on four sets of Latin pages (steady pages, JIT, 8-core
+  shared host, indicative): at one thread +9 % on clean print (700 to 765 ms), +14 % on degraded scans, +16 % on layout, +7 % on screenshots;
+  at four threads +17 %, +10 %, +17 % and +4 %. The vote is 87 ms of a clean page at one thread (identifier 57 ms) and 21 ms of a
+  screenshot; confirming a doubtful line with a family recognizer costs under 3 ms and no family recognizer reads a Latin page. The output
+  is byte-identical to an engine without families. A process also pays about 95 ms once to load the families and the identifier (129 ms
+  without them, 224 ms with), so a one-page command line run is 20 to 30 % slower. Pass `Languages = ["en"]` (or any Latin language) to skip the vote:
+  the same pages then measure within 3 % of an engine without families. A page of another script peaks at up to about 550 MB at four threads.
 
 ## Faxes, low-resolution scans and phone photos of financial documents
 
