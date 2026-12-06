@@ -2,7 +2,7 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.2.2] - Unreleased
+## [1.2.2] - 2026-12-06
 
 Fixes regressions of 1.2.1 and a repeated word on pages of other scripts. A Latin picture that the Latin recognizer reads poorly could come back with lines missing or empty, with only the default packages installed, and the last character of a line of Japanese, Chinese or Korean (and a hairline in Arabic text) could be treated differently from 1.2.0.
 
