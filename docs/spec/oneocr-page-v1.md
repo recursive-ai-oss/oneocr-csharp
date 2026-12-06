@@ -703,7 +703,7 @@ confidence (at least 0.9 of its characters in words of calibrated confidence 0.9
 that reading, with no identifier run, no extra time and the same bytes as before. For a weaker reading the page vote above is taken (one
 identification-only pass; the detector's look at the page is reused). If lines named in other scripts with probability 0.9 or more hold at least 60% of the weight
 (`MissingShare`; lines the identifier is only half sure of do not count here, because on short or odd Latin lines it names Arabic or Hebrew with moderate probability: pages of
-Arabic, Hebrew, Japanese, Korean and Persian text measured 0.83 to 1.0, poorly read Latin pictures 0 to 0.37), the page is read again as a
+Arabic, Hebrew, Japanese, Korean and Persian text measured 0.83 to 1.0, poorly read Latin pictures 0 to 0.37); from 15% to 60% (`MissingFloor`) the page is first given the angle search and is read again with its lines unread only if the search finds no better angle, the page is read again as a
 page of other scripts with the rule above, so its lines in scripts nobody reads are left unread with `OCR114` (a column of vertical text:
 `OCR115`) instead of coming out of the Latin recognizer as noise, and the angle search, which could only turn that noise, does not run. Otherwise
 the reading stands and the angle search runs as it always did. A call with `Languages` keeps the rule for languages (above).

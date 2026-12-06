@@ -142,4 +142,20 @@ public class PageVoteTests
     {
         Assert.False(new ScriptRouting.ProbeResult().ConfidentlyNonLatin);
     }
+
+    [Fact]
+    public void A_middling_share_of_confident_lines_is_doubtful_not_certain()
+    {
+        var vote = new ScriptRouting.ProbeResult();
+        vote.Add(true, true, 300);
+        vote.Add(true, false, 400);
+        vote.Add(false, false, 300);
+        Assert.False(vote.ConfidentlyNonLatin);
+        Assert.True(vote.PossiblyNonLatin);
+
+        var latin = new ScriptRouting.ProbeResult();
+        latin.Add(true, true, 50);
+        latin.Add(false, false, 950);
+        Assert.False(latin.PossiblyNonLatin);
+    }
 }

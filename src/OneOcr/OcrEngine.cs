@@ -915,6 +915,7 @@ public sealed class OcrEngine
             StageTrace.MapBack(prepared.Frame);
             OcrPage finished = prepared.Finish(page);
             StageClock.Stop("9 frame map", t);
+            ScriptRouting.ProbeResult? doubtful = null;
             if (routing is { CheckingMissing: true } && _detector is not null && PageAngleSearch.IsWeak(finished, out _) && (routing.Families.Count == 1 || ReadsOnlyLatinFamily(finished)))
             {
                 // No recognizer for other scripts is installed, and the Latin recognizer reads this page poorly: ask the identifier whether the page is in a
@@ -923,6 +924,12 @@ public sealed class OcrEngine
                 ScriptRouting.ProbeResult seen = PageReader.Vote(
                     _recognizer, _limits, _pixels, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, ref first, false, prepared.Level,
                     routing.Voting(), cancellationToken);
+                if (!seen.ConfidentlyNonLatin && seen.PossiblyNonLatin)
+                {
+                    // Neither a page of an unread script nor a Latin picture for sure: the search below gets its chance, and the page is left unread if it finds nothing.
+                    doubtful = seen;
+                }
+
                 if (seen.ConfidentlyNonLatin)
                 {
                     OcrPage unread = PageReader.Read(
@@ -964,6 +971,15 @@ public sealed class OcrEngine
                 long searchClock = StageClock.Start();
                 finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), routing, cancellationToken);
                 StageClock.Stop("a angle search", searchClock);
+            }
+
+            if (doubtful is not null && !finished.Diagnostics.Any(static d => d.Code == OcrDiagnosticCodes.AngleSearched))
+            {
+                // The search found no better angle for a page whose lines the identifier mostly names in scripts nobody reads: left unread, as for a page of those scripts for sure.
+                OcrPage unread = PageReader.Read(
+                    _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
+                    first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing!.Decided(doubtful));
+                finished = prepared.Finish(unread);
             }
 
             // The filters, the joiner and the angle search have decided by now; only the reported confidence changes from here on.

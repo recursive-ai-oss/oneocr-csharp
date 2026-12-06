@@ -96,6 +96,13 @@ internal sealed class ScriptRouting
     /// </summary>
     internal static double MissingShare = 0.6;
 
+    /// <summary>
+    /// Between this share and <see cref="MissingShare"/> a poorly read page gets the angle search first and is left unread only when the search finds nothing better. Dev pages in Chinese
+    /// and Japanese that no installed recognizer reads put 0.15 to 0.6 of the weight on confident lines in 40 % of cases (Traditional Chinese scans: 0.2 to 0.4, the identifier
+    /// names many of their lines with moderate confidence), and a skewed Latin picture put 0.37; a small Latin list 0.09 and a one-line picture 0, which stay on the Latin path.
+    /// </summary>
+    internal static double MissingFloor = 0.15;
+
     /// <summary>Confirmed lines that turn a page the share would call Latin into a page of other scripts.</summary>
     internal static int MixedLines = 1;
 
@@ -188,6 +195,21 @@ internal sealed class ScriptRouting
                 lock (_gate)
                 {
                     return _total > 0 && _decisiveWeight >= MissingShare * _total;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether the confident lines hold at least <see cref="MissingFloor"/> of the vote weight, but not enough for <see cref="ConfidentlyNonLatin"/>: a page that may be in a
+        /// script nobody installed, or a Latin picture the identifier is confused by. The page is given the angle search before it is left unread.
+        /// </summary>
+        public bool PossiblyNonLatin
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _total > 0 && _decisiveWeight >= MissingFloor * _total;
                 }
             }
         }
