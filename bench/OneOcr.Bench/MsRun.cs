@@ -100,6 +100,13 @@ internal static class MsRun
             OneOcr.Layout.ScriptRouting.VoteLog = (other, total, decisive, lines) => voteSeen ??= (other, total, decisive, lines);
         }
 
+        // --probelog 1: <out>/<set>/probe.tsv gets, per page, one row per line the identifier looked at: script, confidence, line width.
+        var probeSeen = new List<string>();
+        if (o.ContainsKey("probelog"))
+        {
+            OneOcr.Layout.ScriptRouting.ProbeLog = (script, confidence, width) => probeSeen.Add(string.Create(CultureInfo.InvariantCulture, $"{script}\t{confidence:F3}\t{width}"));
+        }
+
         if (o.ContainsKey("lines"))
         {
             return RunLines(o, engine, degree);
@@ -179,6 +186,12 @@ internal static class MsRun
                 {
                     File.AppendAllText(Path.Combine(outDir, "votes.tsv"), string.Create(CultureInfo.InvariantCulture, $"{id}\t{vote.Other:F1}\t{vote.Total:F1}\t{(vote.Total > 0 ? vote.Other / vote.Total : 0):F3}\t{vote.Decisive}\t{vote.Lines}\n"));
                     voteSeen = null;
+                }
+
+                if (o.ContainsKey("probelog"))
+                {
+                    File.WriteAllLines(Path.Combine(outDir, id + ".probe.tsv"), probeSeen, new UTF8Encoding(false));
+                    probeSeen.Clear();
                 }
 
                 File.WriteAllText(Path.Combine(outDir, id + ".txt"), page.ToText(), new UTF8Encoding(false));

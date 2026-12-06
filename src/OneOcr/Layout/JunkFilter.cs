@@ -29,6 +29,8 @@ namespace OneOcr.Layout;
 /// <param name="SliverHeight">... but only when it is at least this fraction of the line height tall: the short narrow glyphs of Arabic script (waw, dal, reh) are words of their own and thin on a low-resolution scan, and a stroke cut from a rule is tall.</param>
 /// <param name="SpeckHeight">... and a word of one or two characters shorter than this fraction of the line height and narrower than <paramref name="SpeckWidth"/> of it is a dot or a piece of a glyph read as a letter, whatever its confidence. 0 turns the rule off.</param>
 /// <param name="SpeckWidth">See <paramref name="SpeckHeight"/>.</param>
+/// <param name="ThinWidth">A word of one or two Hebrew or Arabic-script characters narrower than this fraction of the line height is a hairline, not a letter (the narrowest letters, alef and waw, are wider on a 300 dpi page, and the stems are exempt anyway), so it goes when it is at least <paramref name="ThinHeight"/> of that height tall, whatever its confidence. 0 turns the rule off.</param>
+/// <param name="ThinHeight">See <paramref name="ThinWidth"/>.</param>
 internal sealed record JunkParameters(
     float MaxConfidence = 0.5f,
     double RelativeHeight = 0.6,
@@ -55,7 +57,9 @@ internal sealed record JunkParameters(
     double SliverWidth = 0.2,
     double SliverHeight = 0.45,
     double SpeckHeight = 0.25,
-    double SpeckWidth = 0.4);
+    double SpeckWidth = 0.4,
+    double ThinWidth = 0.1,
+    double ThinHeight = 0.3);
 
 /// <summary>
 /// Removes detections that are noise read as text: specks, scan grain and edges that the detector cut as tiny lines and the
@@ -686,7 +690,7 @@ internal static class JunkFilter
             var kept = new List<OcrWord>(s.Words.Count);
             foreach (OcrWord w in s.Words)
             {
-                if (IsSliver(w, p, reference))
+                if (IsSliver(w, p, reference, InsideTextLine(s, w, reference)))
                 {
                     Trace("sliver", w);
                 }
@@ -708,10 +712,37 @@ internal static class JunkFilter
         return dropped;
     }
 
-    private static bool IsSliver(OcrWord w, JunkParameters p, double reference)
+    // Whether the word is one of the glyphs of a line of text: its strip holds at least three characters and another word of it lies within a line height.
+    // The box of a word is the ink inside the stretch the recognizer aligned to it, and a script written in square blocks (ideographs, kana, Hangul) shows
+    // a short stretch at the end of a line: the last block can come out as a stem or a corner of itself.
+    private static bool InsideTextLine(OrderStrip s, OcrWord w, double reference)
+    {
+        if (CharacterCount(s) < 3)
+        {
+            return false;
+        }
+
+        foreach (OcrWord o in s.Words)
+        {
+            if (ReferenceEquals(o, w))
+            {
+                continue;
+            }
+
+            double gap = Math.Max(o.Box.Left - w.Box.Right, w.Box.Left - o.Box.Right);
+            if (gap <= reference)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsSliver(OcrWord w, JunkParameters p, double reference, bool insideTextLine)
     {
         int characters = 0;
-        bool allStems = true, letters = false, ideograph = false;
+        bool allStems = true, letters = false, ideograph = false, blocks = true, rtl = true;
         foreach (System.Text.Rune rune in w.Text.EnumerateRunes())
         {
             if (System.Text.Rune.IsWhiteSpace(rune))
@@ -720,9 +751,11 @@ internal static class JunkFilter
             }
 
             ideograph |= IsIdeographOrKana(rune);
+            blocks &= IsIdeographOrKana(rune) || IsHangul(rune) || rune.Value is 0x3001 or 0x3002 or 0xFF0C or 0xFF0E;
 
             characters++;
             letters |= System.Text.Rune.IsLetterOrDigit(rune);
+            rtl &= IsHebrewOrArabic(rune);
             allStems &= IsStem(rune);
         }
 
@@ -732,10 +765,21 @@ internal static class JunkFilter
             return false;
         }
 
+        // A confidently read block of a line of such text is a glyph of that line, whatever size its box came out.
+        if (insideTextLine && blocks && w.Confidence >= GrainConfidence)
+        {
+            return false;
+        }
+
         double width = w.Box.Right - w.Box.Left, height = w.Box.Bottom - w.Box.Top;
         if (characters <= 2)
         {
             if (p.SpeckHeight > 0 && height < p.SpeckHeight * reference && width < p.SpeckWidth * reference)
+            {
+                return true;
+            }
+
+            if (p.ThinWidth > 0 && rtl && width < p.ThinWidth * reference && height >= p.ThinHeight * reference && !allStems)
             {
                 return true;
             }
@@ -772,6 +816,12 @@ internal static class JunkFilter
 
     private static bool IsIdeographOrKana(System.Text.Rune rune) =>
         rune.Value is >= 0x3040 and <= 0x30FF or >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x2FA1F;
+
+    private static bool IsHebrewOrArabic(System.Text.Rune rune) =>
+        rune.Value is >= 0x0590 and <= 0x06FF or >= 0x0750 and <= 0x077F or >= 0x08A0 and <= 0x08FF or >= 0xFB1D and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF;
+
+    private static bool IsHangul(System.Text.Rune rune) =>
+        rune.Value is >= 0xAC00 and <= 0xD7A3 or >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F;
 
     private static bool IsStem(System.Text.Rune rune) => rune.IsBmp && Stems.Contains((char)rune.Value);
 

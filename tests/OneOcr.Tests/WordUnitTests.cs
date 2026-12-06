@@ -100,7 +100,7 @@ public class WordUnitTests
     {
         Stripes.Stand latin = Stripes.Family(null, ["a", "b", "c"], 0);
         (OcrEngine engine, Image page) = UncoveredPage(latin);
-        var identifier = new FixedIdentifier("Arab", 0.8f);
+        var identifier = new FixedIdentifier("Arab", 0.95f);
         BundledIdentifier.Substitute = identifier;
         try
         {
@@ -111,6 +111,25 @@ public class WordUnitTests
             Assert.Contains("Arab", note.Message, StringComparison.Ordinal);
             Assert.Contains("2 line(s)", note.Message, StringComparison.Ordinal);
             Assert.True(identifier.Calls > 0);
+        }
+        finally
+        {
+            BundledIdentifier.Substitute = null;
+        }
+    }
+
+    [Fact]
+    public void AnIdentifierThatIsOnlyHalfSureNeverLeavesLinesOfAPoorlyReadPageUnread()
+    {
+        // The identifier names short and odd Latin lines as Arabic or Hebrew with moderate confidence; that is not evidence that the page is in a script nobody reads.
+        Stripes.Stand latin = Stripes.Family(null, ["a", "b", "c"], 0);
+        (OcrEngine engine, Image page) = UncoveredPage(latin);
+        BundledIdentifier.Substitute = new FixedIdentifier("Arab", 0.8f);
+        try
+        {
+            OcrPage read = engine.Ocr(page, Stripes.Options());
+
+            Assert.DoesNotContain(read.Diagnostics, d => d.Code == OcrDiagnosticCodes.ScriptNotInstalled);
         }
         finally
         {

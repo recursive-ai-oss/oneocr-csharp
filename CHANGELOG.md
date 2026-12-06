@@ -2,9 +2,19 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - Unreleased
+
+Fixes two regressions of 1.2.1. A Latin picture that the Latin recognizer reads poorly could come back with lines missing or empty, with only the default packages installed, and the last character of a line of Japanese, Chinese or Korean (and a hairline in Arabic text) could be treated differently from 1.2.0.
+
+### Fixed
+
+- **Latin pictures read as pages in a script nobody installed (regression in 1.2.1).** With only `RecursiveAI.OneOcr` and `.Models` installed, a page the Latin recognizer reads poorly (a small list, a row of words in a small font, a skewed page) was put to the bundled script identifier, which named its short or odd lines Arabic, Hebrew, Han or Hiragana with moderate confidence; those lines were left unread with `OCR114`, so the text came back short or empty, and `Languages = ["en"]` was the only way round it. A page is now taken for a page of an unread script only when lines the identifier names with confidence of 0.9 or more hold 60 % of the vote weight (pages of Arabic, Hebrew, Japanese, Korean and Persian text measured 0.83 to 1.0; the Latin pictures 0 to 0.37). Between 15 % and 60 % the page gets the angle search first and is left unread only if the search finds no better angle (a skewed Latin picture measured 0.37; Chinese and Japanese pages 0.15 to 0.6 in 40 % of cases). Pages in an unread script are still left unread with `OCR114`, with one cost: on the development sets with no family package installed, about 6 % of Chinese and Japanese pages (those the identifier is least sure of) are read as Latin noise again, as in 1.2.0, instead of being left unread. The sample pictures of the rotated-and-skewed, beam-search and low-confidence recipes read as in 1.2.0 again.
+- **Last character of a line of Japanese, Chinese or Korean.** The rule that drops strokes and specks read as letters on pages of other scripts judged the last block of a line by the small ink box the recognizer's alignment gave it, and dropped it (`人` at the end of a Japanese line, `이` at the end of a Korean one). A confidently read block inside a line of such text now stays.
+- **Hairline read as an Arabic digit.** A hairline between two lines of Arabic, which the retrained Arabic model read as `۲` with moderate confidence, is dropped like other strokes.
+
 ## [1.2.1] - 2026-12-05
 
-Three retrained script-family models, and fixes to how pages in other scripts are read. Latin pages read exactly as in 1.2.0. On the sealed multi-script gate, 66 of 71 sets are now at or better than Tesseract best (1.2.0: 61); the losses and calibration misses stay named in the README.
+Three retrained script-family models, and fixes to how pages in other scripts are read. Latin pages read exactly as in 1.2.0 on the development sets, but not in every case: with only the default packages installed, a Latin picture that reads poorly could lose lines (fixed in 1.2.2). On the sealed multi-script gate, 66 of 71 sets are now at or better than Tesseract best (1.2.0: 61); the losses and calibration misses stay named in the README.
 
 ### Changed
 

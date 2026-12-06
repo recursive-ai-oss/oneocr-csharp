@@ -355,6 +355,9 @@ public class JunkFilterTests
     [InlineData("\u2022", 10, 10, 0.9f, false)]           // a bullet
     [InlineData("12", 18, 30, 0.9f, false)]               // a number
     [InlineData("\u0661\u0662", 14, 25, 0.8f, false)]      // an Arabic number
+    [InlineData("\u06F2", 3, 14, 0.68f, true)]            // a hairline a third of a line tall, read as a digit: too short for the first rule, too thin to be a glyph
+    [InlineData("\u0627", 3, 14, 0.9f, false)]            // an alef is a stem and stays
+    [InlineData("\u05D3", 5, 14, 0.9f, false)]            // wider than a hairline and short: a letter
     public void SmallFamilyStripsAreDroppedByTheirShapeNotTheirConfidence(string text, double width, double height, float confidence, bool dropped)
     {
         List<OrderStrip?> list = OtherBody();
@@ -406,5 +409,36 @@ public class JunkFilterTests
         // Two lines are not a page to judge a speck against: nothing goes.
         OrderStrip?[] strips = [Piece(10, 0, 600, 40, "\uD55C\uAD6D\uC5B4", 0.97f), Piece(10, 60, 600, 40, "\uD55C\uAD6D\uC5B4", 0.97f), Piece(700, 20, 5, 34, "5", 0.98f)];
         Assert.Equal(0, JunkFilter.DropSlivers(strips, new JunkParameters()));
+    }
+
+    [Theory]
+    [InlineData("\uC774", 8, 30, 0.999f, false)]   // the last block of a Korean line, boxed as its vertical stem
+    [InlineData("\u4EBA", 10, 9, 0.95f, false)]   // the last ideograph of a Japanese line, boxed as the foot of its stroke
+    [InlineData("\u4EBA", 10, 9, 0.60f, true)]    // the same box read unsure is a speck
+    [InlineData("5", 5, 34, 0.98f, true)]            // a digit is no block of such a line
+    public void ABlockOfALineOfSquareScriptStaysWhateverItsBoxCameOutAs(string text, double width, double height, float confidence, bool dropped)
+    {
+        List<OrderStrip?> list = OtherBody();
+        list.Add(new OrderStrip
+        {
+            Leaf = 0,
+            Box = new OcrBox(10, 400, 400, 440),
+            Size = 40,
+            NonLatin = true,
+            Words = [Word("\uD55C\uAD6D\uC5B4", 0.97f, new OcrBox(10, 400, 330, 440)), Word(text, confidence, new OcrBox(360, 405, 360 + width, 405 + height))],
+        });
+        OrderStrip?[] strips = [.. list];
+
+        Assert.Equal(dropped ? 1 : 0, JunkFilter.DropSlivers(strips, new JunkParameters()));
+    }
+
+    [Fact]
+    public void ABlockAloneInItsStripIsStillJudgedByItsBox()
+    {
+        List<OrderStrip?> list = OtherBody();
+        list.Add(Piece(700, 20, 10, 9, "\u4EBA", 0.95f));
+        OrderStrip?[] strips = [.. list];
+
+        Assert.Equal(1, JunkFilter.DropSlivers(strips, new JunkParameters()));
     }
 }
