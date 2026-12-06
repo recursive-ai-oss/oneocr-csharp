@@ -8,6 +8,7 @@ name: ci
 # tools/ci/weights-release.txt (see RELEASING.md), fetched once by the "weights" job and checked against the SHA-256 pins
 # in the models.json manifests. On a ci-check/** branch a missing release fails the run; on main the run goes on without
 # weights (tests that need them then skip) and says so.
+# The linux-arm64 jobs run on main, pull requests and manual runs; ci-check/** pushes skip them.
 on:
   push:
     branches: [main, 'ci-check/**']
@@ -108,6 +109,7 @@ jobs:
     name: linux-arm64
     needs: weights
     runs-on: ubuntu-24.04-arm
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     timeout-minutes: 90
     defaults:
       run:
