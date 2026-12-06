@@ -18,7 +18,7 @@ A release is one tag. Everything after the tag runs in GitHub Actions; nobody pu
 
 ## Releasing a version
 
-The release is eleven packages: `RecursiveAI.OneOcr.Models`, `RecursiveAI.OneOcr`, the four families (`.Models.Cjk`, `.Models.Arabic`, `.Models.Hebrew`, `.Models.Indic`), `.Models.Documents`, `.Llm`, `.Training`, `.Pdf` and `.Tool`, pushed in that order (`tools/ci/push-packages.sh`; `DRY_RUN=1` lists it). The families depend on the core, so they go after it. The family consumer smoke (`tools/ci/consumer-smoke-families.sh`) needs evaluation pages that are not in the repository, so the release workflow does not run it; the core consumer smoke runs.
+The release is eleven packages: `RecursiveAI.OneOcr.Models`, `RecursiveAI.OneOcr`, the four families (`.Models.Cjk`, `.Models.Arabic`, `.Models.Hebrew`, `.Models.Indic`), `.Models.Documents`, `.Llm`, `.Training`, `.Pdf` and `.Tool`, pushed in that order (`tools/ci/push-packages.sh`; `DRY_RUN=1` lists it). The families depend on the core, so they go after it. The family consumer smoke (`tools/ci/consumer-smoke-families.sh`) needs evaluation pages that are not in the repository, so the release workflow does not run it; the core consumer smoke runs. The base-only check (`tools/ci/base-only-check.sh`) is a release-check step too: the bench engine embeds no script identifier, so only this check reads Latin the way the packages do. Regenerate its pictures with `uv run --with pillow python tools/ci/base-only/gen_pictures.py`.
 
 Run from a clean checkout of the commit to release (replace `1.2.1`). `W` is a directory holding the ten weight files under the asset names in the manifests (for the first upload, the files from the training exports; afterwards `GH_TOKEN=... tools/ci/fetch-weights.sh v1.2.1 "$W"` downloads them and checks every file against its pin). `tools/ci/verify-weights.py "$W"` checks a directory by itself; the pack refuses a file whose SHA-256 differs from its pin.
 
@@ -30,6 +30,10 @@ Run from a clean checkout of the commit to release (replace `1.2.1`). `W` is a d
 tools/ci/verify-weights.py "$W"
 tools/ci/pack.sh /tmp/packages "$W" && python3 tools/ci/check-packages.py /tmp/packages 1.2.1
 tools/ci/consumer-smoke.sh /tmp/packages 1.2.1 linux-x64
+# The base-only check: only RecursiveAI.OneOcr and .Models, LoadBundled() and default options, the packed version against the previous release
+# from nuget.org, byte for byte, on the pictures of testdata/base-only and on extra picture directories (the Latin dev sets, on a node that
+# has them: bench-v4-dev/<set> and bench-v5-real-dev/<set>). A release that changes Latin output on purpose passes --allow FILE naming the files.
+tools/ci/base-only-check.sh /tmp/packages 1.2.1 1.2.0 "$DEV"/clean300-v4 "$DEV"/degraded-v4    # ... and the other Latin sets
 
 # 3. Create the draft release. It carries the ten weight files now and the packages when the workflow finishes; nothing is public yet.
 gh release create v1.2.1 --repo recursive-ai-oss/oneocr-csharp --draft --title v1.2.1 --notes "draft" \
