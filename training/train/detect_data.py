@@ -60,6 +60,7 @@ CMASK = {
     "web": [0, 0, 0, 0, 0, 0, 0, 0],
 }
 CMASK["pages_dark"] = CMASK["pages"]
+CMASK["display"] = [1, 0, 0, 0, 0, 0, 0, 0]  # a display panel: its window is text; the other roles are not labelled there
 
 TEXT_SHRINK = 0.3  # of the short side, per side
 LAYOUT_SHRINK = 0.2
@@ -461,6 +462,8 @@ def load_records(name: str, root: Path, split: str, src: dict | None = None) -> 
             Path(src["dir"]), "train" if split == "train" else "heldout", int(src.get("dark_repeat", 1)), float(src.get("rot_p", 0.1)),
             None if split == "train" else src.get("val_publishers"),
         )
+    if name == "display":
+        return load_display_records(Path(src["dir"]), split)
     if name.startswith("pages"):  # "pages", "pages_dark": generator outputs in different directories
         cache = Path(src["cache"].format(split=split)) if src.get("cache") else None
         if src.get("holdout_every"):
@@ -649,6 +652,21 @@ def load_page_records(path: Path, split: str, cache: Path | None = None) -> list
     if cache is not None:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({"root": str(root), "v": 2, "recs": recs}))
+    return recs
+
+
+def load_display_records(root: Path, split: str) -> list[dict]:
+    """Seven-segment display panels (gen/seg7.py `detpages`): upright photos of devices with exact-truth line quads (the cell box of each shown line),
+    the display window as a text region, and printed legends as ignore regions (real text that is not a display line)."""
+    d = root / ("train" if split == "train" else "val")
+    recs = []
+    for tf in sorted((d / "truth").glob("*.json")):
+        t = json.loads(tf.read_text())
+        img = d / "images" / f"{t['id']}.png"
+        if not img.exists():
+            continue
+        recs.append({"path": str(img), "kind": "display", "id": t["id"], "layout": [[0, *[round(v, 1) for v in t["window"]]]],
+                     "lines": [[round(v, 1) for p in q["quad"] for v in p] for q in t["lines"]], "cmask": CMASK["display"], "ignore": t["ignore"]})  # fmt: skip
     return recs
 
 

@@ -32,6 +32,12 @@ internal static class MsRun
 
         var clock = Stopwatch.StartNew();
         OcrEngine engine = OcrEngine.LoadBundled();
+        if (o.TryGetValue("detector", out string? detectorFile))
+        {
+            // --detector FILE: a detector container in place of the bundled one (candidates that are not pinned yet).
+            engine = engine.WithDetector(detectorFile);
+        }
+
         if (o.TryGetValue("models", out string? dir))
         {
             engine = engine.WithInstalledRecognizers(dir);
@@ -421,6 +427,12 @@ internal static class MsRun
                 w.WriteNumber("conf", line.Confidence);
                 w.WriteNumber("raw", line.Words.Count == 0 ? 0 : line.Words.Sum(static x => (double)x.RawConfidence * x.Text.Length) / Math.Max(1, line.Words.Sum(static x => x.Text.Length)));
                 w.WriteNumber("chars", line.Words.Sum(static x => x.Text.EnumerateRunes().Count()));
+                w.WriteStartArray("box");
+                w.WriteNumberValue(Math.Round(line.Box.Left, 1));
+                w.WriteNumberValue(Math.Round(line.Box.Top, 1));
+                w.WriteNumberValue(Math.Round(line.Box.Right, 1));
+                w.WriteNumberValue(Math.Round(line.Box.Bottom, 1));
+                w.WriteEndArray();
                 w.WriteEndObject();
             }
         }

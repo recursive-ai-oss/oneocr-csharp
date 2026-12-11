@@ -1,0 +1,36 @@
+# Seven-segment display recognizer: crnn-v0 layer types, 48 px input, ~1.1M parameters. Exact-truth procedural display lines only (gen/seg7.py);
+# random initialisation; selection on validation lines (same styles, new seeds) and on held-out-style lines.
+# Run in resumable chunks: uv run python -m train.seg7 configs/seg7-a48.yaml --until STEP
+name: seg7-a48
+seed: 1801
+family: seg7
+charset: data/charset-seg7-v1.txt
+model:
+  input_height: 48
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 96, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 96, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 128, kernel: [3, 3], padding: [0, 1], pool: null}
+  lstm: {hidden: 128, layers: 2}
+data:
+  root: ${ONEOCR_HOME}/data/seg7
+  train_sets: [seg7_train]
+  repeat: {}
+  max_width: 1200
+  dev:
+    val: ${ONEOCR_HOME}/data/seg7/val
+    heldout_styles: ${ONEOCR_HOME}/data/seg7/devlines
+run_dir: ${ONEOCR_HOME}/runs/seg7-a48
+train:
+  steps: 36000
+  batch: 128
+  lr: 0.0015
+  warmup: 600
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 3000
+  ckpt_every: 1000
+  eval_lines: 2000
