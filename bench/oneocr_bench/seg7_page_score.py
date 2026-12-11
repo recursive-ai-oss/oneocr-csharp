@@ -1,6 +1,6 @@
 """Scores page readings of seven-segment display panels against the exact truth of `seg7-dev-v1` / `seg7-sealed-v1`.
 
-    python -m oneocr_bench.seg7_score --truth SET_DIR [--truth SET_DIR ...] --hyp HYP_ROOT [--json OUT]
+    python -m oneocr_bench.seg7_page_score --truth SET_DIR [--truth SET_DIR ...] --hyp HYP_ROOT [--json OUT]
 
 SET_DIR holds `truth/<id>.json` (lines: text, quad); HYP_ROOT holds `<set name>/<id>.json` as written by `OneOcr.Bench ms` (lines with text, conf,
 and the line box) and, for black-box engines, the same shape (`lines` with `text` and optionally `box`). Text is normalised the same way for every

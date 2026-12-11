@@ -3,7 +3,7 @@
     python -m oneocr_bench.seg7_tess --root DEV_DIR --out RESULTS_DIR [--sets seg7-dev-lcd-clean ...] [--jobs 8]
 
 Every page is read in page-segmentation modes 3, 6, 11 and 12 (one single-thread process per page), each into `RESULTS_DIR/<set>/psm<N>/`
-as `<id>.txt` and `<id>.json` (lines with boxes), the layout `oneocr_bench.seg7_score` reads. The best mode is chosen per metric when
+as `<id>.txt` and `<id>.json` (lines with boxes), the layout `oneocr_bench.seg7_page_score` reads. The best mode is chosen per metric when
 the table is built, as for the other sets.
 """
 
