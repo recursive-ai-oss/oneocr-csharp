@@ -27,18 +27,20 @@ from PIL import Image
 from data.families_ms import FAMILIES, script_of
 from degrade.gpu import degrade
 from eval.ms_lines import DevSet
-from models.script_id import LABELS, ScriptID
+from models.script_id import DEFAULT_CONFIG, LABELS, ScriptID, use_labels
 from train.data import to_input
 from train.run import lr_at, pad_group, run_manifest, sha256_file
 
 BASE = Path(__file__).resolve().parents[1]
-CLASS_OF_LANG = {"ar": "arab", "fa": "arab", "ur": "arab", "he": "hebr", "latn": "latn", **{k: k for k, _ in LABELS}}
+CLASS_OF_LANG = {"seg7": "seg7", "ar": "arab", "fa": "arab", "ur": "arab", "he": "hebr", "latn": "latn", **{k: k for k, _ in LABELS}}
 LANG_SCRIPTS = {"latn": {"Latn", "Grek", "Cyrl"}, "zh-Hans": {"Hani"}, "zh-Hant": {"Hani"}, "ja": {"Hani", "Hira", "Kana"}, "ko": {"Hang", "Hani"},
                 "arab": {"Arab"}, "hebr": {"Hebr"}, "hi": {"Deva"}, "bn": {"Beng"}, "ta": {"Taml"}, "te": {"Telu"}, "gu": {"Gujr"},
-                "pa": {"Guru"}, "kn": {"Knda"}, "ml": {"Mlym"}, "or": {"Orya"}}  # fmt: skip
+                "pa": {"Guru"}, "kn": {"Knda"}, "ml": {"Mlym"}, "or": {"Orya"}, "seg7": set()}  # fmt: skip
 
 
 def has_script_letter(text: str, cls: str) -> bool:
+    if cls == "seg7":  # a display line is judged by its look, not by letters
+        return True
     want = LANG_SCRIPTS[cls]
     return any(script_of(c) in want for c in text)
 
@@ -88,7 +90,7 @@ def augment(c: np.ndarray, rng: random.Random, aug: dict, cls: int) -> np.ndarra
         win = c[:, s : s + n]
         if win.min() < 160:  # a window that landed in a gap says nothing: keep the whole line then
             c = win
-    if rng.random() < aug.get("lowres", 0.0):  # small, soft, faint, noisy text as on receipts, phone photos and small screen text
+    if rng.random() < aug.get("lowres", 0.0) and LABELS[cls][0] != "seg7":  # small, soft, faint, noisy text as on receipts, phone photos and small screen text
         f = rng.uniform(1.5, 5.0)
         im = Image.fromarray(c).resize((max(4, int(c.shape[1] / f)), max(4, int(h / f))), Image.BILINEAR).resize((c.shape[1], h), Image.BICUBIC)
         a = np.asarray(im).astype(np.float32)
@@ -358,6 +360,7 @@ def main() -> None:
     height = 32
     if engine_report:
         ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
+        use_labels(ck["config"]["classes"])
         model = ScriptID(ck["config"]).to(dev)
         model.load_state_dict(ck["model"])
         eng = EngineCrops(Path(cfg["data"]["engine"]))
@@ -376,12 +379,14 @@ def main() -> None:
     sets = dev_sets(Path(sys.argv[4] if calibrate else cfg["data"]["dev_root"]), height)
     if calibrate:
         ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
+        use_labels(ck["config"]["classes"])
         model = ScriptID(ck["config"]).to(dev)
         model.load_state_dict(ck["model"])
         print(json.dumps(fit_temperature(model, sets)))
         return
     if report:
         ck = torch.load(sys.argv[3], map_location=dev, weights_only=False)
+        use_labels(ck["config"]["classes"])
         model = ScriptID(ck["config"]).to(dev)
         model.load_state_dict(ck["model"])
         res = evaluate(model, sets)
@@ -394,7 +399,18 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     random.seed(seed)
     torch.manual_seed(seed)
-    model = ScriptID(cfg.get("model")).to(dev)
+    if cfg["data"].get("seg7"):  # 0.4.0: one more class, the display
+        use_labels(len(LABELS) + 1 if len(LABELS) == 16 else len(LABELS))
+    model = ScriptID({**DEFAULT_CONFIG, "classes": len(LABELS)} if cfg["data"].get("seg7") else cfg.get("model")).to(dev)
+    if cfg.get("init_from"):  # continue from the previous identifier: same layers, the new class row starts at random
+        prev = torch.load(cfg["init_from"], map_location=dev, weights_only=False)["model"]
+        cur = model.state_dict()
+        for k, v in prev.items():
+            if cur[k].shape == v.shape:
+                cur[k] = v
+            else:  # fc.weight / fc.bias gain a row
+                cur[k][: v.shape[0]] = v
+        model.load_state_dict(cur)
     side = {**yaml.safe_load((BASE / "configs/ms-degrade.yaml").read_text(encoding="utf-8"))["gpu_degrade"]["train"], "out_h": height}
     items = []
     for cls, prefixes in cfg["data"]["classes"].items():
@@ -445,9 +461,19 @@ def main() -> None:
         x, w = train.batch(idx, rng, aug)
         y = [train.cls[i] for i in idx]
         gen.manual_seed(seed * 1_000_003 + step)
-        gx, gw, _ = degrade(x.to(dev), w.to(dev), side, gen)
-        gl = [int(v) for v in gw.tolist()]
-        imgs = [gx[k : k + 1, :, :, : gl[k]].float() for k in range(gx.shape[0])]
+        is_disp = [LABELS[c][0] == "seg7" for c in y]
+        text_k = [k for k, d in enumerate(is_disp) if not d]
+        gx, gw, _ = degrade(x[text_k].to(dev), w[text_k].to(dev), side, gen)
+        gl_t = [int(v) for v in gw.tolist()]
+        imgs, gl = [None] * len(y), [0] * len(y)
+        for j, k in enumerate(text_k):
+            imgs[k], gl[k] = gx[j : j + 1, :, :, : gl_t[j]].float(), gl_t[j]
+        for k, d in enumerate(is_disp):
+            if d:  # display crops carry their own appearance (gen/seg7.py): only the height changes, as the page stage scales a crop
+                wk = int(w[k])
+                nw = max(4, round(wk * height / x.shape[2]))
+                imgs[k] = F.interpolate(x[k : k + 1, :, :, :wk].to(dev).float(), size=(height, nw), mode="bicubic", antialias=True, align_corners=False).clamp(0, 255)
+                gl[k] = nw
         if engine is not None:  # crops the page stage cut: used as they are (no further degradation, they are already what the model sees)
             for e in engine.sample(rng, int(len(idx) * aug.get("engine_share", 0.4)), aug.get("latin_weight", 1)):
                 imgs.append(torch.from_numpy(e["x"]).float()[None, None].to(dev))

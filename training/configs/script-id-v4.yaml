@@ -1,0 +1,41 @@
+# Script identifier 0.4.0: script-id-v1 plus one class, the seven-segment display (script code Qseg), fine-tuned from the 0.3.0 checkpoint.
+# The 16 old classes replay reduced exact-truth packs (gen/make_id_replay.sh: same fonts, texts and mixes as the full multi-script sets, fewer
+# lines) and the Latin-family packs; the new class is the display lines of gen/seg7.py (first two packs). Selected on dev crops of every class.
+# Run: uv run python -m train.script_id configs/script-id-v4.yaml
+name: script-id-v4
+seed: 1801
+init_from: ${ONEOCR_HOME}/runs/script-id-v1-eng-base/best.pt
+data:
+  seg7: true
+  roots: ["${ONEOCR_HOME}/data/idreplay/ms", "${ONEOCR_HOME}/data/idreplay/latin", "${ONEOCR_HOME}/data/seg7"]
+  kinds: [train]
+  classes:
+    latn: [latn]
+    zh-Hans: [zhhans]
+    zh-Hant: [zhhant]
+    ja: [ja]
+    ko: [ko]
+    arab: [ar, fa, ur]
+    hebr: [he]
+    hi: [hi]
+    bn: [bn]
+    ta: [ta]
+    te: [te]
+    gu: [gu]
+    pa: [pa]
+    kn: [kn]
+    ml: [ml]
+    or: [or]
+    seg7: [seg7]
+  augment: {window: 0.2, margin: 0.5, sliver: 0.2, lowres: 0.35, distractor: 0.15, vertical_share: 0.3, latin_weight: 3}
+  dev_root: ${ONEOCR_HOME}/data/idreplay/dev
+run_dir: ${ONEOCR_HOME}/runs/script-id-v4
+train:
+  steps: 6000
+  batch: 272
+  lr: 0.001
+  warmup: 200
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 1000
+  ckpt_every: 1000

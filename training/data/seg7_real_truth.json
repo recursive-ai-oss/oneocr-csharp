@@ -1,0 +1,60 @@
+{
+  "note": "Evaluation truth for real display photos, written by reading each image (not produced by any OCR engine) and second-checked against a box overlay. Never training data. Quads are in the pixel frame of the file as downloaded, reading order first corner = top-left of the line as a person reads it.",
+  "images": [
+    {
+      "id": "issue1",
+      "file": "issue1-7segment.png",
+      "sha256": "8598c923a314b539564a190df2e796a2121fa33d9863bf16edd31f2a1746e648",
+      "source": "a photo attached to a public issue of this library; evaluation only, never committed, never trained on",
+      "license": "the photographer's own photo: evaluation use only, not redistributed",
+      "display": "light-blue LCD on a white backlight, photographed turned a quarter turn (text reads top to bottom)",
+      "lines": [
+        {
+          "text": "36.0",
+          "box_upright": [
+            87,
+            182,
+            308,
+            300
+          ]
+        },
+        {
+          "text": "12:00",
+          "box_upright": [
+            142,
+            122,
+            265,
+            175
+          ]
+        },
+        {
+          "text": "°C",
+          "box_upright": [
+            245,
+            322,
+            300,
+            405
+          ]
+        },
+        {
+          "text": "AM",
+          "box_upright": [
+            268,
+            126,
+            312,
+            156
+          ]
+        }
+      ],
+      "upright": {
+        "op": "rotate 90 degrees counter-clockwise",
+        "width": 478,
+        "height": 345
+      },
+      "legends_not_in_truth": [
+        "person icon",
+        "wifi icon"
+      ]
+    }
+  ]
+}

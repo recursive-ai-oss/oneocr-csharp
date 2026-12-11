@@ -22,6 +22,20 @@ LABELS = [
     ("latn", "Latn"), ("zh-Hans", "Hani"), ("zh-Hant", "Hani"), ("ja", "Hira"), ("ko", "Hang"), ("arab", "Arab"), ("hebr", "Hebr"),
     ("hi", "Deva"), ("bn", "Beng"), ("ta", "Taml"), ("te", "Telu"), ("gu", "Gujr"), ("pa", "Guru"), ("kn", "Knda"), ("ml", "Mlym"), ("or", "Orya"),
 ]  # ar, fa and ur are one class (the Arabic-script recognizer reads all three)
+SEG7_LABEL = ("seg7", "Qseg")  # 0.4.0 and later: seven-segment display lines, routed to the display recognizer (script code Qseg)
+
+
+def use_labels(classes: int) -> None:
+    """Sets the module's class list in place to the 16 text classes (v1 models) or those plus the display class (0.4.0 and later); everything that
+    imports LABELS sees the change."""
+    n = 16
+    del LABELS[n:]
+    if classes == n + 1:
+        LABELS.append(SEG7_LABEL)
+    elif classes != n:
+        raise ValueError(f"unknown script-identifier class count {classes}")
+
+
 DEFAULT_CONFIG = {
     "conv": [
         {"out": 16, "kernel": [3, 3], "padding": [1, 1], "pool": [2, 2]},

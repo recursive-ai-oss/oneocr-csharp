@@ -1,0 +1,54 @@
+# Segment-display fonts: DSEG (keshikan), SIL OFL 1.1. Verdict: usable. The release archive's own licence file (member `DSEG-LICENSE.txt`, SHA-256
+# below) opens "Copyright (c) 2017, keshikan (http://www.keshikan.net), with Reserved Font Name "DSEG". This Font Software is licensed under the SIL
+# Open Font License, Version 1.1." and grants "Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software,
+# to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software". Used unmodified, so the
+# Reserved Font Name does not apply. Checked 2026-12-11 at https://github.com/keshikan/DSEG/releases/tag/v0.46 and
+# https://github.com/keshikan/DSEG/blob/master/DSEG-LICENSE.txt (same licence, copyright line 2020).
+# Role: EVALUATION ONLY (held-out typography for the display dev and sealed line sets); no recognizer is trained on text rendered with these files.
+# Fetch: curl -L URL -o archive.zip, check the SHA-256, unzip; the font root is $ONEOCR_FONT_ROOT/dseg.
+archive:
+  url: https://github.com/keshikan/DSEG/releases/download/v0.46/fonts-DSEG_v046.zip
+  sha256: a6c2f43520971ca8067262e78d49025e605f749bf716ec5394bad9a0ee1c238c
+  member_prefix: fonts-DSEG_v046/
+license:
+  id: OFL-1.1
+  file: DSEG-LICENSE.txt
+  sha256: c6ee0567859cb7cc8d992149bbd96ad359ef65fb7355f7feae0547555ffacd23
+role: eval-only
+fonts:
+- file: DSEG14-Classic/DSEG14Classic-Bold.ttf
+  family: DSEG14-Classic
+  sha256: 10755549540ea735001907ee25344443ff3ee613594fb063bb5cb55d7bc85935
+- file: DSEG14-Classic/DSEG14Classic-Italic.ttf
+  family: DSEG14-Classic
+  sha256: bd65525be4282621f2b79f7e4344007f1a1f51f5311fee1d77ede77919825218
+- file: DSEG14-Classic/DSEG14Classic-Regular.ttf
+  family: DSEG14-Classic
+  sha256: 0106818dd2e2c9ac9c6b5b7edbbe193df367397d48a18377a58090b00580d4e6
+- file: DSEG14-Modern/DSEG14Modern-Bold.ttf
+  family: DSEG14-Modern
+  sha256: b7face6ea76eac5b6945936ef7b0ead725b442c800c348317972b1fef62d9404
+- file: DSEG14-Modern/DSEG14Modern-Italic.ttf
+  family: DSEG14-Modern
+  sha256: 117524d4a0a585926e58b49ba552b0e172007639c21007fbd1a64d275c41dda4
+- file: DSEG14-Modern/DSEG14Modern-Regular.ttf
+  family: DSEG14-Modern
+  sha256: db3925a0dc62d639ea6e0d7e4062e36e6970393a13332e0670cae27d834b65e8
+- file: DSEG7-Classic/DSEG7Classic-Bold.ttf
+  family: DSEG7-Classic
+  sha256: d16181c4eeae29e695ca547ee9be437d01d4909ac1f8f349f04176dc6858873b
+- file: DSEG7-Classic/DSEG7Classic-Italic.ttf
+  family: DSEG7-Classic
+  sha256: ac657e847d8f6cc2741b2e94c6863207ff349e3a989381dbaaa979fffaf7d22e
+- file: DSEG7-Classic/DSEG7Classic-Regular.ttf
+  family: DSEG7-Classic
+  sha256: e3270928ced68082f32d3b62877a6741426116335ac0832919326341a8b5cfaf
+- file: DSEG7-Modern/DSEG7Modern-Bold.ttf
+  family: DSEG7-Modern
+  sha256: 1997414dc3fc33611087598e02fa7dad4ea08b91b5a75868a8ce9d3211deec6e
+- file: DSEG7-Modern/DSEG7Modern-Italic.ttf
+  family: DSEG7-Modern
+  sha256: b4529a4d57b3fec30e08ea00031943c8a0af342a87492938a1414d22484e03e5
+- file: DSEG7-Modern/DSEG7Modern-Regular.ttf
+  family: DSEG7-Modern
+  sha256: ca80947f2676aba346c2b8cce37e05ba99e74df03a43ea4eb85bf5bbed531a42

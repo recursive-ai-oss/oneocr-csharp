@@ -24,11 +24,12 @@ import torch
 from PIL import Image
 
 from export.container import read_container, write_container
-from models.script_id import LABELS, ScriptID, fold_batch_norm, reference_forward
+from models.script_id import LABELS, ScriptID, fold_batch_norm, reference_forward, use_labels
 from train.data import load_gray, normalize
 
 
 def export(ck: dict, path: Path, version: str, temperature: float) -> dict:
+    use_labels(ck["config"]["classes"])
     model = ScriptID(ck["config"])
     model.load_state_dict(ck["model"])
     config = {k: v for k, v in model.config.items() if k != "input_height"}
@@ -68,6 +69,7 @@ def latency_ms(model: ScriptID, width: int = 320, reps: int = 50) -> float:
 
 def fixtures(a) -> None:
     manifest, tensors = read_container(a.model)
+    use_labels(manifest["config"]["classes"])
     t = {k: torch.from_numpy(v) for k, v in tensors.items()}
     out = Path(a.out)
     (out / "lines").mkdir(parents=True, exist_ok=True)
