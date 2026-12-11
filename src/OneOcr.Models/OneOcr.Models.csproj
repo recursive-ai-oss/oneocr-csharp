@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Model weights for RecursiveAI.OneOcr. The recognizer, the page detector, the word language model and the script identifier are embedded when the package is built with OneOcrModelFile, OneOcrDetectorFile, OneOcrLanguageModelFile, OneOcrWordFrequencyFile and OneOcrScriptIdentifierFile pointing at the pinned files (see models.json); the display recognizer, when the manifest pins one, is embedded with OneOcrDisplayRecognizerFile.</Description>
+    <Description>Model weights for RecursiveAI.OneOcr. The recognizer, the page detector, the word language model and the script identifier are embedded when the package is built with OneOcrModelFile, OneOcrDetectorFile, OneOcrLanguageModelFile, OneOcrWordFrequencyFile and OneOcrScriptIdentifierFile pointing at the pinned files (see models.json); the display recognizer, when the manifest pins one, is embedded with OneOcrDisplayRecognizerFile, and the display detector with OneOcrDisplayDetectorFile.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -115,21 +115,41 @@
 
   <Target Name="EmbedDisplayRecognizer" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayRecognizerFile)' != ''">
     <PropertyGroup>
-      <_ManifestTextD>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextD>
-      <_PinnedShaD>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextD)', '"role"\s*:\s*"display-recognizer"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaD>
-      <_PinnedAssetD>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextD)', '"role"\s*:\s*"display-recognizer"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetD>
+      <_ManifestTextXr>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextXr>
+      <_PinnedShaXr>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextXr)', '"role"\s*:\s*"display-recognizer"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaXr>
+      <_PinnedAssetXr>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextXr)', '"role"\s*:\s*"display-recognizer"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetXr>
     </PropertyGroup>
     <Error Condition="!Exists('$(OneOcrDisplayRecognizerFile)')" Text="OneOcrDisplayRecognizerFile '$(OneOcrDisplayRecognizerFile)' does not exist." />
-    <Error Condition="'$(_PinnedShaD)' == '' Or '$(_PinnedAssetD)' == ''" Text="models.json has no pinned display recognizer." />
+    <Error Condition="'$(_PinnedShaXr)' == '' Or '$(_PinnedAssetXr)' == ''" Text="models.json has no pinned display recognizer." />
     <GetFileHash Files="$(OneOcrDisplayRecognizerFile)" Algorithm="SHA256" HashEncoding="hex">
       <Output TaskParameter="Items" ItemName="_DisplayRecognizerHash" />
     </GetFileHash>
     <PropertyGroup>
-      <_ActualShaD>%(_DisplayRecognizerHash.FileHash)</_ActualShaD>
+      <_ActualShaXr>%(_DisplayRecognizerHash.FileHash)</_ActualShaXr>
     </PropertyGroup>
-    <Error Condition="'$(_ActualShaD.ToLowerInvariant())' != '$(_PinnedShaD)'" Text="OneOcrDisplayRecognizerFile hashes to $(_ActualShaD), but models.json pins $(_PinnedShaD) for the display recognizer. Nothing was packed." />
+    <Error Condition="'$(_ActualShaXr.ToLowerInvariant())' != '$(_PinnedShaXr)'" Text="OneOcrDisplayRecognizerFile hashes to $(_ActualShaXr), but models.json pins $(_PinnedShaXr) for the display recognizer. Nothing was packed." />
     <ItemGroup>
-      <EmbeddedResource Include="$(OneOcrDisplayRecognizerFile)" LogicalName="$(_PinnedAssetD)" />
+      <EmbeddedResource Include="$(OneOcrDisplayRecognizerFile)" LogicalName="$(_PinnedAssetXr)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDisplayDetector" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayDetectorFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextXd>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextXd>
+      <_PinnedShaXd>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextXd)', '"role"\s*:\s*"display-detector"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaXd>
+      <_PinnedAssetXd>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextXd)', '"role"\s*:\s*"display-detector"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetXd>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDisplayDetectorFile)')" Text="OneOcrDisplayDetectorFile '$(OneOcrDisplayDetectorFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaXd)' == '' Or '$(_PinnedAssetXd)' == ''" Text="models.json has no pinned display detector." />
+    <GetFileHash Files="$(OneOcrDisplayDetectorFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_DisplayDetectorHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaXd>%(_DisplayDetectorHash.FileHash)</_ActualShaXd>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaXd.ToLowerInvariant())' != '$(_PinnedShaXd)'" Text="OneOcrDisplayDetectorFile hashes to $(_ActualShaXd), but models.json pins $(_PinnedShaXd) for the display detector. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDisplayDetectorFile)" LogicalName="$(_PinnedAssetXd)" />
     </ItemGroup>
   </Target>
 

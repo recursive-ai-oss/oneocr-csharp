@@ -134,6 +134,12 @@ public sealed class OcrEngine
     {
         ArgumentNullException.ThrowIfNull(container);
         var extra = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath, _recognizer.ScratchPool);
+        if (extra.IsDisplay)
+        {
+            // A display recognizer does not compete for the lines of a page; it reads the display lines a separate look finds (see OcrOptions.ReadDisplays).
+            return new OcrEngine(_recognizer.WithDisplay(extra, null), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier);
+        }
+
         return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier ?? (extra.IsLatinFamily ? null : BundledIdentifier.Get()));
     }
 
@@ -327,22 +333,16 @@ public sealed class OcrEngine
         return engine.WithInstalledRecognizers(null, limits).WithBundledDisplay(limits);
     }
 
-    // The display recognizer of the models package, when this build carries one and the identifier it is paired with knows the display class. It goes after the
-    // family recognizers so that their order, and so their ties, stay as they were.
+    // The display recognizer (and the detector tuned for display lines) of the models package, when this build carries them and the identifier of the
+    // package knows the display class. They are kept apart from the other recognizers: an ordinary page is read exactly as without them.
     private OcrEngine WithBundledDisplay(OcrLimits? limits)
     {
-        if (!BundledModels.HasDisplayRecognizer)
+        if (!BundledModels.HasDisplayRecognizer || !BundledModels.HasDisplayDetector || BundledIdentifier.Get() is not LineScriptIdentifier identifier || !identifier.ClassScripts.Contains(ScriptCodes.Display))
         {
             return this;
         }
 
-        IScriptIdentifier? identifier = _identifier ?? BundledIdentifier.Get();
-        if (identifier is null || (identifier is LineScriptIdentifier line && !line.ClassScripts.Contains(ScriptCodes.Display)))
-        {
-            return this;
-        }
-
-        if (!BundledModels.TryReadDisplayRecognizer(out byte[] data, out string? problem))
+        if (!BundledModels.TryReadDisplayRecognizer(out byte[] data, out string? problem) || !BundledModels.TryReadDisplayDetector(out byte[] detector, out problem))
         {
             throw new OcrModelException(problem!);
         }
@@ -354,8 +354,13 @@ public sealed class OcrEngine
             throw new OcrModelException("The bundled display recognizer does not declare the display script.");
         }
 
-        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, display], identifier);
+        var finder = new PageDetector(DbNetModel.FromContainer(ModelContainer.Parse(detector, use), use), use, _recognizer.UsedPath, _recognizer.ScratchPool);
+        return new OcrEngine(_recognizer.WithDisplay(display, finder), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier);
     }
+
+    /// <summary>An engine that shares this one's models and finds display lines with <paramref name="detector"/> (see <see cref="OcrOptions.ReadDisplays"/>); for tuning.</summary>
+    internal OcrEngine WithDisplayDetector(IPageDetector detector) =>
+        new(_recognizer.WithDisplay(null, detector), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier);
 
     /// <summary>
     /// Adds the recognizers that model packages for other scripts installed in <c>oneocr-models/</c> beside the application (or in
@@ -438,8 +443,9 @@ public sealed class OcrEngine
             new OcrOptions(), [], null);
     }
 
-    internal OcrEngine WithRecognizer(LineRecognizer extra) =>
-        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier);
+    internal OcrEngine WithRecognizer(LineRecognizer extra) => extra.IsDisplay
+        ? new(_recognizer.WithDisplay(extra, null), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier)
+        : new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, extra], _identifier);
 
     internal static OcrEngine Create(ModelContainer container, OcrLimits? limits, KernelPath path)
     {
@@ -827,16 +833,6 @@ public sealed class OcrEngine
     {
         IReadOnlyList<LineRecognizer> extras = _extras;
         IScriptIdentifier? identifier = _identifier;
-        if (!readDisplays && _extras.Any(static r => r.IsDisplay))
-        {
-            // Displays switched off: the page is read as by an engine that has no display recognizer, which includes the identifier that was only there for it.
-            extras = [.. _extras.Where(static r => !r.IsDisplay)];
-            if (extras.Count == 0)
-            {
-                identifier = null;
-            }
-        }
-
         // An engine with no recognizer for other scripts has no identifier either, but it still has to leave a page in an uncovered script unread
         // instead of reading it as Latin noise; the identifier in the models package is asked, for pages the Latin recognizer reads poorly.
         bool checkMissing = false;
@@ -859,17 +855,17 @@ public sealed class OcrEngine
             // recognizers, so a Latin page costs what it costs with no other recognizer installed and reads the same. The angle search stays
             // off for this look: it runs only for a page under the same confident share that sends the page to the other recognizers, so a page that
             // passes would not have been searched anyway, and a page of other scripts does not pay for up to eight useless readings.
-            OcrPage latin = BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, false, routing.LatinOnly(), cancellationToken);
+            OcrPage latin = BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, false, routing.LatinOnly(), readDisplays, cancellationToken);
             if (ScriptRouting.IsLatinPage(latin))
             {
                 return latin;
             }
         }
 
-        return BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
+        return BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, readDisplays, cancellationToken);
     }
 
-    private OcrPage BuildPageRouted(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, CancellationToken cancellationToken)
+    private OcrPage BuildPageRouted(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, bool readDisplays, CancellationToken cancellationToken)
     {
         long pixels = (long)image.Width * image.Height;
         if (pixels > _limits.MaxImagePixels)
@@ -889,7 +885,7 @@ public sealed class OcrEngine
             var stretchNotes = new List<OcrDiagnostic>();
             if (!PageStretch.Plan(dpi, verticalDpi, width, height, _limits.MaxImagePixels, stretchNotes, out int stretchedWidth, out int stretchedHeight))
             {
-                OcrPage plain = WordUnits.Group(ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken));
+                OcrPage plain = WordUnits.Group(ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, readDisplays, cancellationToken));
                 return stretchNotes.Count == 0 ? plain : WithNotes(plain, stretchNotes);
             }
 
@@ -905,7 +901,7 @@ public sealed class OcrEngine
                 }
 
                 StageClock.Stop("2 stretch", stretchClock);
-                OcrPage read = ReadPrepared(square, stretchedWidth, stretchedHeight, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
+                OcrPage read = ReadPrepared(square, stretchedWidth, stretchedHeight, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, readDisplays, cancellationToken);
                 return WordUnits.Group(PageStretch.MapBack(read, width, height, stretchedWidth, stretchedHeight, dpi!.Value, verticalDpi ?? dpi.Value, stretchNotes));
             }
             finally
@@ -929,7 +925,7 @@ public sealed class OcrEngine
 
     // Turns and straightens the page (see PagePreparation), reads it, and puts the result in the frame the caller asked about.
     private OcrPage ReadPrepared(
-        Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, CancellationToken cancellationToken)
+        Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, bool readDisplays, CancellationToken cancellationToken)
     {
         var evidence = new OrientationEvidence();
         if (StageTrace.On)
@@ -1007,6 +1003,21 @@ public sealed class OcrEngine
                 }
             }
 
+            if (readDisplays && _recognizer.DisplayRecognizer is { } displayReader && _recognizer.DisplayDetector is { } displayFinder && DisplayIdentifier() is { } displayIdentifier
+                && PageAngleSearch.IsWeak(finished, out _))
+            {
+                // A page the ordinary reading is unsure of may hold a segmented display, whose lines the ordinary detector does not find: look for them with the detector
+                // tuned for displays. A page where none is found is left as it was, and one where some are skips the angle search and the unread rule, which would
+                // only work on the junk the ordinary reading made of the display.
+                OcrPage? shown = ReadDisplayLines(displayReader, displayFinder, displayIdentifier, gray, width, height, pageIndex, dpi, degree, includeChars, orient, junk, respace, digits, separators, cancellationToken);
+                if (shown is not null)
+                {
+                    finished = DisplayLines.Merge(finished, shown);
+                    searchAngle = false;
+                    doubtful = null;
+                }
+            }
+
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
                 long searchClock = StageClock.Start();
@@ -1030,6 +1041,74 @@ public sealed class OcrEngine
         {
             prepared.Release();
         }
+    }
+
+    // The identifier that names display lines: the engine's own or the bundled one, when it has the display class.
+    private IScriptIdentifier? DisplayIdentifier()
+    {
+        IScriptIdentifier? id = _identifier ?? BundledIdentifier.Get();
+        return id is LineScriptIdentifier line && !line.ClassScripts.Contains(ScriptCodes.Display) ? null : id;
+    }
+
+    // Reads the display lines of the page as given and returns them in its frame; null when there are none. No skew search. The display detector's orientation head
+    // finds the axis of a display photographed sideways but not its direction (it is trained on text, and a seven-segment digit looks much alike turned half a way), so a
+    // page it wants turned is read both ways and the reading the recognizer is surer of is kept. Only lines the identifier names display lines with confidence, that the
+    // display recognizer reads as text of a display, are kept.
+    private OcrPage? ReadDisplayLines(
+        LineRecognizer display, IPageDetector finder, IScriptIdentifier identifier, Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars,
+        bool orient, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken)
+    {
+        finder = new MultiScaleDetector(finder, DisplayLines.CanvasFactors);
+        PageDetection look = finder.Detect(gray.AsSpan(0, checked(width * height)), width, height, _pixels, _resizers, degree, cancellationToken);
+        int quarter = orient && look.OrientationConfidence >= DisplayLines.TurnConfidence ? look.Quarter : 0;
+        int[] turns = quarter == 0 ? [0] : [quarter, (quarter + 2) & 3];
+        DisplayLines.Trace?.Invoke($"look quarter {look.Quarter} ({look.OrientationConfidence:F2}) lines {look.Lines.Count} -> turns {string.Join(",", turns)}");
+        OcrPage? best = null;
+        double bestScore = 0;
+        foreach (int turn in turns)
+        {
+            var evidence = new OrientationEvidence();
+            PreparedPage prepared = PagePreparation.Prepare(gray, width, height, true, false, new FixedOrientation(turn * 90), _limits, _pixels, degree, evidence, cancellationToken);
+            try
+            {
+                if (DisplayLines.Trace is { } dump)
+                {
+                    PageDetection d = finder.Detect(prepared.Pixels.AsSpan(0, prepared.Width * prepared.Height), prepared.Width, prepared.Height, _pixels, _resizers, degree, cancellationToken);
+                    foreach (DetectedLine l in d.Lines)
+                    {
+                        dump($"  turn {turn} frame {prepared.Width}x{prepared.Height} detected {l.Left:F0},{l.Top:F0},{l.Right:F0},{l.Bottom:F0} score {l.Score:F2} vertical {l.Vertical}");
+                    }
+                }
+
+                OcrPage page = PageReader.Read(
+                    _recognizer, _limits, _pixels, _masks, _resizers, finder, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
+                    turn == 0 ? look : null, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, ScriptRouting.ForDisplays(_recognizer, display, identifier is LineScriptIdentifier line ? new DisplayCandidateIdentifier(line) : identifier));
+                OcrPage finishedPage = prepared.Finish(page);
+                if (DisplayLines.Trace is { } trace)
+                {
+                    foreach (OcrBlock b in finishedPage.Blocks)
+                    {
+                        foreach (OcrLine l in b.Lines)
+                        {
+                            trace($"turn {turn}: line '{l.Text}' conf {l.Confidence:F2} box {l.Box.Left:F0},{l.Box.Top:F0},{l.Box.Right:F0},{l.Box.Bottom:F0}");
+                        }
+                    }
+                }
+
+                OcrPage? kept = DisplayLines.Keep(finishedPage);
+                if (kept is not null && DisplayLines.Score(kept) is double score && score > bestScore)
+                {
+                    best = kept;
+                    bestScore = score;
+                }
+            }
+            finally
+            {
+                prepared.Release();
+            }
+        }
+
+        return best;
     }
 
     // Whether every letter on the page is Latin, Greek or Cyrillic: an engine with some other recognizers has nothing to look for on a page one of them
@@ -1073,6 +1152,11 @@ public sealed class OcrEngine
         foreach (LineRecognizer extra in _extras)
         {
             Collect(extra);
+        }
+
+        if (_recognizer.DisplayRecognizer is { } displayReader)
+        {
+            Collect(displayReader);
         }
 
         if (!_recognizer.IsLatinFamily)

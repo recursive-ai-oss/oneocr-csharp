@@ -51,6 +51,30 @@ internal static class MsRun
             }
         }
 
+        if (o.TryGetValue("displaycanvas", out string? canvas))
+        {
+            // --displaycanvas 2,3: canvas sizes (multiples of the page) the display look detects in besides the page itself; 0 for none.
+            OneOcr.Layout.DisplayLines.CanvasFactors = [.. canvas.Split(',').Select(static t => int.Parse(t, CultureInfo.InvariantCulture)).Where(static f => f > 1)];
+        }
+
+        if (o.TryGetValue("displayprob", out string? displayProb))
+        {
+            OneOcr.Layout.DisplayLines.CandidateProbability = float.Parse(displayProb, CultureInfo.InvariantCulture);
+        }
+
+        if (o.ContainsKey("displaytrace"))
+        {
+            OneOcr.Layout.DisplayLines.Trace = Console.WriteLine;
+            OneOcr.Layout.ScriptRouting.ProbeLog = (script, confidence, width) => Console.WriteLine(FormattableString.Invariant($"  id {script} {confidence:F3} w {width}"));
+        }
+
+        if (o.TryGetValue("displaydetector", out string? displayDetector))
+        {
+            // --displaydetector FILE: the detector that finds display lines, in place of the bundled one (candidates that are not pinned yet).
+            engine = engine.WithDisplayDetector(new OneOcr.Detection.PageDetector(
+                OneOcr.Detection.DbNetModel.FromContainer(OneOcr.Model.ModelContainer.Load(displayDetector, null), OneOcr.OcrLimits.Default), OneOcr.OcrLimits.Default, OneOcr.Kernels.Dispatch.Best));
+        }
+
         if (o.TryGetValue("identifier", out string? identifier))
         {
             engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifier));

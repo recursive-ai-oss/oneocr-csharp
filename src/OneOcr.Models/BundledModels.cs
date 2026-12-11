@@ -26,6 +26,7 @@ public static class BundledModels
     private static readonly Lazy<BundledModel> s_wordFrequencies = new(() => ReadPin("word-frequencies"));
     private static readonly Lazy<BundledModel> s_scriptIdentifier = new(() => ReadPin("script-identifier"));
     private static readonly Lazy<BundledModel?> s_displayRecognizer = new(() => TryReadPin("display-recognizer"));
+    private static readonly Lazy<BundledModel?> s_displayDetector = new(() => TryReadPin("display-detector"));
 
     /// <summary>The recognizer this release pins.</summary>
     public static BundledModel Recognizer => s_recognizer.Value;
@@ -47,6 +48,31 @@ public static class BundledModels
     /// displays like any other line.
     /// </summary>
     public static BundledModel? DisplayRecognizer => s_displayRecognizer.Value;
+
+    /// <summary>
+    /// The page detector tuned for segmented displays this release pins, or null when the release pins none. The engine runs it only to look for display
+    /// lines the ordinary detector did not find, and only when the display recognizer is installed.
+    /// </summary>
+    public static BundledModel? DisplayDetector => s_displayDetector.Value;
+
+    /// <summary>Whether the display detector file is embedded in this build of the package.</summary>
+    public static bool HasDisplayDetector => DisplayDetector is { } pin && typeof(BundledModels).Assembly.GetManifestResourceInfo(pin.Asset) is not null;
+
+    /// <summary>Reads the embedded display detector and checks it against the pin.</summary>
+    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
+    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
+    /// <returns>True when <paramref name="data"/> holds the model.</returns>
+    public static bool TryReadDisplayDetector(out byte[] data, out string? reason)
+    {
+        if (DisplayDetector is not { } pin)
+        {
+            data = [];
+            reason = "The models manifest pins no display detector.";
+            return false;
+        }
+
+        return TryRead(pin, out data, out reason);
+    }
 
     /// <summary>Whether the display recognizer file is embedded in this build of the package.</summary>
     public static bool HasDisplayRecognizer => DisplayRecognizer is { } pin && typeof(BundledModels).Assembly.GetManifestResourceInfo(pin.Asset) is not null;

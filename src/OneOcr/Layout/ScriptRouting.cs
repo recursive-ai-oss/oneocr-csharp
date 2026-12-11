@@ -519,6 +519,16 @@ internal sealed class ScriptRouting
         return new ScriptRouting(families, identifier, allowed, wanted, uncovered) { _missing = checkMissing && identifier is not null && !hasLanguages };
     }
 
+    /// <summary>
+    /// The routing of the display look: only the display recognizer reads, and only lines the identifier names as display lines; every other line is left unread.
+    /// The page vote is not taken (the routing is already decided).
+    /// </summary>
+    public static ScriptRouting ForDisplays(LineRecognizer primary, LineRecognizer display, IScriptIdentifier identifier) =>
+        new([primary, display], identifier, [false, true], null, []) { _decided = true, IsDisplayLook = true };
+
+    /// <summary>Whether this is the routing of the display look: its lines are the detector's boxes as they are (see <see cref="DetectorLines.Locate"/>).</summary>
+    public bool IsDisplayLook { get; private init; }
+
     private static bool Covers(LineRecognizer family, string script) => family.Scripts.Contains(script);
 
     /// <summary>The identifier's confidence a line needs to be left unread because its script is one no allowed recognizer reads.</summary>
@@ -583,6 +593,8 @@ internal sealed class ScriptRouting
             {
                 ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
                 ScriptGuess guess = IdentifyLine(gray, primary[k].Width, primaryHeight, vertical[k]);
+                ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
+                CropLog?.Invoke(gray, primary[k].Width, primaryHeight, vertical[k]);
                 if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= (Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0 ? DecisiveConfidence : MinIdentification)
                     && (LatinGuessRestricts || Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0))
                 {

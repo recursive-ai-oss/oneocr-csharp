@@ -145,6 +145,11 @@ internal static class Program
     private static int Strips(Dictionary<string, string> o)
     {
         Image image = Image.Load(Need(o, "image"));
+        if (o.TryGetValue("thr", out string? thr))
+        {
+            OneOcr.Detection.DetectorPostprocess.TextThresholdOverride = double.Parse(thr, CultureInfo.InvariantCulture);
+        }
+
         var gray = new Gray8[image.Width * image.Height];
         image.CopyPixelsTo<Gray8>(gray, new ImageRect(0, 0, image.Width, image.Height), 1);
         var masks = new OneOcr.BufferPool<byte>(1L << 28, 1);

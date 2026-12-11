@@ -10,12 +10,8 @@ namespace OneOcr.Tests;
 /// Segmented-display lines with stand-in recognizers (see <see cref="Stripes"/>): the identifier's display class sends a line to the display
 /// recognizer, and an engine without that recognizer, with displays switched off, or with a call's languages reads as it did before.
 /// </summary>
-public class DisplayRoutingTests : IDisposable
+public class DisplayRoutingTests
 {
-    public DisplayRoutingTests() => ScriptRouting.LatinFirstGate = false;
-
-    public void Dispose() => ScriptRouting.LatinFirstGate = true;
-
     private static readonly string[] LatinChars = ["a", "b", "c", "d", "e", "f", "g", "h", " "];
     private static readonly string[] DisplayChars = ["3", "6", ".", "0", ":", "1", "2"];
     private const int DisplayFirst = 25;
@@ -42,27 +38,32 @@ public class DisplayRoutingTests : IDisposable
         }
     }
 
-    // A Latin line over a display line, both detected.
-    private static (Image Image, PageDetection Detection) Page(Stripes.Stand latin, Stripes.Stand display)
+    // A page with one display line, which the ordinary detector finds too (it reads it as nothing: the stripes are not Latin levels), so the page is weakly read
+    // and the display look runs. The display detector sees the same line.
+    private static (Image Image, PageDetection Detection) Page(Stripes.Stand display)
     {
         byte[] px = Stripes.White(600, 200);
-        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
-        int e2 = Stripes.Row(px, 600, 100, 110, Stripes.Spaced(Levels(display, "3", "6", ".", "0")));
-        return (Stripes.PageImage(px, 600, 200), Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 110, e2 - 100, Stripes.Ink)));
+        int e = Stripes.Row(px, 600, 100, 110, Stripes.Spaced(Levels(display, "3", "6", ".", "0")));
+        return (Stripes.PageImage(px, 600, 200), Stripes.Detection(Stripes.Around(100, 110, e - 100, Stripes.Ink)));
+    }
+
+    private static OcrEngine Engine(Stripes.Stand latin, PageDetection detection, Stripes.Stand display, IScriptIdentifier? identifier = null)
+    {
+        OcrEngine engine = Stripes.Engine(latin, detection).WithRecognizer(display.Recognizer).WithDisplayDetector(new Stripes.StubDetector(detection));
+        return engine.WithScriptIdentifier(identifier ?? new DisplayIdentifier());
     }
 
     [Fact]
-    public void ADisplayLineIsReadByTheDisplayRecognizerAndOtherLinesAreNotChanged()
+    public void ADisplayLineTheOrdinaryReadingMissesIsReadByTheDisplayRecognizer()
     {
         Stripes.Stand latin = Latin(), display = Display();
-        (Image image, PageDetection detection) = Page(latin, display);
-        OcrEngine engine = Stripes.Engine(latin, detection, display).WithScriptIdentifier(new DisplayIdentifier());
+        (Image image, PageDetection detection) = Page(display);
 
-        OcrPage page = engine.Ocr(image, Stripes.Options());
+        Assert.Equal(string.Empty, Stripes.Engine(latin, detection).Ocr(image, Stripes.Options()).ToText());
+        OcrPage page = Engine(latin, detection, display).Ocr(image, Stripes.Options());
 
-        Assert.Equal("abc\n36.0", page.ToText());
-        OcrLine line = page.Blocks.SelectMany(static b => b.Lines).Last();
-        Assert.Equal(ScriptCodes.Display, Assert.Single(line.Words).Script);
+        Assert.Equal("36.0", page.ToText());
+        OcrLine line = Assert.Single(Assert.Single(page.Blocks).Lines);
         Assert.False(line.IsRightToLeft);
     }
 
@@ -70,30 +71,66 @@ public class DisplayRoutingTests : IDisposable
     public void ADisplayPageIsTheSameAtEveryDegreeOfParallelism()
     {
         Stripes.Stand latin = Latin(), display = Display();
-        (Image image, PageDetection detection) = Page(latin, display);
-        OcrEngine engine = Stripes.Engine(latin, detection, display).WithScriptIdentifier(new DisplayIdentifier());
+        (Image image, PageDetection detection) = Page(display);
+        OcrEngine engine = Engine(latin, detection, display);
         Assert.Equal(OcrPageJson.ToJson([engine.Ocr(image, Stripes.Options(1))]), OcrPageJson.ToJson([engine.Ocr(image, Stripes.Options(4))]));
     }
 
     [Fact]
-    public void WithDisplaysOffTheDisplayLineIsReadLikeAnyOther()
+    public void WithDisplaysOffTheDisplayLineIsNotRead()
     {
         Stripes.Stand latin = Latin(), display = Display();
-        (Image image, PageDetection detection) = Page(latin, display);
-        OcrEngine engine = Stripes.Engine(latin, detection, display).WithScriptIdentifier(new DisplayIdentifier());
-        OcrEngine without = Stripes.Engine(latin, detection);
-
+        (Image image, PageDetection detection) = Page(display);
         OcrOptions off = new() { Dpi = 144, MaxDegreeOfParallelism = 1, DetectOrientation = false, Deskew = false, SearchAngle = false, ReadDisplays = false };
 
-        Assert.Equal(without.Ocr(image, Stripes.Options()).ToText(), engine.Ocr(image, off).ToText());
-        Assert.Equal("abc", engine.Ocr(image, off).ToText());
+        Assert.Equal(string.Empty, Engine(latin, detection, display).Ocr(image, off).ToText());
     }
 
     [Fact]
-    public void AnIdentifierThatNamesTheDisplayClassChangesNothingWithoutTheDisplayRecognizer()
+    public void ADisplayLineTheIdentifierDoesNotNameIsLeftAlone()
+    {
+        Stripes.Stand latin = Latin(), display = Display();
+        (Image image, PageDetection detection) = Page(display);
+
+        Assert.Equal(string.Empty, Engine(latin, detection, display, new AlwaysLatin()).Ocr(image, Stripes.Options()).ToText());
+    }
+
+    private sealed class AlwaysLatin : IScriptIdentifier
+    {
+        public ScriptGuess Identify(ReadOnlySpan<byte> gray, int width, int height, bool vertical) => new(ScriptCodes.Latin, 0.99f);
+    }
+
+    [Fact]
+    public void APageTheOrdinaryReadingIsSureOfIsNotLookedAtForDisplays()
+    {
+        // One Latin line read with confidence: the page is not weak, so no display look runs and the page is what the Latin recognizer made of it.
+        Stripes.Stand latin = Latin(), display = Display();
+        byte[] px = Stripes.White(600, 200);
+        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
+        int e2 = Stripes.Row(px, 600, 100, 110, Stripes.Spaced(Levels(display, "3", "6", ".", "0")));
+        PageDetection detection = Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 110, e2 - 100, Stripes.Ink));
+
+        Assert.Equal("abc", Engine(latin, detection, display).Ocr(Stripes.PageImage(px, 600, 200), Stripes.Options()).ToText());
+    }
+
+    [Fact]
+    public void AnEngineWithADisplayRecognizerReadsOtherPagesAsWithoutIt()
+    {
+        Stripes.Stand latin = Latin(), display = Display();
+        byte[] px = Stripes.White(600, 200);
+        int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
+        PageDetection detection = Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink));
+        Image image = Stripes.PageImage(px, 600, 200);
+
+        Assert.Equal(Stripes.Engine(latin, detection).Ocr(image, Stripes.Options()).ToText(), Engine(latin, detection, display).Ocr(image, Stripes.Options()).ToText());
+        Assert.DoesNotContain("Qseg", Engine(latin, detection, display).Scripts);
+    }
+
+    [Fact]
+    public void AnIdentifierThatNamesTheDisplayClassChangesNothingForAnEngineWithoutDisplays()
     {
         // Every line is named a display line, but nothing reads displays: the answer is taken as no answer and the Latin recognizer reads the lines.
-        Stripes.Stand latin = Latin(), hebrew = Stripes.Family(["Hebr"], ["\u05D0"], 10);
+        Stripes.Stand latin = Latin(), hebrew = Stripes.Family(["Hebr"], ["א"], 10);
         byte[] px = Stripes.White(600, 200);
         int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
         int e2 = Stripes.Row(px, 600, 100, 110, Stripes.Spaced(Levels(latin, "d", "e", "f")));
@@ -106,27 +143,6 @@ public class DisplayRoutingTests : IDisposable
     private sealed class AlwaysDisplay : IScriptIdentifier
     {
         public ScriptGuess Identify(ReadOnlySpan<byte> gray, int width, int height, bool vertical) => new(ScriptCodes.Display, 0.99f);
-    }
-
-    [Fact]
-    public void TheDisplayRecognizerNeverCompetesForLinesNoIdentifierNamedAsDisplay()
-    {
-        // Without an identifier every allowed recognizer reads each line; the display recognizer is left out, so a line only it could read stays unread.
-        Stripes.Stand latin = Latin(), display = Display();
-        (Image image, PageDetection detection) = Page(latin, display);
-        OcrEngine engine = Stripes.Engine(latin, detection, display).WithScriptIdentifier(null);
-
-        Assert.Equal("abc", engine.Ocr(image, Stripes.Options()).ToText());
-    }
-
-    [Fact]
-    public void ACallsLanguagesTakeTheDisplayRecognizerOutOfThePage()
-    {
-        Stripes.Stand latin = Latin(), display = Display();
-        (Image image, PageDetection detection) = Page(latin, display);
-        OcrEngine engine = Stripes.Engine(latin, detection, display).WithScriptIdentifier(new DisplayIdentifier());
-
-        Assert.Equal("abc", engine.Ocr(image, Stripes.Options(languages: ["en"])).ToText());
     }
 
     [Theory]

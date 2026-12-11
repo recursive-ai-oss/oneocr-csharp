@@ -112,7 +112,7 @@ internal static class DetectorLines
     /// </remarks>
     public static LocatedPage Locate(
         IPageDetector detector, Gray8[] gray, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken,
-        PageDetection? first = null, bool turn = true, (int Level, bool InkIsBright)? known = null, bool scripts = false)
+        PageDetection? first = null, bool turn = true, (int Level, bool InkIsBright)? known = null, bool scripts = false, bool wholeBoxes = false)
     {
         var notes = new List<OcrDiagnostic>();
         int count = checked(width * height);
@@ -186,6 +186,17 @@ internal static class DetectorLines
                 }
 
                 int leaf = LeafOf(detection, i);
+                if (wholeBoxes)
+                {
+                    // A segmented display: the digits of one line are separate blobs with gaps inside them, so the ink bands a text line is narrowed to would cut a digit in
+                    // halves. The detected box is the line.
+                    DetectedLine d = detection.Lines[i];
+                    int bx0 = Math.Clamp((int)Math.Floor(d.Left), 0, width - 1), by0 = Math.Clamp((int)Math.Floor(d.Top), 0, height - 1);
+                    int bx1 = Math.Clamp((int)Math.Ceiling(d.Right), bx0 + 1, width), by1 = Math.Clamp((int)Math.Ceiling(d.Bottom), by0 + 1, height);
+                    strips.Add(new StripLine(new LineBox(bx0, by0, bx1 - bx0, by1 - by0), leaf, Local: null, MinConfidence: d.MinConfidence, LoneDigits: d.LoneDigits));
+                    continue;
+                }
+
                 if (detection.Lines[i].Vertical)
                 {
                     (int top, int bottom) = columnLimits![i];
