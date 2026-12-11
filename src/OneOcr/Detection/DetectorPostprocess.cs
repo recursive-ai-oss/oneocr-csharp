@@ -16,8 +16,6 @@ internal static class DetectorPostprocess
     public const int LayoutStride = 8;
 
     /// <summary>A text cell is on when its logit exceeds ln(0.3 / 0.7), that is, its probability exceeds 0.3.</summary>
-    internal static double TextThresholdOverride;
-
     public const float TextLogitThreshold = -0.847297860387203f;
 
     /// <summary>A layout cell is on when its logit exceeds ln(0.6 / 0.4), that is, its probability exceeds 0.6.</summary>
@@ -115,10 +113,6 @@ internal static class DetectorPostprocess
     {
         Options o = options ?? Options.Default;
         float textThreshold = Options.Logit(o.TextThreshold, 0.3, TextLogitThreshold);
-        if (TextThresholdOverride > 0)
-        {
-            textThreshold = (float)Math.Log(TextThresholdOverride / (1 - TextThresholdOverride));
-        }
 
         double? junk = null;
         bool ruleApplied = false;

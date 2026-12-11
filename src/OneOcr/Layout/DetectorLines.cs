@@ -191,8 +191,10 @@ internal static class DetectorLines
                     // A segmented display: the digits of one line are separate blobs with gaps inside them, so the ink bands a text line is narrowed to would cut a digit in
                     // halves. The detected box is the line.
                     DetectedLine d = detection.Lines[i];
-                    int bx0 = Math.Clamp((int)Math.Floor(d.Left), 0, width - 1), by0 = Math.Clamp((int)Math.Floor(d.Top), 0, height - 1);
-                    int bx1 = Math.Clamp((int)Math.Ceiling(d.Right), bx0 + 1, width), by1 = Math.Clamp((int)Math.Ceiling(d.Bottom), by0 + 1, height);
+                    // The detector's box ends close to the last digit and can clip a decimal point or colon beside it, so each end gets a margin of a third of the height.
+                    int margin = (int)Math.Ceiling((d.Bottom - d.Top) * WholeBoxMargin);
+                    int bx0 = Math.Clamp((int)Math.Floor(d.Left) - margin, 0, width - 1), by0 = Math.Clamp((int)Math.Floor(d.Top), 0, height - 1);
+                    int bx1 = Math.Clamp((int)Math.Ceiling(d.Right) + margin, bx0 + 1, width), by1 = Math.Clamp((int)Math.Ceiling(d.Bottom), by0 + 1, height);
                     strips.Add(new StripLine(new LineBox(bx0, by0, bx1 - bx0, by1 - by0), leaf, Local: null, MinConfidence: d.MinConfidence, LoneDigits: d.LoneDigits));
                     continue;
                 }
@@ -707,6 +709,9 @@ internal static class DetectorLines
     // For every detected line, the nearest neighbouring detected line on each side on the same text row (the page edge when there is
     // none): the ink of a line is never followed into it. Lines are visited in order of their vertical centre and only those whose
     // centre is close enough to share a row are compared.
+    /// <summary>The margin, in heights of the box, added to each end of a display line's detected box.</summary>
+    internal static double WholeBoxMargin = 0.33;
+
     private static (int[] Left, int[] Right) NeighbourLimits(List<DetectedLine> lines, int width)
     {
         int n = lines.Count;

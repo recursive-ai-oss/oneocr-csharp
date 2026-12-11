@@ -783,22 +783,29 @@ read by its own recognizer, the **display recognizer**: a `crnn-v0` container wh
 script: the characters a display shows are ordinary digits, Latin capitals and symbols, but its glyphs (separate segments, often with gaps inside a
 digit) look nothing like print, so a line of it needs a model of its own. The script identifier names such a line with a class whose script label is `Qseg`.
 
-- **Installed.** `OcrEngine.LoadBundled` adds the display recognizer of the models package when the build carries one and the identifier it loaded has a class
-  labelled `Qseg`; `WithRecognizer` adds any container that declares `Qseg`, and gives the engine the bundled identifier like any other non-Latin recognizer.
-  The display recognizer is not a family in the sense above: it takes part only in the page vote and in the routing of a line the identifier names `Qseg`.
-- **Routing.** A line the identifier names `Qseg` with probability 0.9 or more goes to the display recognizer alone. The display recognizer never competes for a
-  line the identifier is unsure of or names otherwise, and with no identifier it reads nothing. An identifier answer `Qseg` is taken as no answer when no display
-  recognizer is installed, so such an engine reads every line as it would without the class.
-- **Page vote.** A `Qseg` line counts as a line of another script, with its width times the identifier's confidence. In the confirmation of a decisive line (see Scripts) a display
-  reading is substantial when it holds at least one digit or at least two letters (a display shows no running words), with the same confidence bounds (display
-  recognizer 0.5 or more, Latin recognizer under 0.5). A page of a clean display that the Latin recognizer reads with confidence is thus read by it, and that is
-  a correct reading too.
+- **Installed.** The display recognizer and a display detector (the page detector fine-tuned on displays) are optional members of the models package. `OcrEngine.LoadBundled`
+  gives them to the engine when the identifier it loaded has a class labelled `Qseg`; `WithRecognizer` with a container that declares `Qseg` fills the recognizer slot and
+  `WithDisplayDetector` the detector slot. They are not families: the ordinary page reading never routes a line to them, so a page the display look does not run on is read
+  exactly as by an engine without them.
+- **The display look.** Only a page whose ordinary reading is unsure (the weak-page test of the unread rule) is given a look, and only when `ReadDisplays` is on and the
+  engine has the display pieces. The look:
+  1. detects lines with the display detector on the page and on the page centred in a canvas twice its size (the network always scales a page to the same long side, so
+     the large digits of a display that fills a photograph are found only at the second scale); lines of the canvas pass that overlap a line found on the page by a third
+     or more are dropped;
+  2. takes the quarter turn from the detector's orientation head when it is at least 0.5 sure, and tries both that turn and its opposite (the head is trained on text and
+     is right about the axis of a display but not about its direction); with no turn it tries the page as it is;
+  3. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
+     halves), and names a line a display line when the identifier gives the `Qseg` class a probability of 0.1 or more, not only when it is its best answer;
+  4. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
+  5. picks the turn whose kept lines have the larger sum of confidence times length, counting only lines of two or more characters (a turned-over display reads as stray
+     single characters) unless there are no longer lines.
+  The kept blocks are put among the ordinary blocks by their top edge; ordinary lines that lie under a display line (it covers a third of their box) and were read less
+  surely are dropped, which is what becomes of the marks the ordinary reading made of the segments (not on pages with tables or key-value pairs). When the look
+  finds a display, the angle search and the unread rule are skipped for the page; otherwise the page keeps the ordinary reading.
 - **Reading.** Words carry `script: "Qseg"` when they have no letters (digits, point, minus, colon) and the script of their letters otherwise, by the rule in
   `model-container-v1.md`. The Latin-only steps (word joins, separators, digit look-alikes, stray accents, the noise filter) are not applied to display lines, so a
-  decimal point or colon stays attached to its digits as the recognizer read it and a line of digits is never dropped as noise. Display words are never put in right-to-left order.
-- **Options.** `OcrOptions.ReadDisplays` (default true) switches the display recognizer off for a call: the page is then read by an engine with no display
-  recognizer, identifier included when nothing else needs it. A call that gives `Languages` that need no family reads no displays either, because the vote
-  that finds them is replaced by the languages; leave `Languages` empty for pages with a display.
+  decimal point or colon stays attached to its digits as the recognizer read it. Display words are never put in right-to-left order.
+- **Options.** `OcrOptions.ReadDisplays` (default true) switches the look off for a call.
 
 ## Indented JSON
 

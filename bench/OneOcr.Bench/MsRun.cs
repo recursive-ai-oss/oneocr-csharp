@@ -62,6 +62,11 @@ internal static class MsRun
             OneOcr.Layout.DisplayLines.CandidateProbability = float.Parse(displayProb, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("displaymargin", out string? displayMargin))
+        {
+            OneOcr.Layout.DetectorLines.WholeBoxMargin = double.Parse(displayMargin, CultureInfo.InvariantCulture);
+        }
+
         if (o.ContainsKey("displaytrace"))
         {
             OneOcr.Layout.DisplayLines.Trace = Console.WriteLine;

@@ -21,7 +21,7 @@ internal static class DisplayLines
     internal static int[] CanvasFactors = [2];
 
     /// <summary>The probability of the display class that names a line a display line (see <see cref="DisplayCandidateIdentifier"/>).</summary>
-    internal static float CandidateProbability = 0.15f;
+    internal static float CandidateProbability = 0.1f;
 
     /// <summary>Receives one line of text per step of a display look; a diagnostic hook for tuning, null in normal use.</summary>
     internal static Action<string>? Trace;
@@ -50,8 +50,36 @@ internal static class DisplayLines
         return kept.Count == 0 ? null : new OcrPage(page.Index, page.Width, page.Height, page.UnitsPerInch, kept, null, null, null, null, page.ToPdf, page.Orientation, page.SkewDegrees, page.VerticalUnitsPerInch);
     }
 
-    /// <summary>How surely the page's lines were read, in characters: each line's confidence times its length, summed.</summary>
-    public static double Score(OcrPage page) => page.Blocks.Sum(static b => b.Lines.Sum(static l => l.Confidence * l.Text.Length));
+    /// <summary>
+    /// How surely the page's lines were read, in characters: each line's confidence times its length, summed over lines of at least two characters. A turned-over
+    /// display reads as a few stray one-character lines, which would otherwise add up to as much as the true reading; they count only when there is nothing longer.
+    /// </summary>
+    public static double Score(OcrPage page)
+    {
+        double longer = 0, any = 0;
+        foreach (OcrBlock block in page.Blocks)
+        {
+            foreach (OcrLine line in block.Lines)
+            {
+                // A display shows mostly digits; a letter counts for half, which settles a display read upside down (7-segment 5, 2, 0 and 8 turn into digits,
+                // and the rest into letters).
+                double v = 0;
+                foreach (char c in line.Text)
+                {
+                    v += char.IsLetter(c) ? 0.5 : 1;
+                }
+
+                v *= line.Confidence;
+                any += v;
+                if (line.Text.Length >= 2)
+                {
+                    longer += v;
+                }
+            }
+        }
+
+        return longer > 0 ? longer : any * 0.01;
+    }
 
     private static Recognition.LineWords AsWords(OcrLine line) =>
         new(line.Text, line.Confidence, [.. line.Words.Select(static w => new Recognition.RecognizedWord(w.Text, 0, 0, (float)w.Confidence, (float)w.Confidence, Model.OcrScript.Latin, w.Text.Length, []))]);
