@@ -195,6 +195,10 @@ def main() -> None:
         for g in opt.param_groups:
             g["lr"] = lr_at(step, tc)
         model.train()
+        if tc.get("freeze_bn"):  # a model started from a container has its batch norms folded into affine maps: keep their statistics fixed
+            for mod in model.modules():
+                if isinstance(mod, torch.nn.BatchNorm2d):
+                    mod.eval()
         with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
             out = model(x.contiguous(memory_format=torch.channels_last))
         ls = det_loss(out, b, lc)
