@@ -32,6 +32,12 @@ internal static class MsRun
 
         var clock = Stopwatch.StartNew();
         OcrEngine engine = OcrEngine.LoadBundled();
+        if (o.TryGetValue("detector", out string? detectorFile))
+        {
+            // --detector FILE: a detector container in place of the bundled one (candidates that are not pinned yet).
+            engine = engine.WithDetector(detectorFile);
+        }
+
         if (o.TryGetValue("models", out string? dir))
         {
             engine = engine.WithInstalledRecognizers(dir);
