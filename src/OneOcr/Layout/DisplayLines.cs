@@ -21,10 +21,19 @@ internal static class DisplayLines
     internal static int[] CanvasFactors = [2];
 
     /// <summary>The probability of the display class that names a line a display line (see <see cref="DisplayCandidateIdentifier"/>).</summary>
-    internal static float CandidateProbability = 0.1f;
+    internal static float CandidateProbability = 0.5f;
 
     /// <summary>Receives one line of text per step of a display look; a diagnostic hook for tuning, null in normal use.</summary>
     internal static Action<string>? Trace;
+
+    /// <summary>
+    /// The most words the ordinary reading may have found on a page for it to be given a display look. A panel holds a few values (at most 24 words in the development
+    /// photographs, 61 in the longest clean one); a page of text the reading is unsure of has hundreds, and the columns of figures on a poor scan look like a display to the identifier.
+    /// </summary>
+    internal static int MaxOrdinaryWords = 40;
+
+    /// <summary>The confidence under which an ordinary line on a page that holds a display is dropped.</summary>
+    internal const double JunkConfidence = 0.5;
 
     /// <summary>The share of an ordinary line's box a display line must cover for the display reading to replace it.</summary>
     internal static double ReplaceShare = 0.3;
@@ -90,7 +99,9 @@ internal static class DisplayLines
         List<OcrBlock> blocks = [.. main.Blocks];
         if (main.Tables.Count == 0 && main.KeyValues.Count == 0)
         {
-            blocks.RemoveAll(b => b.Lines.Count > 0 && b.Lines.All(l => IsCovered(l, shown)));
+            // The page was given a look because the ordinary reading was unsure of it, so what it read with less than half confidence, or under a display line, is the
+            // segments, glare and casing of the panel read as text.
+            blocks.RemoveAll(b => b.Lines.Count > 0 && b.Lines.All(l => l.Confidence < JunkConfidence || IsCovered(l, shown)));
         }
 
         foreach (OcrBlock block in shown.Blocks)

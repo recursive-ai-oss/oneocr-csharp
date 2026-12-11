@@ -1004,9 +1004,9 @@ public sealed class OcrEngine
             }
 
             if (readDisplays && _recognizer.DisplayRecognizer is { } displayReader && _recognizer.DisplayDetector is { } displayFinder && DisplayIdentifier() is { } displayIdentifier
-                && PageAngleSearch.IsWeak(finished, out _))
+                && finished.Words.Count <= DisplayLines.MaxOrdinaryWords && PageAngleSearch.IsWeak(finished, out _))
             {
-                // A page the ordinary reading is unsure of may hold a segmented display, whose lines the ordinary detector does not find: look for them with the detector
+                // A page the ordinary reading is unsure of, and that it found little on, may hold a segmented display, whose lines the ordinary detector does not find: look for them with the detector
                 // tuned for displays. A page where none is found is left as it was, and one where some are skips the angle search and the unread rule, which would
                 // only work on the junk the ordinary reading made of the display.
                 OcrPage? shown = ReadDisplayLines(displayReader, displayFinder, displayIdentifier, gray, width, height, pageIndex, dpi, degree, includeChars, orient, junk, respace, digits, separators, cancellationToken);

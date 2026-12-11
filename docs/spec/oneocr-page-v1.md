@@ -787,7 +787,8 @@ digit) look nothing like print, so a line of it needs a model of its own. The sc
   gives them to the engine when the identifier it loaded has a class labelled `Qseg`; `WithRecognizer` with a container that declares `Qseg` fills the recognizer slot and
   `WithDisplayDetector` the detector slot. They are not families: the ordinary page reading never routes a line to them, so a page the display look does not run on is read
   exactly as by an engine without them.
-- **The display look.** Only a page whose ordinary reading is unsure (the weak-page test of the unread rule) is given a look, and only when `ReadDisplays` is on and the
+- **The display look.** Only a page whose ordinary reading is unsure (the weak-page test of the unread rule) and holds at most 40 words (a panel shows a few values; the
+  columns of figures on a poor scan of a document look like a display to the identifier) is given a look, and only when `ReadDisplays` is on and the
   engine has the display pieces. The look:
   1. detects lines with the display detector on the page and on the page centred in a canvas twice its size (the network always scales a page to the same long side, so
      the large digits of a display that fills a photograph are found only at the second scale); lines of the canvas pass that overlap a line found on the page by a third
@@ -795,12 +796,12 @@ digit) look nothing like print, so a line of it needs a model of its own. The sc
   2. takes the quarter turn from the detector's orientation head when it is at least 0.5 sure, and tries both that turn and its opposite (the head is trained on text and
      is right about the axis of a display but not about its direction); with no turn it tries the page as it is;
   3. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
-     halves), and names a line a display line when the identifier gives the `Qseg` class a probability of 0.1 or more, not only when it is its best answer;
+     halves), and names a line a display line when the identifier gives the `Qseg` class a probability of 0.5 or more;
   4. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
   5. picks the turn whose kept lines have the larger sum of confidence times length, counting only lines of two or more characters (a turned-over display reads as stray
      single characters) unless there are no longer lines.
-  The kept blocks are put among the ordinary blocks by their top edge; ordinary lines that lie under a display line (it covers a third of their box) and were read less
-  surely are dropped, which is what becomes of the marks the ordinary reading made of the segments (not on pages with tables or key-value pairs). When the look
+  The kept blocks are put among the ordinary blocks by their top edge; ordinary lines that were read with less than 0.5 confidence, or lie under a display line (it covers a third of their box) and were read less
+  surely, are dropped, which is what becomes of the marks the ordinary reading made of the segments (not on pages with tables or key-value pairs). When the look
   finds a display, the angle search and the unread rule are skipped for the page; otherwise the page keeps the ordinary reading.
 - **Reading.** Words carry `script: "Qseg"` when they have no letters (digits, point, minus, colon) and the script of their letters otherwise, by the rule in
   `model-container-v1.md`. The Latin-only steps (word joins, separators, digit look-alikes, stray accents, the noise filter) are not applied to display lines, so a
