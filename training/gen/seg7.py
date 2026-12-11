@@ -27,7 +27,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from gen import seg7_photo as ph
-from gen.seg7_render import (DEV_WORDS_7, SEG7, SEG14, TRAIN_WORDS_7, WORDS_14, Style, compose, displayable, draw_display, sample_style)
+from gen.seg7_render import (DEV_WORDS_7, SEG7, SEG14, TRAIN_WORDS_7, WORDS_14, Style, compose, draw_display, draw_display_font, sample_style)
 
 OUT_H = 48
 HEX = "0123456789AbCdEF"
@@ -41,6 +41,10 @@ SPLIT_SEEDS = {"train": 1, "dev": 2, "sealed": 3}
 def rngs(seed: int, idx: int, split: str) -> tuple[random.Random, np.random.Generator]:
     h = int.from_bytes(hashlib.sha256(f"seg7/{split}/{seed}/{idx}".encode()).digest()[:8], "little")
     return random.Random(h), np.random.default_rng(h)
+
+
+def draw(text: str, st: Style, rng: random.Random, **kw) -> dict:
+    return draw_display_font(text, st, rng, **kw) if st.dsegfont else draw_display(text, st, rng, **kw)
 
 
 # ---------------------------------------------------------------------------------------------------- texts
@@ -107,6 +111,8 @@ def sample_text(rng: random.Random, st: Style, split: str = "train") -> str:
                 t = t[:i] + "." + t[i:]
         t = " ".join(t.split())
         ok = all((c in segs or c in ".:") for c in t)
+        if st.dsegfont:  # the fonts' glyph coverage: digits and marks (and, for the 14-segment fonts, capitals)
+            ok = ok and all(c in "0123456789 .:-" or (k == "14" and c.isupper()) for c in t)
         ok = ok and (st.dp_slot or "." not in t) and (st.colon or ":" not in t)
         if ok and 0 < len(t) <= 13 and t not in (".", ":"):
             return t
@@ -210,7 +216,7 @@ def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
     rng, nrng = rngs(seed, idx, split)
     st = sample_style(rng, split)
     text = sample_text(rng, st, split)
-    d = draw_display(text, st, rng, pad_left=rng.choice([0, 0, 1, 2, 3]), pad_right=rng.choice([0, 0, 1, 2]), margin=rng.uniform(0.4, 1.2))
+    d = draw(text, st, rng, pad_left=rng.choice([0, 0, 1, 2, 3]), pad_right=rng.choice([0, 0, 1, 2]), margin=rng.uniform(0.4, 1.2))
     c = compose(d, st, rng)
     img, box = c["image"], list(c["box"])
     if rng.random() < 0.38:
@@ -341,7 +347,7 @@ def scene_background(W: int, H: int, nrng: np.random.Generator) -> np.ndarray:
     return img + tex[..., None]
 
 
-def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nrows: int | None = None) -> dict:
+def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nrows: int | None = None, quarter_turns: bool = True) -> dict:
     """One panel photo: a device body with a display window of 1-3 rows, legends and icons, buttons, on a scene, then the camera chain.
     tech_group: lcd (lcd, lcdneg) or led (led, vfd)."""
     rng, nrng = rngs(seed, idx, split + "/panel")
@@ -359,7 +365,7 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
         st.h = base_h * (1.0 if r == 0 else rng.uniform(0.35, 0.7))
         text = sample_text(rng, st, split)
         # the digit count is limited by the window width: shrink text if needed
-        d = draw_display(text, st, rng, pad_left=rng.choice([0, 0, 1, 2]), pad_right=rng.choice([0, 0, 1]), margin=0.25)
+        d = draw(text, st, rng, pad_left=rng.choice([0, 0, 1, 2]), pad_right=rng.choice([0, 0, 1]), margin=0.25)
         c = compose(d, st, rng)
         rows.append((st, text, c))
     win_w = max(c["image"].shape[1] for _, _, c in rows) + int(base_h * rng.uniform(0.5, 1.6))
@@ -370,6 +376,7 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
         H = int(max(H, W * 0.62))
     win = np.broadcast_to(np.array(st0.bg, dtype=np.float32), (win_h, win_w, 3)).copy()
     quads = []
+    ignore: list = []  # printed legends: real text that is not a display line, so neither a line nor background for the detector
     y = int(base_h * rng.uniform(0.12, 0.4))
     align = rng.choice(["right", "left", "center"])
     for st, text, c in rows:
@@ -392,7 +399,11 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
         if rng.random() < 0.5:
             draw_icon(wd, x, yy, s, col, rng)
         else:
-            wd.text((x, yy), rng.choice(LABELS), font=label_font(rng, max(8, int(s * 1.2))), fill=col)
+            f = label_font(rng, max(8, int(s * 1.2)))
+            lab = rng.choice(LABELS)
+            wd.text((x, yy), lab, font=f, fill=col)
+            bb = wd.textbbox((x, yy), lab, font=f)
+            ignore.append([bb[0] - 1, bb[1] - 1, bb[2] + 1, bb[3] + 1, "win"])
     win = np.asarray(wim, dtype=np.float32)
     # scene
     scene = scene_background(W, H, nrng)
@@ -419,10 +430,16 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
         if yb + 2 * r < by + bh:
             sd.ellipse([rx - r, yb, rx + r, yb + 2 * r], fill=tuple(int(c) for c in nrng.uniform(20, 235, 3)), outline=(20, 20, 20))
             if rng.random() < 0.6:
-                sd.text((rx - r, yb + 2 * r + 2), rng.choice(LABELS), font=label_font(rng, max(8, int(r * 0.9))), fill=tuple(255 - int(c) for c in body_col))
+                f = label_font(rng, max(8, int(r * 0.9)))
+                lab = rng.choice(LABELS)
+                pos = (rx - r, yb + 2 * r + 2)
+                sd.text(pos, lab, font=f, fill=tuple(255 - int(c) for c in body_col))
+                bb = sd.textbbox(pos, lab, font=f)
+                ignore.append([bb[0] - 1, bb[1] - 1, bb[2] + 1, bb[3] + 1, "scene"])
     scene = np.asarray(sim, dtype=np.float32)
     scene[wy : wy + win_h, wx : wx + win_w] = win
     quads = [{**q, "quad": [[px + wx, py + wy] for px, py in q["quad"]]} for q in quads]
+    ignore = [[b[0] + (wx if b[4] == "win" else 0), b[1] + (wy if b[4] == "win" else 0), b[2] + (wx if b[4] == "win" else 0), b[3] + (wy if b[4] == "win" else 0)] for b in ignore]
     par: dict = {}
     sev = "clean"
     if photo:
@@ -438,8 +455,12 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
     for q in quads:
         pts = ph.apply_h(hm, np.array(q["quad"], dtype=np.float64))
         out_quads.append({**q, "quad": pts})
+    ign_out = []
+    for b in ignore:
+        pts = ph.apply_h(hm, np.array([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], dtype=np.float64))
+        ign_out.append([float(pts[:, 0].min()), float(pts[:, 1].min()), float(pts[:, 0].max()), float(pts[:, 1].max())])
     turns = 0
-    if photo and rng.random() < 0.35:
+    if photo and quarter_turns and rng.random() < 0.35:
         turns = rng.choice([1, 2, 3])
         # np.rot90 turns counter-clockwise; a point (x, y) of a W x H image maps accordingly
         for _ in range(turns):
@@ -448,12 +469,14 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
             for q in out_quads:
                 pts = q["quad"]
                 q["quad"] = np.stack([pts[:, 1], Wc - pts[:, 0]], 1)
+            ign_out = [[b[1], Wc - b[2], b[3], Wc - b[0]] for b in ign_out]
     for q in out_quads:
         pts = np.asarray(q["quad"])
         q["quad"] = [[round(float(a), 2), round(float(b), 2)] for a, b in pts]
         q["text_unit"] = "line"
     Hc, Wc, _ = scene.shape
-    return {"image": np.clip(scene + 0.5, 0, 255).astype(np.uint8), "lines": out_quads, "turns_ccw": turns, "photo": par, "severity": sev, "size": [Wc, Hc], "tech": tech, "kind": kind}
+    return {"image": np.clip(scene + 0.5, 0, 255).astype(np.uint8), "lines": out_quads, "turns_ccw": turns, "photo": par, "severity": sev, "size": [Wc, Hc], "tech": tech, "kind": kind,
+            "ignore": [[round(v, 1) for v in b] for b in ign_out]}
 
 
 def rectify_line(img: np.ndarray, quad: list, turns: int = 0) -> np.ndarray | None:
@@ -525,9 +548,40 @@ def build_panels(split: str, seed: int, out: Path, counts: dict[str, int]) -> No
         print(f"{name}: {n} panels, {len(labels)} line crops", flush=True)
 
 
+def build_detpages(split: str, n: int, seed: int, out: Path, jobs: int) -> None:
+    """Display panels for the detector: <out>/<split>/images/<id>.png (upright, camera geometry only; the trainer applies the quarter turns) and
+    truth/<id>.json with the line quads, the printed legends to ignore and the display window box."""
+    (out / split / "images").mkdir(parents=True, exist_ok=True)
+    (out / split / "truth").mkdir(parents=True, exist_ok=True)
+    with mp.get_context("fork").Pool(jobs, initializer=_init, initargs=(seed, split)) as pool:
+        for idx, r in pool.imap(_panel_task, range(n), chunksize=4):
+            if r is None:
+                continue
+            pid = f"disp-{split}-{idx:06d}"
+            Image.fromarray(r["image"]).save(out / split / "images" / f"{pid}.png")
+            quads = [q["quad"] for q in r["lines"]]
+            allp = np.array([p for q in quads for p in q])
+            hh = max(q["h"] for q in r["lines"])
+            win = [float(allp[:, 0].min() - 0.5 * hh), float(allp[:, 1].min() - 0.4 * hh), float(allp[:, 0].max() + 0.5 * hh), float(allp[:, 1].max() + 0.4 * hh)]
+            (out / split / "truth" / f"{pid}.json").write_text(json.dumps({"id": pid, "size": r["size"], "lines": [{"quad": q["quad"], "text": q["text"]} for q in r["lines"]],
+                                                                         "ignore": r["ignore"], "window": win, "tech": r["tech"], "severity": r["severity"]}), encoding="utf-8")
+    print(f"{n} panels -> {out / split}", flush=True)
+
+
+def _panel_task(idx: int):
+    try:
+        rng = random.Random(idx * 7 + _G["seed"])
+        group = rng.choice(["lcd", "led"])
+        photo = rng.random() < 0.75
+        return idx, make_panel(_G["seed"], idx, _G["split"], group, photo, quarter_turns=False)
+    except Exception as e:  # a bad draw must not stop the set
+        print("panel", idx, repr(e), flush=True)
+        return idx, None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["lines", "panels", "sheet", "png"])
+    ap.add_argument("cmd", choices=["lines", "panels", "sheet", "png", "detpages"])
     ap.add_argument("--split", default="train")
     ap.add_argument("--n", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=20268001)
@@ -540,6 +594,8 @@ def main() -> None:
     out = Path(a.out)
     if a.cmd == "lines":
         build_lines(a.split, a.n, a.seed, out, a.name, a.jobs, a.shard)
+    elif a.cmd == "detpages":
+        build_detpages(a.split, a.n, a.seed, out, a.jobs)
     elif a.cmd == "png":
         build_png(a.split, a.n, a.seed, out, a.jobs)
     elif a.cmd == "sheet":

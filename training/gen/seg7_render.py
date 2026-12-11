@@ -14,8 +14,10 @@ Public entry points: `sample_style`, `draw_display`.
 from __future__ import annotations
 
 import math
+import os
 import random
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -172,7 +174,24 @@ def sample_style(rng: random.Random, split: str = "train", h: float | None = Non
         s.mesh = rng.uniform(0.15, 0.5)
         s.mesh_period = max(2.0, s.h / rng.uniform(14, 34))
         s.softness = rng.uniform(0.0, 0.02)
+    files = dseg_files(split)
+    if files and rng.random() < 0.3:  # evaluation sets only: a licensed segment font stands in for the polygon renderer (data/fonts_seg7.yaml)
+        s.dsegfont = rng.choice(files)
+        s.kind = "14" if "DSEG14" in s.dsegfont else "7"
+        s.dp_slot = s.colon = True
     return s
+
+
+def dseg_files(split: str) -> list[str]:
+    """DSEG font files for a split: the dev sets use the Classic families, the sealed sets the Modern ones; training never uses any."""
+    root = os.environ.get("ONEOCR_FONT_ROOT")
+    fam = {"dev": ("DSEG7-Classic", "DSEG14-Classic"), "sealed": ("DSEG7-Modern", "DSEG14-Modern")}.get(split)
+    if not root or not fam:
+        return []
+    out: list[str] = []
+    for f in fam:
+        out += [str(p) for p in sorted((Path(root) / "dseg" / f).glob("*.ttf")) if any(k in p.name for k in ("-Regular", "-Italic", "-Bold."))]
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- geometry
@@ -379,6 +398,28 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
     lit_f = np.asarray(lit.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
     ghost_f = np.asarray(ghost.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
     return {"lit": lit_f, "ghost": ghost_f, "cells": cells, "x0": x0, "y0": y0, "h": h, "w": w, "shape": (H, W), "total": total, "tan": tan}
+
+
+def draw_display_font(text: str, st: Style, rng: random.Random, pad_left: int = 0, pad_right: int = 0, margin: float = 0.5, ss: int = 2) -> dict:
+    """The same masks as `draw_display`, from a DSEG font: lit = the text, ghost = the same line with every glyph an 8 (unlit segments)."""
+    from PIL import ImageFont
+
+    probe = ImageFont.truetype(st.dsegfont, 100)
+    bb = probe.getbbox("8")
+    size = max(8, round(100 * st.h * ss / (bb[3] - bb[1])))
+    font = ImageFont.truetype(st.dsegfont, size)
+    full = " " * pad_left + text + " " * pad_right
+    ghost_txt = "".join(c if c in ".:" else "8" for c in full)
+    tw = font.getlength(ghost_txt) / ss
+    mx, my = margin * st.h, margin * st.h * 0.8
+    W, H = int(math.ceil(tw + 2 * mx + 2)), int(math.ceil(st.h + 2 * my + 2))
+    y_base = (my + st.h) * ss
+    lit, ghost = Image.new("L", (W * ss, H * ss), 0), Image.new("L", (W * ss, H * ss), 0)
+    ImageDraw.Draw(ghost).text((mx * ss, y_base), ghost_txt, font=font, fill=255, anchor="ls")
+    ImageDraw.Draw(lit).text((mx * ss, y_base), full, font=font, fill=255, anchor="ls")
+    lit_f = np.asarray(lit.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
+    ghost_f = np.asarray(ghost.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
+    return {"lit": lit_f, "ghost": ghost_f, "cells": [], "x0": mx, "y0": my, "h": st.h, "w": st.wr * st.h, "shape": (H, W), "total": tw, "tan": 0.0}
 
 
 def compose(d: dict, st: Style, rng: random.Random) -> dict:

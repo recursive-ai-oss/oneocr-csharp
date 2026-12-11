@@ -16,9 +16,9 @@ FAMILIES: dict[str, dict] = {
     # candidate: one model for Arabic-script and Hebrew text (charset = the Arabic classes, then the Hebrew-only ones; data/charset_arhe.py)
     "arhe": {"charset": "data/charset-arhe-v1.txt", "langs": {"ar": "ar", "fa": "fa", "ur": "ur", "he": "he"}, "rtl": True,
              "scripts": ["Arab", "Hebr"]},
-    # seven-segment display recognizer: plain Unicode classes; `Zsym` (ISO 15924 "Symbols") matches no Unicode script property, so every word of a
-    # display takes the model's first script and one calibration curve
-    "seg7": {"charset": "data/charset-seg7-v1.txt", "langs": {"seg7": "seg7"}, "rtl": False, "scripts": ["Zsym"]},
+    # seven-segment display recognizer: plain Unicode classes; `Qseg` (a private-use ISO 15924 code) matches no Unicode script, so a word of digits and marks in a
+    # display takes the model's one script
+    "seg7": {"charset": "data/charset-seg7-v1.txt", "langs": {"seg7": "seg7"}, "rtl": False, "scripts": ["Qseg"]},
     "hebr": {"charset": "data/charset-hebr-v1.txt", "langs": {"he": "he"}, "rtl": True, "scripts": ["Hebr"]},
     "indic": {
         "charset": "data/charset-indic-v1.txt",

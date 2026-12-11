@@ -22,7 +22,7 @@ LABELS = [
     ("latn", "Latn"), ("zh-Hans", "Hani"), ("zh-Hant", "Hani"), ("ja", "Hira"), ("ko", "Hang"), ("arab", "Arab"), ("hebr", "Hebr"),
     ("hi", "Deva"), ("bn", "Beng"), ("ta", "Taml"), ("te", "Telu"), ("gu", "Gujr"), ("pa", "Guru"), ("kn", "Knda"), ("ml", "Mlym"), ("or", "Orya"),
 ]  # ar, fa and ur are one class (the Arabic-script recognizer reads all three)
-SEG7_LABEL = ("seg7", "Zsym")  # 0.4.0 and later: seven-segment display lines, routed to the display recognizer (script code Zsym)
+SEG7_LABEL = ("seg7", "Qseg")  # 0.4.0 and later: seven-segment display lines, routed to the display recognizer (script code Qseg)
 
 
 def use_labels(classes: int) -> None:
