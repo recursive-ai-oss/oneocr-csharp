@@ -15,6 +15,7 @@ prop() {
     language-model) echo OneOcrLanguageModelFile ;;
     word-frequencies) echo OneOcrWordFrequencyFile ;;
     script-identifier) echo OneOcrScriptIdentifierFile ;;
+    display-recognizer) echo OneOcrDisplayRecognizerFile ;;
     extractor) echo OneOcrDocumentModelFile ;;
     *) echo "unknown role $1" >&2; return 1 ;;
   esac

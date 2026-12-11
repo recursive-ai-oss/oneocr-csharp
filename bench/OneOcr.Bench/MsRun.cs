@@ -13,7 +13,7 @@ using OneOcr;
 // words of spaced scripts and the lines of the others), plus <out>/<set>/timing.json (per page milliseconds).
 // Recognizers: the bundled models (and any installed beside the application) plus every --families file and every model in --models. --languages sets the hint for every page; --hint 1 gives each set
 // its own language from the set's manifest. Without either the engine decides per line. --sets keeps sets whose name contains one of the
-// comma-separated parts. --resume 1 skips pages already written, so a long run can go in several chunks.
+// comma-separated parts. --nodisplay 1 reads without the display recognizer (what an engine without one gives). --resume 1 skips pages already written, so a long run can go in several chunks.
 internal static class MsRun
 {
     public static int Run(Dictionary<string, string> o)
@@ -144,7 +144,7 @@ internal static class MsRun
                 clock.Restart();
                 CropDump.Page = id;
                 // --latinshare 1 (with no families installed): the Latin-first gate's look at every page, angle search off, written to latin.tsv.
-                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare") };
+                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare"), ReadDisplays = !o.ContainsKey("nodisplay") };
                 // --drops 1: <id>.drops.tsv lists what the noise rules took away (rule, box, confidence, text).
                 List<OneOcr.Layout.TraceEntry>? dropSink = o.ContainsKey("drops") ? [] : null;
                 OneOcr.Layout.StageTrace.Sink = dropSink;

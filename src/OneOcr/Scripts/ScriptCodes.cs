@@ -12,6 +12,13 @@ internal static class ScriptCodes
         Hangul = "Hang", Devanagari = "Deva", Bengali = "Beng", Gurmukhi = "Guru", Gujarati = "Gujr", Oriya = "Orya", Tamil = "Taml", Telugu = "Telu",
         Kannada = "Knda", Malayalam = "Mlym", Thai = "Thai", Common = "Zyyy";
 
+    /// <summary>
+    /// The code the display recognizer and the identifier's display class use for lines of seven-segment and similar segmented displays. It is a
+    /// private-use code, not an ISO 15924 script: what such a display shows is ordinary digits, Latin capitals and symbols, but its glyphs look
+    /// nothing like print, so the line needs a recognizer of its own.
+    /// </summary>
+    public const string Display = "Qseg";
+
     /// <summary>The empty stretch, in em, that ends a word of a script written without spaces (OnePDF cuts text layers at the same bound).</summary>
     public const double CjkWordGapEm = 0.6;
 

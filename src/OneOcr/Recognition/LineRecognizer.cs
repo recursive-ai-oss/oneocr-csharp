@@ -120,6 +120,12 @@ public sealed class LineRecognizer
     /// </summary>
     internal bool IsLatinFamily => _latinFamily;
 
+    /// <summary>
+    /// Whether this is the recognizer for segmented displays (its <c>scripts</c> member names <see cref="OneOcr.Scripts.ScriptCodes.Display"/>). It only ever reads a
+    /// line the identifier names as a display line: it never competes for lines the identifier is unsure of, and a call's languages do not exclude it.
+    /// </summary>
+    internal bool IsDisplay => Array.IndexOf(_scripts, OneOcr.Scripts.ScriptCodes.Display) >= 0;
+
     // A class whose text is only whitespace separates words.
     private static bool IsWhitespaceEntry(string entry)
     {

@@ -125,6 +125,14 @@ public sealed class OcrOptions
     /// </summary>
     public IReadOnlyList<string>? Languages { get; init; }
 
+    /// <summary>
+    /// Whether lines of segmented displays (seven-segment LCD and LED readouts: digits, a few capitals, a decimal point, minus, colon and degree sign) are read by the
+    /// display recognizer. Default true. It only has an effect on an engine that has one (<see cref="OcrEngine.LoadBundled"/> adds the one in the models package when
+    /// the build carries it); a line is sent to it only when the script identifier is sure the line is a display line, so other pages read as they do without it.
+    /// Set it to false to read every line with the ordinary recognizers.
+    /// </summary>
+    public bool ReadDisplays { get; init; } = true;
+
     /// <summary>Replaces the noise filter's thresholds; used to tune them. Null uses the defaults.</summary>
     internal global::OneOcr.Layout.JunkParameters? JunkTuning { get; init; }
 
@@ -136,7 +144,7 @@ public sealed class OcrOptions
             {
                 Dpi = declared.Value.X, VerticalDpi = VerticalDpi ?? (declared.Value.Y == declared.Value.X ? null : declared.Value.Y), MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
                 Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
-                FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, JunkTuning = JunkTuning,
+                FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, ReadDisplays = ReadDisplays, JunkTuning = JunkTuning,
             };
 
     internal void Validate()

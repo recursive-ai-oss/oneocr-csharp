@@ -324,7 +324,37 @@ public sealed class OcrEngine
         }
 
         OcrEngine engine = AttachBundled(Create(ModelContainer.Parse(data, limits), limits, Dispatch.Best), limits);
-        return engine.WithInstalledRecognizers(null, limits);
+        return engine.WithInstalledRecognizers(null, limits).WithBundledDisplay(limits);
+    }
+
+    // The display recognizer of the models package, when this build carries one and the identifier it is paired with knows the display class. It goes after the
+    // family recognizers so that their order, and so their ties, stay as they were.
+    private OcrEngine WithBundledDisplay(OcrLimits? limits)
+    {
+        if (!BundledModels.HasDisplayRecognizer)
+        {
+            return this;
+        }
+
+        IScriptIdentifier? identifier = _identifier ?? BundledIdentifier.Get();
+        if (identifier is null || (identifier is LineScriptIdentifier line && !line.ClassScripts.Contains(ScriptCodes.Display)))
+        {
+            return this;
+        }
+
+        if (!BundledModels.TryReadDisplayRecognizer(out byte[] data, out string? problem))
+        {
+            throw new OcrModelException(problem!);
+        }
+
+        OcrLimits use = limits ?? _limits;
+        var display = new LineRecognizer(CrnnModel.FromContainer(ModelContainer.Parse(data, use), use), use, _recognizer.UsedPath, _recognizer.ScratchPool);
+        if (!display.IsDisplay)
+        {
+            throw new OcrModelException("The bundled display recognizer does not declare the display script.");
+        }
+
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, [.. _extras, display], identifier);
     }
 
     /// <summary>
@@ -522,7 +552,7 @@ public sealed class OcrEngine
             // Only the text is wanted, so words are built without their characters.
             return BuildPage(
                 image, 0, options.Dpi, options.VerticalDpi, options.MaxDegreeOfParallelism, includeChars: false, options.DetectOrientation, options.Deskew, JunkFor(options), options.FixWordSpacing,
-                options.FixDigitLookalikes, options.FixSeparators, options.SearchAngle, options.Languages, cancellationToken).ToText();
+                options.FixDigitLookalikes, options.FixSeparators, options.SearchAngle, options.Languages, options.ReadDisplays, cancellationToken).ToText();
         }
 
         string[] texts = [];
@@ -764,7 +794,7 @@ public sealed class OcrEngine
     {
         OcrPage page = BuildPage(
             image, pageIndex, o.Dpi, o.VerticalDpi, o.MaxDegreeOfParallelism, o.IncludeChars, o.DetectOrientation, o.Deskew, JunkFor(o), o.FixWordSpacing, o.FixDigitLookalikes, o.FixSeparators,
-            o.SearchAngle, o.Languages, cancellationToken);
+            o.SearchAngle, o.Languages, o.ReadDisplays, cancellationToken);
         return o.MarkHeadersAndFooters ? Furniture.MarkWithinPage(page) : page;
     }
 
@@ -780,11 +810,11 @@ public sealed class OcrEngine
         return options.FixStrayAccents ? tuning : tuning with { AccentConfidence = 0 };
     }
 
-    private OcrPage BuildPage(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
+    private OcrPage BuildPage(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, bool readDisplays, CancellationToken cancellationToken)
     {
         try
         {
-            return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+            return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, readDisplays, cancellationToken);
         }
         catch (OcrLimitException e) when (e.LimitName == nameof(OcrLimits.MaxLinesPerPage) && e.Limit != _limits.MaxLinesPerPage)
         {
@@ -793,16 +823,27 @@ public sealed class OcrEngine
         }
     }
 
-    private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
+    private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, bool readDisplays, CancellationToken cancellationToken)
     {
+        IReadOnlyList<LineRecognizer> extras = _extras;
+        IScriptIdentifier? identifier = _identifier;
+        if (!readDisplays && _extras.Any(static r => r.IsDisplay))
+        {
+            // Displays switched off: the page is read as by an engine that has no display recognizer, which includes the identifier that was only there for it.
+            extras = [.. _extras.Where(static r => !r.IsDisplay)];
+            if (extras.Count == 0)
+            {
+                identifier = null;
+            }
+        }
+
         // An engine with no recognizer for other scripts has no identifier either, but it still has to leave a page in an uncovered script unread
         // instead of reading it as Latin noise; the identifier in the models package is asked, for pages the Latin recognizer reads poorly.
-        IScriptIdentifier? identifier = _identifier;
         bool checkMissing = false;
         if (_detector is not null && languages is not { Count: > 0 })
         {
             // An engine with some other recognizers is in the same position for the scripts it still lacks.
-            if (identifier is null && _extras.Count == 0)
+            if (identifier is null && extras.Count == 0)
             {
                 identifier = BundledIdentifier.Get();
             }
@@ -810,7 +851,7 @@ public sealed class OcrEngine
             checkMissing = identifier is not null;
         }
 
-        ScriptRouting? routing = ScriptRouting.Create(_recognizer, _extras, identifier, languages, checkMissing);
+        ScriptRouting? routing = ScriptRouting.Create(_recognizer, extras, identifier, languages, checkMissing);
         if (routing is { LatinFirst: true })
         {
             // Several recognizers and nothing to say which script a line is in: the page is read as an engine with only the Latin recognizer reads it,

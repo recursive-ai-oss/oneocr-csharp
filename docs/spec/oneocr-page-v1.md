@@ -776,6 +776,30 @@ read by such a recognizer read as before.
 sign recovery and the noise filter's rules are defined for Latin, Greek and Cyrillic text and are not applied to lines a family recognizer read.
 Confidence reported for such a line uses the model's own curves.
 
+## Segmented displays
+
+A seven-segment or similar segmented display (an LCD or LED readout of digits, a few capitals, a decimal point, minus, colon and degree sign) is
+read by its own recognizer, the **display recognizer**: a `crnn-v0` container whose `scripts` member is `["Qseg"]`. `Qseg` is a private-use code, not an ISO 15924
+script: the characters a display shows are ordinary digits, Latin capitals and symbols, but its glyphs (separate segments, often with gaps inside a
+digit) look nothing like print, so a line of it needs a model of its own. The script identifier names such a line with a class whose script label is `Qseg`.
+
+- **Installed.** `OcrEngine.LoadBundled` adds the display recognizer of the models package when the build carries one and the identifier it loaded has a class
+  labelled `Qseg`; `WithRecognizer` adds any container that declares `Qseg`, and gives the engine the bundled identifier like any other non-Latin recognizer.
+  The display recognizer is not a family in the sense above: it takes part only in the page vote and in the routing of a line the identifier names `Qseg`.
+- **Routing.** A line the identifier names `Qseg` with probability 0.9 or more goes to the display recognizer alone. The display recognizer never competes for a
+  line the identifier is unsure of or names otherwise, and with no identifier it reads nothing. An identifier answer `Qseg` is taken as no answer when no display
+  recognizer is installed, so such an engine reads every line as it would without the class.
+- **Page vote.** A `Qseg` line counts as a line of another script, with its width times the identifier's confidence. In the confirmation of a decisive line (see Scripts) a display
+  reading is substantial when it holds at least one digit or at least two letters (a display shows no running words), with the same confidence bounds (display
+  recognizer 0.5 or more, Latin recognizer under 0.5). A page of a clean display that the Latin recognizer reads with confidence is thus read by it, and that is
+  a correct reading too.
+- **Reading.** Words carry `script: "Qseg"` when they have no letters (digits, point, minus, colon) and the script of their letters otherwise, by the rule in
+  `model-container-v1.md`. The Latin-only steps (word joins, separators, digit look-alikes, stray accents, the noise filter) are not applied to display lines, so a
+  decimal point or colon stays attached to its digits as the recognizer read it and a line of digits is never dropped as noise. Display words are never put in right-to-left order.
+- **Options.** `OcrOptions.ReadDisplays` (default true) switches the display recognizer off for a call: the page is then read by an engine with no display
+  recognizer, identifier included when nothing else needs it. A call that gives `Languages` that need no family reads no displays either, because the vote
+  that finds them is replaced by the languages; leave `Languages` empty for pages with a display.
+
 ## Indented JSON
 
 In the indented form, a box (`bounds`), a quad, a `toPdf` matrix and the number lists (`cells`, `words`, `key`, `value`) are written on one
