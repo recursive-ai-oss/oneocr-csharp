@@ -160,6 +160,7 @@ _FONT_CACHE: dict = {}
 
 
 def label_font(rng: random.Random, size: int):
+    size = min(size, 160)
     root = os.environ.get("ONEOCR_FONT_ROOT", "")
     files = sorted(Path(root).glob("ofl/*/*.ttf")) if root else []
     if not files:
@@ -384,7 +385,9 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
         ph_, pw_ = im.shape[:2]
         x = {"right": win_w - pw_ - int(base_h * 0.2), "left": int(base_h * 0.2), "center": (win_w - pw_) // 2}[align]
         x = max(0, x)
-        win[y : y + ph_, x : x + pw_] = im[: win_h - y, : win_w - x][: ph_, : pw_] if y + ph_ <= win_h else im[: win_h - y]
+        hh_, ww_ = min(ph_, win_h - y), min(pw_, win_w - x)
+        if hh_ > 0 and ww_ > 0:
+            win[y : y + hh_, x : x + ww_] = im[:hh_, :ww_]
         bx0, by0, bx1, by1 = c["box"]
         quads.append({"text": text, "quad": [[x + bx0, y + by0], [x + bx1, y + by0], [x + bx1, y + by1], [x + bx0, y + by1]], "kind": st.kind, "tech": st.tech, "h": round(st.h, 1)})
         y += ph_ + gap
@@ -553,7 +556,7 @@ def build_detpages(split: str, n: int, seed: int, out: Path, jobs: int) -> None:
     truth/<id>.json with the line quads, the printed legends to ignore and the display window box."""
     (out / split / "images").mkdir(parents=True, exist_ok=True)
     (out / split / "truth").mkdir(parents=True, exist_ok=True)
-    with mp.get_context("fork").Pool(jobs, initializer=_init, initargs=(seed, split)) as pool:
+    with mp.get_context("fork").Pool(jobs, initializer=_init, initargs=(seed, "train")) as pool:  # val panels use the training style pockets with their own seed
         for idx, r in pool.imap(_panel_task, range(n), chunksize=4):
             if r is None:
                 continue
