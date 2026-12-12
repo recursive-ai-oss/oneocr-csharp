@@ -13,7 +13,7 @@ using OneOcr;
 // words of spaced scripts and the lines of the others), plus <out>/<set>/timing.json (per page milliseconds).
 // Recognizers: the bundled models (and any installed beside the application) plus every --families file and every model in --models. --languages sets the hint for every page; --hint 1 gives each set
 // its own language from the set's manifest. Without either the engine decides per line. --sets keeps sets whose name contains one of the
-// comma-separated parts. --nodisplay 1 reads without the display recognizer (what an engine without one gives). --resume 1 skips pages already written, so a long run can go in several chunks.
+// comma-separated parts. --resume 1 skips pages already written, so a long run can go in several chunks.
 internal static class MsRun
 {
     public static int Run(Dictionary<string, string> o)
@@ -32,12 +32,6 @@ internal static class MsRun
 
         var clock = Stopwatch.StartNew();
         OcrEngine engine = OcrEngine.LoadBundled();
-        if (o.TryGetValue("detector", out string? detectorFile))
-        {
-            // --detector FILE: a detector container in place of the bundled one (candidates that are not pinned yet).
-            engine = engine.WithDetector(detectorFile);
-        }
-
         if (o.TryGetValue("models", out string? dir))
         {
             engine = engine.WithInstalledRecognizers(dir);
@@ -49,81 +43,6 @@ internal static class MsRun
             {
                 engine = engine.WithRecognizer(f);
             }
-        }
-
-        if (o.TryGetValue("displaycanvas", out string? canvas))
-        {
-            // --displaycanvas 2,3: canvas sizes (multiples of the page) the display look detects in besides the page itself; 0 for none.
-            OneOcr.Layout.DisplayLines.CanvasFactors = [.. canvas.Split(',').Select(static t => int.Parse(t, CultureInfo.InvariantCulture)).Where(static f => f > 1)];
-        }
-
-        if (o.TryGetValue("displayprob", out string? displayProb))
-        {
-            OneOcr.Layout.DisplayLines.CandidateProbability = float.Parse(displayProb, CultureInfo.InvariantCulture);
-        }
-
-        if (o.TryGetValue("displaymargin", out string? displayMargin))
-        {
-            OneOcr.Layout.DetectorLines.WholeBoxMargin = double.Parse(displayMargin, CultureInfo.InvariantCulture);
-        }
-
-        if (o.TryGetValue("joinrows", out string? joinRows))
-        {
-            // --joinrows off | GAP:OVERLAP:HEIGHTSHARE:MINHEIGHT: the join of boxes of one display reading (on unless off).
-            if (joinRows == "off")
-            {
-                OneOcr.Layout.DisplayLines.JoinRows = false;
-            }
-            else
-            {
-                double[] p = [.. joinRows.Split(':').Select(static t => double.Parse(t, CultureInfo.InvariantCulture))];
-                OneOcr.Layout.DisplayRowMerger.MaxGap = p[0];
-                OneOcr.Layout.DisplayRowMerger.MinOverlap = p[1];
-                OneOcr.Layout.DisplayRowMerger.MinHeightShare = p[2];
-                OneOcr.Layout.DisplayRowMerger.MinHeight = p[3];
-            }
-        }
-
-        if (o.TryGetValue("turnmargin", out string? turnMargin))
-        {
-            OneOcr.Layout.DisplayLines.TurnMargin = double.Parse(turnMargin, CultureInfo.InvariantCulture);
-        }
-
-        if (o.TryGetValue("displaysparse", out string? sparse))
-        {
-            OneOcr.Layout.DisplayLines.SparseWords = int.Parse(sparse, CultureInfo.InvariantCulture);
-        }
-
-        if (o.TryGetValue("displayminlen", out string? minLen))
-        {
-            OneOcr.Layout.DisplayLines.MinLineLength = int.Parse(minLen, CultureInfo.InvariantCulture);
-        }
-
-        if (o.TryGetValue("legend", out string? legend))
-        {
-            // --legend off | GAP:MINRATIO:MAXRATIO:MINWIDTH: the cut of a printed legend off the end of a display line (off unless given).
-            OneOcr.Layout.LegendCutter.Enabled = legend != "off";
-            if (legend != "off")
-            {
-                double[] v = [.. legend.Split(':').Select(static t => double.Parse(t, CultureInfo.InvariantCulture))];
-                OneOcr.Layout.LegendCutter.MinGap = v[0];
-                OneOcr.Layout.LegendCutter.MinRatio = v[1];
-                OneOcr.Layout.LegendCutter.MaxRatio = v[2];
-                OneOcr.Layout.LegendCutter.MinWidth = v[3];
-            }
-        }
-
-        if (o.ContainsKey("displaytrace"))
-        {
-            OneOcr.Layout.DisplayLines.Trace = Console.WriteLine;
-            OneOcr.Layout.ScriptRouting.ProbeLog = (script, confidence, width) => Console.WriteLine(FormattableString.Invariant($"  id {script} {confidence:F3} w {width}"));
-        }
-
-        if (o.TryGetValue("displaydetector", out string? displayDetector))
-        {
-            // --displaydetector FILE: the detector that finds display lines, in place of the bundled one (candidates that are not pinned yet).
-            engine = engine.WithDisplayDetector(new OneOcr.Detection.PageDetector(
-                OneOcr.Detection.DbNetModel.FromContainer(OneOcr.Model.ModelContainer.Load(displayDetector, null), OneOcr.OcrLimits.Default), OneOcr.OcrLimits.Default, OneOcr.Kernels.Dispatch.Best));
         }
 
         if (o.TryGetValue("identifier", out string? identifier))
@@ -225,7 +144,7 @@ internal static class MsRun
                 clock.Restart();
                 CropDump.Page = id;
                 // --latinshare 1 (with no families installed): the Latin-first gate's look at every page, angle search off, written to latin.tsv.
-                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare"), ReadDisplays = !o.ContainsKey("nodisplay") };
+                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare") };
                 // --drops 1: <id>.drops.tsv lists what the noise rules took away (rule, box, confidence, text).
                 List<OneOcr.Layout.TraceEntry>? dropSink = o.ContainsKey("drops") ? [] : null;
                 OneOcr.Layout.StageTrace.Sink = dropSink;
@@ -502,12 +421,6 @@ internal static class MsRun
                 w.WriteNumber("conf", line.Confidence);
                 w.WriteNumber("raw", line.Words.Count == 0 ? 0 : line.Words.Sum(static x => (double)x.RawConfidence * x.Text.Length) / Math.Max(1, line.Words.Sum(static x => x.Text.Length)));
                 w.WriteNumber("chars", line.Words.Sum(static x => x.Text.EnumerateRunes().Count()));
-                w.WriteStartArray("box");
-                w.WriteNumberValue(Math.Round(line.Box.Left, 1));
-                w.WriteNumberValue(Math.Round(line.Box.Top, 1));
-                w.WriteNumberValue(Math.Round(line.Box.Right, 1));
-                w.WriteNumberValue(Math.Round(line.Box.Bottom, 1));
-                w.WriteEndArray();
                 w.WriteEndObject();
             }
         }

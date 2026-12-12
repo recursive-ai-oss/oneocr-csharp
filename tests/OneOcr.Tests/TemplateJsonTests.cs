@@ -14,7 +14,7 @@ public class TemplateJsonTests
               "anchors": [ { "text": "IDENTITY CARD", "box": [0.3, 0.05, 0.7, 0.12], "weight": 2 }, { "text": "Surname" } ],
               "fields": [
                 { "name": "surname", "box": [0.1, 0.2, 0.6, 0.3], "singleLine": true },
-                { "name": "number", "box": [0.1, 0.5, 0.5, 0.6], "readDisplays": false, "languages": ["en", "de"] }
+                { "name": "number", "box": [0.1, 0.5, 0.5, 0.6], "languages": ["en", "de"] }
               ]
             },
             { "type": "id-card", "name": "back-a", "fields": [ { "name": "address", "box": [0, 0, 1, 0.5] } ] }

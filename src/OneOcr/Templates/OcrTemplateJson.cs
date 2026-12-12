@@ -161,12 +161,6 @@ internal static class OcrTemplateJson
             single = s.ValueKind is JsonValueKind.True or JsonValueKind.False ? s.GetBoolean() : throw new OcrFormatException(path + ".singleLine must be true or false.");
         }
 
-        bool? displays = null;
-        if (e.TryGetProperty("readDisplays", out JsonElement d))
-        {
-            displays = d.ValueKind is JsonValueKind.True or JsonValueKind.False ? d.GetBoolean() : throw new OcrFormatException(path + ".readDisplays must be true or false.");
-        }
-
         double margin = 0.5;
         if (e.TryGetProperty("margin", out JsonElement m))
         {
@@ -196,7 +190,7 @@ internal static class OcrTemplateJson
             }
         }
 
-        return new OcrTemplateField(name, box) { SingleLine = single, ReadDisplays = displays, Languages = languages, Margin = margin };
+        return new OcrTemplateField(name, box) { SingleLine = single, Languages = languages, Margin = margin };
     }
 
     private static bool ScriptsOf(string tag) => OneOcr.Scripts.ScriptCodes.ForLanguage(tag) is not null;
@@ -329,11 +323,6 @@ internal static class OcrTemplateJson
                     if (f.Margin != 0.5)
                     {
                         w.WriteNumber("margin", f.Margin);
-                    }
-
-                    if (f.ReadDisplays is { } rd)
-                    {
-                        w.WriteBoolean("readDisplays", rd);
                     }
 
                     if (f.Languages is { } langs)
