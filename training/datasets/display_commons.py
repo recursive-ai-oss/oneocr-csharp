@@ -104,6 +104,25 @@ def fetch(lst: Path, out: Path) -> None:
     lst.write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
+def thumbs(cand: Path, out: Path, width: int, ids: list[str], pause: float) -> None:
+    """Download `width`-pixel renditions of the candidates `ids` (all when empty). Commons answers 429 to fast clients: wait and retry."""
+    out.mkdir(parents=True, exist_ok=True)
+    rows = [r for r in json.loads(cand.read_text()) if not ids or r["id"] in ids]
+    for r in rows:
+        dest = out / f"{r['id']}.jpg"
+        if dest.exists():
+            continue
+        url = re.sub(r"/\d+px-", f"/{width}px-", r["thumb"]).replace("thumb.wikimedia.org", "upload.wikimedia.org").split("?")[0]
+        for k in range(6):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=90) as resp:
+                    dest.write_bytes(resp.read())
+                break
+            except Exception:  # noqa: BLE001
+                time.sleep(30 * (k + 1))
+        time.sleep(pause)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -113,5 +132,16 @@ if __name__ == "__main__":
     f = sub.add_parser("fetch")
     f.add_argument("--list", type=Path, required=True)
     f.add_argument("--out", type=Path, required=True)
+    t = sub.add_parser("thumbs")
+    t.add_argument("--candidates", type=Path, required=True)
+    t.add_argument("--out", type=Path, required=True)
+    t.add_argument("--width", type=int, default=500)
+    t.add_argument("--ids", nargs="*", default=[])
+    t.add_argument("--pause", type=float, default=3.0)
     a = ap.parse_args()
-    search(a.out, a.per_term) if a.cmd == "search" else fetch(a.list, a.out)
+    if a.cmd == "search":
+        search(a.out, a.per_term)
+    elif a.cmd == "fetch":
+        fetch(a.list, a.out)
+    else:
+        thumbs(a.candidates, a.out, a.width, a.ids, a.pause)
