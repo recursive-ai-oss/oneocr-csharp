@@ -64,7 +64,7 @@ def label_font_files(split: str) -> tuple[str, ...]:
     out = []
     for e in yaml.safe_load((DATA / "fonts.yaml").read_text(encoding="utf-8"))["fonts"]:
         f = e["file"]
-        if e["split"] != want or "Italic" in f or roles.get(e["family"], "sans") not in ("sans", "mono"):
+        if e["split"] != want or "Italic" in f or (want == "train" and roles.get(e["family"], "sans") not in ("sans", "mono")):  # the held-out pool is small and not role-tagged
             continue
         p = Path(root) / f
         if p.exists() and all(ord(c) in _cmap(str(p)) for c in "°C%/:.-0123456789AMPabcdeghiklmnoprstuwxy"):
