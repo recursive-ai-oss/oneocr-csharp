@@ -838,25 +838,32 @@
     "4)Blurred/158.JPG",
     "4)Blurred/164.JPG",
     "4)Blurred/169.JPG"
-   ]
+   ],
+   "unconfirmed_point": [
+    "2)Night/75.JPG",
+    "3)Tilted/140.JPG",
+    "4)Blurred/152.JPG",
+    "4)Blurred/165.JPG"
+   ],
+   "unconfirmed_point_note": "held out and excluded from the eval set (the decimal point or the digit string could not be confirmed on the photo); never used for training either"
   },
   "datacluster_thermometers": {
    "licence": "CC BY 4.0 (Roboflow Universe page); owner statement on the page: images exclusively owned by DataCluster Labs",
    "pct": 100,
    "group": "every photo of the open sample is held out (150-image sample, only 12 public ids reachable); none goes to training",
-   "status": "all eval"
+   "status": "the 12 originals reachable without an account are eval; the rest of the sample is not fetched"
   },
   "oxford_bp_bg": {
    "licence": "none stated by the authors; no licence text is published; treated as public domain by the maintainers",
    "pct": 35,
    "group": "device model x capture session (file name / folder), at least one session of every device held out",
-   "status": "file lists follow when the archive has been unpacked"
+   "status": "archive unreachable (host times out from every machine tried; the web archive holds no copy); no file list yet"
   },
   "wikimedia_commons": {
    "licence": "per file: CC0, public domain, CC BY, CC BY-SA (record in the eval manifest)",
    "pct": 100,
    "group": "every Commons photo is eval; none is training data (no dataset-provided labels)",
-   "status": "all eval"
+   "status": "eval only; picks recorded per file in the eval manifest"
   },
   "ufpr_amr, yandex_water_meters, roboflow_universe_sets, kaggle_sets, zenodo_meter_sets": {
    "licence": "as found by whoever fetches them; sources without a clear licence are used on the maintainers' call",

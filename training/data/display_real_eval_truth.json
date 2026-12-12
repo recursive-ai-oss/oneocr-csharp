@@ -1,0 +1,817 @@
+{
+ "note": "hand truth, eval only; boxes in processed coordinates (long side <= 1600 px)",
+ "photos": {
+  "cm-0007": {
+   "file": "commons1280/c0007.jpg",
+   "source": "wikimedia_commons",
+   "device": "glucose meter",
+   "style": "lcd clock on dark screen",
+   "lines": [
+    {
+     "text": "17-4",
+     "box": [
+      375,
+      1005,
+      545,
+      1070
+     ]
+    },
+    {
+     "text": "7:43",
+     "box": [
+      610,
+      1005,
+      730,
+      1075
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Roy Zuo",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%2820250417%29_Blood_glucose_meter_07.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/3/34/%2820250417%29_Blood_glucose_meter_07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0015": {
+   "file": "commons1280/c0015.jpg",
+   "source": "wikimedia_commons",
+   "device": "pulse oximeter",
+   "style": "colour oled digits",
+   "lines": [
+    {
+     "text": "99",
+     "box": [
+      565,
+      347,
+      737,
+      435
+     ]
+    },
+    {
+     "text": "78",
+     "box": [
+      789,
+      298,
+      890,
+      363
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Silar",
+   "page": "https://commons.wikimedia.org/wiki/File%3A020220209_134149_pulse_oximeter.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/7/70/020220209_134149_pulse_oximeter.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0017": {
+   "file": "commons1280/c0017.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock radio",
+   "style": "red led clock",
+   "lines": [
+    {
+     "text": "9:17",
+     "box": [
+      465,
+      395,
+      860,
+      535
+     ]
+    }
+   ],
+   "licence": "Public domain",
+   "licence_url": "",
+   "author": "Zginder",
+   "page": "https://commons.wikimedia.org/wiki/File%3A12-hour_digital_clock_radio.JPG",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/24/12-hour_digital_clock_radio.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0021": {
+   "file": "commons1280/c0021.jpg",
+   "source": "wikimedia_commons",
+   "device": "led watch",
+   "style": "red led clock",
+   "lines": [
+    {
+     "text": "1:19",
+     "box": [
+      548,
+      498,
+      838,
+      594
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "author": "Joe Haupt from USA",
+   "page": "https://commons.wikimedia.org/wiki/File%3A1970s-Era_Men%27s_Red_LED_Wrist_Watch%2C_Inside_Case_Marked_Buler_Watch_Ltd%2C_Swiss_Case_%2816686061195%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/3/3c/1970s-Era_Men%27s_Red_LED_Wrist_Watch%2C_Inside_Case_Marked_Buler_Watch_Ltd%2C_Swiss_Case_%2816686061195%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0023": {
+   "file": "commons1280/c0023.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "46.6",
+     "box": [
+      310,
+      392,
+      552,
+      498
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2013-10-14_11_06_12_Nimbus_electronic_thermometer_display.JPG",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/5/5e/2013-10-14_11_06_12_Nimbus_electronic_thermometer_display.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0024": {
+   "file": "commons1280/c0024.jpg",
+   "source": "wikimedia_commons",
+   "device": "barometer",
+   "style": "amber vfd and green lcd",
+   "lines": [
+    {
+     "text": "844.60",
+     "box": [
+      338,
+      832,
+      615,
+      915
+     ]
+    },
+    {
+     "text": "1023.15",
+     "box": [
+      345,
+      945,
+      670,
+      1040
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2013-10-14_15_58_39_Radiosonde_Surface_Observing_Instrumentation_System_display_%28cropped%29.JPG",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/e/ea/2013-10-14_15_58_39_Radiosonde_Surface_Observing_Instrumentation_System_display_%28cropped%29.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0027": {
+   "file": "commons1280/c0027.jpg",
+   "source": "wikimedia_commons",
+   "device": "multimeter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0.00",
+     "box": [
+      890,
+      172,
+      1045,
+      243
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Jacek Halicki",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2017_Cyfrowy_miernik_uniwersalny.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/0/0b/2017_Cyfrowy_miernik_uniwersalny.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0031": {
+   "file": "commons1280/c0031.jpg",
+   "source": "wikimedia_commons",
+   "device": "watch",
+   "style": "lcd in analogue watch",
+   "lines": [
+    {
+     "text": "25.2°C",
+     "box": [
+      588,
+      566,
+      795,
+      642
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "VSchagow",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2019120308_Casio_ProTrek_PRW_60Y-1AER_temperature_display_6400iso_2019.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/d/db/2019120308_Casio_ProTrek_PRW_60Y-1AER_temperature_display_6400iso_2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0032": {
+   "file": "commons1280/c0032.jpg",
+   "source": "wikimedia_commons",
+   "device": "watch",
+   "style": "lcd in analogue watch",
+   "lines": [
+    {
+     "text": "22.8°C",
+     "box": [
+      562,
+      534,
+      780,
+      610
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "VSchagow",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2019120313_Casio_ProTrek_PRW_60Y-1AER_thermometer_display_2019.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/a/a8/2019120313_Casio_ProTrek_PRW_60Y-1AER_thermometer_display_2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0033": {
+   "file": "commons1280/c0033.jpg",
+   "source": "wikimedia_commons",
+   "device": "caliper",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "11.58",
+     "box": [
+      262,
+      178,
+      380,
+      230
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Jacek Halicki",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020_Suwmiarka_cyfrowa.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/5/5c/2020_Suwmiarka_cyfrowa.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0034": {
+   "file": "commons1280/c0034.jpg",
+   "source": "wikimedia_commons",
+   "device": "kitchen scale",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "314",
+     "box": [
+      615,
+      1027,
+      795,
+      1125
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Jacek Halicki",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2023_Elektroniczna_waga_kuchenna.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/6/6c/2023_Elektroniczna_waga_kuchenna.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0035": {
+   "file": "commons1280/c0035.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "35.8",
+     "box": [
+      792,
+      200,
+      1010,
+      325
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Jacek Halicki",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2023_Elektroniczny_termometr_lekarski.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/1/16/2023_Elektroniczny_termometr_lekarski.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0043": {
+   "file": "commons1280/c0043.jpg",
+   "source": "wikimedia_commons",
+   "device": "barometer",
+   "style": "pink led",
+   "lines": [
+    {
+     "text": "29.96",
+     "box": [
+      100,
+      438,
+      248,
+      497
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2024-03-27_18_58_30_Electronic_readouts_in_the_weather_station_display_at_the_Environmental_%26_Natural_Resource_Sciences_Building_on_the_Cook-Douglass_campus_of_Rutgers_University_in_New_Brunswick%2C_Middlesex_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/9/9c/2024-03-27_18_58_30_Electronic_readouts_in_the_weather_station_display_at_the_Environmental_%26_Natural_Resource_Sciences_Building_on_the_Cook-Douglass_campus_of_Rutgers_University_in_New_Brunswick%2C_Middlesex_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0045": {
+   "file": "commons1280/c0045.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "32.0",
+     "box": [
+      296,
+      390,
+      604,
+      545
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2024-04-26_07_38_38_Nimbus_digital_thermometer_displaying_a_low_temperature_of_32.0_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/9/9d/2024-04-26_07_38_38_Nimbus_digital_thermometer_displaying_a_low_temperature_of_32.0_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0046": {
+   "file": "commons1280/c0046.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "76.7",
+     "box": [
+      357,
+      362,
+      594,
+      437
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2025-05-11_11_58_21_Nimbus_digital_thermometer_display_at_the_National_Weather_Service%27s_Philadelphia-Mount_Holly_Weather_Forecast_Office_in_Westampton_Township%2C_Burlington_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/2c/2025-05-11_11_58_21_Nimbus_digital_thermometer_display_at_the_National_Weather_Service%27s_Philadelphia-Mount_Holly_Weather_Forecast_Office_in_Westampton_Township%2C_Burlington_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0047": {
+   "file": "commons1280/c0047.jpg",
+   "source": "wikimedia_commons",
+   "device": "weather station",
+   "style": "lcd panel",
+   "lines": [
+    {
+     "text": "76.3",
+     "box": [
+      476,
+      498,
+      550,
+      540
+     ]
+    },
+    {
+     "text": "1023.2",
+     "box": [
+      642,
+      498,
+      745,
+      540
+     ]
+    },
+    {
+     "text": "73.7",
+     "box": [
+      476,
+      552,
+      550,
+      598
+     ]
+    },
+    {
+     "text": "11:58",
+     "box": [
+      606,
+      440,
+      686,
+      472
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2025-05-11_11_58_43_Data_display_for_the_Davis_weather_station_along_Burlington_County_Route_630_%28Woodlane_Road%29_in_Westampton_Township%2C_Burlington_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/25/2025-05-11_11_58_43_Data_display_for_the_Davis_weather_station_along_Burlington_County_Route_630_%28Woodlane_Road%29_in_Westampton_Township%2C_Burlington_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0048": {
+   "file": "commons1280/c0048.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "98.6",
+     "box": [
+      405,
+      498,
+      634,
+      605
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2025-06-24_19_37_32_Nimbus_digital_thermometer_displaying_a_high_temperature_of_98.6_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/3/37/2025-06-24_19_37_32_Nimbus_digital_thermometer_displaying_a_high_temperature_of_98.6_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0050": {
+   "file": "commons1280/c0050.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "-3.5",
+     "box": [
+      300,
+      420,
+      594,
+      538
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2026-01-21_07_42_00_Nimbus_digital_thermometer_displaying_a_low_temperature_of_-3.5_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/2c/2026-01-21_07_42_00_Nimbus_digital_thermometer_displaying_a_low_temperature_of_-3.5_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0052": {
+   "file": "commons1280/c0052.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd close",
+   "lines": [
+    {
+     "text": "27.1",
+     "box": [
+      292,
+      300,
+      658,
+      482
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2026-04-21_06_34_00_Nimbus_digital_thermometer_displaying_a_low_temperature_of_27.1_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/7/7e/2026-04-21_06_34_00_Nimbus_digital_thermometer_displaying_a_low_temperature_of_27.1_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0054": {
+   "file": "commons1280/c0054.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "101.2",
+     "box": [
+      357,
+      368,
+      638,
+      490
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Famartin",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2026-07-02_15_18_00_Nimbus_digital_thermometer_displaying_a_temperature_of_101.2_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/2c/2026-07-02_15_18_00_Nimbus_digital_thermometer_displaying_a_temperature_of_101.2_degrees_Fahrenheit_along_Aquetong_Lane_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0063": {
+   "file": "commons1280/c0063.jpg",
+   "source": "wikimedia_commons",
+   "device": "scoreboard",
+   "style": "big yellow led",
+   "lines": [
+    {
+     "text": "042",
+     "box": [
+      150,
+      270,
+      1060,
+      795
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "author": "The original uploader was -jha- at German Wikipedia.",
+   "page": "https://commons.wikimedia.org/wiki/File%3A7-Segment-Anzeige_km-h.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/7/7c/7-Segment-Anzeige_km-h.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0068": {
+   "file": "commons1280/c0068.jpg",
+   "source": "wikimedia_commons",
+   "device": "power supply tester",
+   "style": "lcd backlit",
+   "lines": [
+    {
+     "text": "5.3",
+     "box": [
+      498,
+      318,
+      556,
+      360
+     ]
+    },
+    {
+     "text": "12.5",
+     "box": [
+      600,
+      318,
+      676,
+      360
+     ]
+    },
+    {
+     "text": "3.3",
+     "box": [
+      728,
+      318,
+      790,
+      360
+     ]
+    },
+    {
+     "text": "12.6",
+     "box": [
+      566,
+      388,
+      640,
+      428
+     ]
+    },
+    {
+     "text": "5.1",
+     "box": [
+      640,
+      388,
+      692,
+      428
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Tobias ToMar Maier",
+   "page": "https://commons.wikimedia.org/wiki/File%3AATX_power_supply_tester_with_LCD_display_readout.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/7/79/ATX_power_supply_tester_with_LCD_display_readout.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0070": {
+   "file": "commons1280/c0070.jpg",
+   "source": "wikimedia_commons",
+   "device": "glucose meter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "142",
+     "box": [
+      212,
+      655,
+      380,
+      772
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Confidence24",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAccu-Answer_blood_glucose_meter_with_accessories.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/1/11/Accu-Answer_blood_glucose_meter_with_accessories.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0072": {
+   "file": "commons1280/c0072.jpg",
+   "source": "wikimedia_commons",
+   "device": "electricity meter",
+   "style": "lcd outdoors",
+   "lines": [
+    {
+     "text": "74590",
+     "box": [
+      560,
+      314,
+      724,
+      380
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "277volts",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAclara_I-210%2B_single_phase_smart_electricity_meter.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Aclara_I-210%2B_single_phase_smart_electricity_meter.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0075": {
+   "file": "commons1280/c0075.jpg",
+   "source": "wikimedia_commons",
+   "device": "patient monitor",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "128",
+     "box": [
+      405,
+      175,
+      466,
+      226
+     ]
+    },
+    {
+     "text": "91",
+     "box": [
+      405,
+      226,
+      460,
+      272
+     ]
+    },
+    {
+     "text": "76",
+     "box": [
+      594,
+      260,
+      632,
+      300
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Isai Symens",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAdvanced_Digital_Sphygmomanometer.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Advanced_Digital_Sphygmomanometer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0084": {
+   "file": "commons1280/c0084.jpg",
+   "source": "wikimedia_commons",
+   "device": "multimeter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": ".0060",
+     "box": [
+      365,
+      120,
+      572,
+      208
+     ]
+    }
+   ],
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "author": "Retired electrician",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAneng_AN870_multimeter_01.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/3/37/Aneng_AN870_multimeter_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0085": {
+   "file": "commons1280/c0085.jpg",
+   "source": "wikimedia_commons",
+   "device": "multimeter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": ".0082",
+     "box": [
+      372,
+      308,
+      780,
+      498
+     ]
+    }
+   ],
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "author": "Retired electrician",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAneng_AN870_multimeter_02.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/9/99/Aneng_AN870_multimeter_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0089": {
+   "file": "commons1280/c0089.jpg",
+   "source": "wikimedia_commons",
+   "device": "calculator",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0",
+     "box": [
+      912,
+      285,
+      1022,
+      482
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Coyau",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAurora_electronic_calculator_DT210_07.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/6/65/Aurora_electronic_calculator_DT210_07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0090": {
+   "file": "commons1280/c0090.jpg",
+   "source": "wikimedia_commons",
+   "device": "calculator",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "12345678",
+     "box": [
+      320,
+      252,
+      1034,
+      450
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Coyau",
+   "page": "https://commons.wikimedia.org/wiki/File%3AAurora_electronic_calculator_DT210_08.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/29/Aurora_electronic_calculator_DT210_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "dc-1e6VTK": {
+   "file": "dc/1e6VTKI0wkXPUQstC1gB.jpg",
+   "source": "datacluster_thermometers",
+   "device": "thermometer",
+   "style": "lcd backlit",
+   "lines": [
+    {
+     "text": "97.5",
+     "box": [
+      522,
+      595,
+      651,
+      713
+     ]
+    }
+   ],
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+   "author": "DataCluster Labs",
+   "page": "https://universe.roboflow.com/datacluster-labs-agryi/digital-thermometer-reading",
+   "origin": "https://source.roboflow.com/DA9cchNamKRl2bhkm91nqeY9lOB3/1e6VTKI0wkXPUQstC1gB/original.jpg"
+  },
+  "dc-1pelwd": {
+   "file": "dc/1pelwdZD3SD8OhnfgftO.jpg",
+   "source": "datacluster_thermometers",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "97.1",
+     "box": [
+      669,
+      679,
+      820,
+      769
+     ]
+    }
+   ],
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+   "author": "DataCluster Labs",
+   "page": "https://universe.roboflow.com/datacluster-labs-agryi/digital-thermometer-reading",
+   "origin": "https://source.roboflow.com/DA9cchNamKRl2bhkm91nqeY9lOB3/1pelwdZD3SD8OhnfgftO/original.jpg"
+  },
+  "dc-6qjJ8y": {
+   "file": "dc/6qjJ8yNnmfAvJ00pfSZQ.jpg",
+   "source": "datacluster_thermometers",
+   "device": "thermometer",
+   "style": "lcd backlit",
+   "lines": [
+    {
+     "text": "34.7",
+     "box": [
+      466,
+      583,
+      638,
+      673
+     ]
+    }
+   ],
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+   "author": "DataCluster Labs",
+   "page": "https://universe.roboflow.com/datacluster-labs-agryi/digital-thermometer-reading",
+   "origin": "https://source.roboflow.com/DA9cchNamKRl2bhkm91nqeY9lOB3/6qjJ8yNnmfAvJ00pfSZQ/original.jpg"
+  }
+ }
+}
