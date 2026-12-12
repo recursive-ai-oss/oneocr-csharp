@@ -1,0 +1,8 @@
+{
+ "oa-low-1024": {
+  "note": "eye check of generated 3x3 sheets: keep or drop per cell against the prompt's readout; value = 1-based cell numbers dropped; sheets listed here were all viewed",
+  "s00000": [], "s00001": [6, 9], "s00002": [2],
+  "s01000": [1, 2, 9], "s01001": [2, 7], "s01002": [], "s01003": [],
+  "s01004": [], "s01005": [], "s01006": []
+ }
+}
