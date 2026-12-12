@@ -122,7 +122,7 @@ def thumbs(cand: Path, out: Path, width: int, ids: list[str], pause: float) -> N
             except urllib.error.HTTPError as e:
                 if e.code != 429:  # a missing rendition is skipped, only rate limits are worth waiting for
                     break
-                time.sleep(20 * (k + 1))
+                time.sleep(min(900, int(e.headers.get("Retry-After", "60")) + 5))  # Commons names the wait it wants; honour it
             except Exception:  # noqa: BLE001
                 time.sleep(10)
         time.sleep(pause)
