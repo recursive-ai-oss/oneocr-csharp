@@ -1,0 +1,875 @@
+{
+ "version": 1,
+ "status": "yuva_eb is final; other sources get their file lists when fetched (the rule below applies meanwhile)",
+ "unit_of_split": "group, never file: every photo of one physical display, subject or session falls on one side",
+ "rule": "a group is held out when int(sha256(\"<source>:<group key>\")) mod 100 < pct; see training/datasets/display_real_split.py held_out()",
+ "eval_set": "seg7-real-eval-v1 draws only from held-out groups. Nothing held out is ever used for training, calibration or model selection.",
+ "sources": {
+  "yuva_eb": {
+   "licence": "CC0 1.0 (Mendeley Data fnn44p4mj8 v1, data_licence field of the dataset record)",
+   "url": "https://data.mendeley.com/datasets/fnn44p4mj8/1",
+   "group": "photos whose digit strings (dataset digit boxes, leading zeros dropped) differ by at most one edit: the same meter display photographed by day, at night, tilted and blurred (the four folders are conditions, not sessions)",
+   "pct": 32,
+   "groups": {
+    "1": {
+     "files": [
+      "1)Day Light/1.JPG"
+     ],
+     "held_out": true
+    },
+    "2": {
+     "files": [
+      "1)Day Light/2.JPG"
+     ],
+     "held_out": true
+    },
+    "3": {
+     "files": [
+      "1)Day Light/3.JPG"
+     ],
+     "held_out": true
+    },
+    "4": {
+     "files": [
+      "1)Day Light/4.JPG"
+     ],
+     "held_out": true
+    },
+    "5": {
+     "files": [
+      "1)Day Light/5.JPG"
+     ],
+     "held_out": false
+    },
+    "6": {
+     "files": [
+      "1)Day Light/6.JPG",
+      "2)Night/64.JPG"
+     ],
+     "held_out": false
+    },
+    "7": {
+     "files": [
+      "1)Day Light/7.JPG",
+      "4)Blurred/162.JPG"
+     ],
+     "held_out": false
+    },
+    "8": {
+     "files": [
+      "1)Day Light/8.JPG"
+     ],
+     "held_out": true
+    },
+    "9": {
+     "files": [
+      "1)Day Light/9.JPG"
+     ],
+     "held_out": false
+    },
+    "10": {
+     "files": [
+      "1)Day Light/10.JPG"
+     ],
+     "held_out": true
+    },
+    "11": {
+     "files": [
+      "1)Day Light/11.JPG",
+      "3)Tilted/107.JPG"
+     ],
+     "held_out": false
+    },
+    "12": {
+     "files": [
+      "1)Day Light/12.JPG",
+      "2)Night/76.JPG"
+     ],
+     "held_out": false
+    },
+    "13": {
+     "files": [
+      "1)Day Light/13.JPG",
+      "3)Tilted/110.JPG"
+     ],
+     "held_out": false
+    },
+    "14": {
+     "files": [
+      "1)Day Light/14.JPG",
+      "3)Tilted/118.JPG"
+     ],
+     "held_out": false
+    },
+    "15": {
+     "files": [
+      "1)Day Light/15.JPG",
+      "3)Tilted/119.JPG",
+      "4)Blurred/166.JPG"
+     ],
+     "held_out": false
+    },
+    "16": {
+     "files": [
+      "1)Day Light/16.JPG",
+      "3)Tilted/121.JPG"
+     ],
+     "held_out": true
+    },
+    "17": {
+     "files": [
+      "1)Day Light/17.JPG",
+      "3)Tilted/124.JPG"
+     ],
+     "held_out": false
+    },
+    "18": {
+     "files": [
+      "1)Day Light/18.JPG",
+      "3)Tilted/125.JPG"
+     ],
+     "held_out": true
+    },
+    "19": {
+     "files": [
+      "1)Day Light/19.JPG",
+      "3)Tilted/129.JPG"
+     ],
+     "held_out": false
+    },
+    "20": {
+     "files": [
+      "1)Day Light/20.JPG",
+      "3)Tilted/131.JPG"
+     ],
+     "held_out": false
+    },
+    "21": {
+     "files": [
+      "1)Day Light/21.JPG",
+      "3)Tilted/142.JPG"
+     ],
+     "held_out": true
+    },
+    "22": {
+     "files": [
+      "1)Day Light/22.JPG"
+     ],
+     "held_out": false
+    },
+    "23": {
+     "files": [
+      "1)Day Light/23.JPG",
+      "3)Tilted/132.JPG"
+     ],
+     "held_out": true
+    },
+    "24": {
+     "files": [
+      "1)Day Light/24.JPG"
+     ],
+     "held_out": false
+    },
+    "25": {
+     "files": [
+      "1)Day Light/25.JPG"
+     ],
+     "held_out": true
+    },
+    "26": {
+     "files": [
+      "1)Day Light/26.JPG"
+     ],
+     "held_out": false
+    },
+    "27": {
+     "files": [
+      "1)Day Light/27.JPG",
+      "1)Day Light/45.JPG"
+     ],
+     "held_out": true
+    },
+    "28": {
+     "files": [
+      "1)Day Light/28.JPG"
+     ],
+     "held_out": false
+    },
+    "29": {
+     "files": [
+      "1)Day Light/29.JPG"
+     ],
+     "held_out": false
+    },
+    "30": {
+     "files": [
+      "1)Day Light/30.JPG"
+     ],
+     "held_out": false
+    },
+    "31": {
+     "files": [
+      "1)Day Light/31.JPG"
+     ],
+     "held_out": false
+    },
+    "32": {
+     "files": [
+      "1)Day Light/32.JPG"
+     ],
+     "held_out": false
+    },
+    "33": {
+     "files": [
+      "1)Day Light/33.JPG",
+      "3)Tilted/137.JPG"
+     ],
+     "held_out": false
+    },
+    "34": {
+     "files": [
+      "1)Day Light/34.JPG"
+     ],
+     "held_out": true
+    },
+    "35": {
+     "files": [
+      "1)Day Light/35.JPG"
+     ],
+     "held_out": false
+    },
+    "36": {
+     "files": [
+      "1)Day Light/36.JPG",
+      "3)Tilted/139.JPG"
+     ],
+     "held_out": false
+    },
+    "37": {
+     "files": [
+      "1)Day Light/37.JPG",
+      "4)Blurred/157.JPG"
+     ],
+     "held_out": false
+    },
+    "38": {
+     "files": [
+      "1)Day Light/38.JPG",
+      "3)Tilted/140.JPG"
+     ],
+     "held_out": true
+    },
+    "39": {
+     "files": [
+      "1)Day Light/39.JPG"
+     ],
+     "held_out": false
+    },
+    "40": {
+     "files": [
+      "1)Day Light/40.JPG"
+     ],
+     "held_out": false
+    },
+    "41": {
+     "files": [
+      "1)Day Light/41.JPG"
+     ],
+     "held_out": true
+    },
+    "42": {
+     "files": [
+      "1)Day Light/42.JPG"
+     ],
+     "held_out": false
+    },
+    "43": {
+     "files": [
+      "1)Day Light/43.JPG",
+      "3)Tilted/104.JPG"
+     ],
+     "held_out": false
+    },
+    "44": {
+     "files": [
+      "1)Day Light/44.JPG"
+     ],
+     "held_out": false
+    },
+    "46": {
+     "files": [
+      "1)Day Light/46.JPG",
+      "3)Tilted/143.JPG"
+     ],
+     "held_out": false
+    },
+    "47": {
+     "files": [
+      "1)Day Light/47.JPG"
+     ],
+     "held_out": false
+    },
+    "51": {
+     "files": [
+      "2)Night/51.JPG",
+      "4)Blurred/159.JPG"
+     ],
+     "held_out": false
+    },
+    "52": {
+     "files": [
+      "2)Night/52.JPG"
+     ],
+     "held_out": true
+    },
+    "53": {
+     "files": [
+      "2)Night/53.JPG"
+     ],
+     "held_out": false
+    },
+    "54": {
+     "files": [
+      "2)Night/54.JPG"
+     ],
+     "held_out": false
+    },
+    "55": {
+     "files": [
+      "2)Night/55.JPG",
+      "3)Tilted/100.JPG"
+     ],
+     "held_out": false
+    },
+    "56": {
+     "files": [
+      "2)Night/56.JPG"
+     ],
+     "held_out": false
+    },
+    "57": {
+     "files": [
+      "2)Night/57.JPG",
+      "3)Tilted/101.JPG"
+     ],
+     "held_out": false
+    },
+    "58": {
+     "files": [
+      "2)Night/58.JPG"
+     ],
+     "held_out": true
+    },
+    "59": {
+     "files": [
+      "2)Night/59.JPG"
+     ],
+     "held_out": true
+    },
+    "60": {
+     "files": [
+      "2)Night/60.JPG"
+     ],
+     "held_out": true
+    },
+    "61": {
+     "files": [
+      "2)Night/61.JPG",
+      "3)Tilted/102.JPG"
+     ],
+     "held_out": false
+    },
+    "62": {
+     "files": [
+      "2)Night/62.JPG"
+     ],
+     "held_out": true
+    },
+    "63": {
+     "files": [
+      "2)Night/63.JPG"
+     ],
+     "held_out": false
+    },
+    "65": {
+     "files": [
+      "2)Night/65.JPG",
+      "4)Blurred/161.JPG"
+     ],
+     "held_out": false
+    },
+    "66": {
+     "files": [
+      "2)Night/66.JPG",
+      "3)Tilted/103.JPG"
+     ],
+     "held_out": true
+    },
+    "67": {
+     "files": [
+      "2)Night/67.JPG"
+     ],
+     "held_out": false
+    },
+    "68": {
+     "files": [
+      "2)Night/68.JPG",
+      "2)Night/78.JPG",
+      "3)Tilted/106.JPG",
+      "3)Tilted/115.JPG"
+     ],
+     "held_out": false
+    },
+    "70": {
+     "files": [
+      "2)Night/70.JPG"
+     ],
+     "held_out": false
+    },
+    "71": {
+     "files": [
+      "2)Night/71.JPG"
+     ],
+     "held_out": false
+    },
+    "72": {
+     "files": [
+      "2)Night/72.JPG"
+     ],
+     "held_out": false
+    },
+    "73": {
+     "files": [
+      "2)Night/73.JPG",
+      "4)Blurred/165.JPG"
+     ],
+     "held_out": true
+    },
+    "74": {
+     "files": [
+      "2)Night/74.JPG",
+      "2)Night/77.JPG"
+     ],
+     "held_out": true
+    },
+    "75": {
+     "files": [
+      "2)Night/75.JPG"
+     ],
+     "held_out": true
+    },
+    "79": {
+     "files": [
+      "2)Night/79.JPG"
+     ],
+     "held_out": true
+    },
+    "80": {
+     "files": [
+      "2)Night/80.JPG",
+      "2)Night/81.JPG"
+     ],
+     "held_out": false
+    },
+    "82": {
+     "files": [
+      "2)Night/82.JPG",
+      "3)Tilted/114.JPG"
+     ],
+     "held_out": false
+    },
+    "83": {
+     "files": [
+      "2)Night/83.JPG",
+      "3)Tilted/116.JPG"
+     ],
+     "held_out": true
+    },
+    "84": {
+     "files": [
+      "2)Night/84.JPG",
+      "3)Tilted/123.JPG"
+     ],
+     "held_out": false
+    },
+    "85": {
+     "files": [
+      "2)Night/85.JPG"
+     ],
+     "held_out": false
+    },
+    "86": {
+     "files": [
+      "2)Night/86.JPG",
+      "3)Tilted/126.JPG"
+     ],
+     "held_out": false
+    },
+    "87": {
+     "files": [
+      "2)Night/87.JPG",
+      "3)Tilted/128.JPG"
+     ],
+     "held_out": true
+    },
+    "88": {
+     "files": [
+      "2)Night/88.JPG",
+      "3)Tilted/130.JPG"
+     ],
+     "held_out": false
+    },
+    "89": {
+     "files": [
+      "2)Night/89.JPG"
+     ],
+     "held_out": false
+    },
+    "90": {
+     "files": [
+      "2)Night/90.JPG",
+      "3)Tilted/134.JPG"
+     ],
+     "held_out": false
+    },
+    "91": {
+     "files": [
+      "2)Night/91.JPG"
+     ],
+     "held_out": true
+    },
+    "92": {
+     "files": [
+      "2)Night/92.JPG"
+     ],
+     "held_out": false
+    },
+    "105": {
+     "files": [
+      "3)Tilted/105.JPG"
+     ],
+     "held_out": true
+    },
+    "108": {
+     "files": [
+      "3)Tilted/108.JPG"
+     ],
+     "held_out": true
+    },
+    "109": {
+     "files": [
+      "3)Tilted/109.JPG"
+     ],
+     "held_out": false
+    },
+    "111": {
+     "files": [
+      "3)Tilted/111.JPG"
+     ],
+     "held_out": false
+    },
+    "117": {
+     "files": [
+      "3)Tilted/117.JPG"
+     ],
+     "held_out": false
+    },
+    "122": {
+     "files": [
+      "3)Tilted/122.JPG",
+      "4)Blurred/167.JPG"
+     ],
+     "held_out": false
+    },
+    "127": {
+     "files": [
+      "3)Tilted/127.JPG",
+      "4)Blurred/168.JPG"
+     ],
+     "held_out": true
+    },
+    "133": {
+     "files": [
+      "3)Tilted/133.JPG"
+     ],
+     "held_out": false
+    },
+    "135": {
+     "files": [
+      "3)Tilted/135.JPG"
+     ],
+     "held_out": true
+    },
+    "136": {
+     "files": [
+      "3)Tilted/136.JPG"
+     ],
+     "held_out": true
+    },
+    "138": {
+     "files": [
+      "3)Tilted/138.JPG"
+     ],
+     "held_out": false
+    },
+    "141": {
+     "files": [
+      "3)Tilted/141.JPG"
+     ],
+     "held_out": false
+    },
+    "150": {
+     "files": [
+      "4)Blurred/150.JPG",
+      "4)Blurred/151.JPG"
+     ],
+     "held_out": false
+    },
+    "152": {
+     "files": [
+      "4)Blurred/152.JPG"
+     ],
+     "held_out": true
+    },
+    "153": {
+     "files": [
+      "4)Blurred/153.JPG"
+     ],
+     "held_out": false
+    },
+    "154": {
+     "files": [
+      "4)Blurred/154.JPG"
+     ],
+     "held_out": false
+    },
+    "155": {
+     "files": [
+      "4)Blurred/155.JPG"
+     ],
+     "held_out": false
+    },
+    "156": {
+     "files": [
+      "4)Blurred/156.JPG"
+     ],
+     "held_out": false
+    },
+    "158": {
+     "files": [
+      "4)Blurred/158.JPG"
+     ],
+     "held_out": false
+    },
+    "160": {
+     "files": [
+      "4)Blurred/160.JPG"
+     ],
+     "held_out": true
+    },
+    "163": {
+     "files": [
+      "4)Blurred/163.JPG"
+     ],
+     "held_out": true
+    },
+    "164": {
+     "files": [
+      "4)Blurred/164.JPG"
+     ],
+     "held_out": false
+    },
+    "169": {
+     "files": [
+      "4)Blurred/169.JPG"
+     ],
+     "held_out": false
+    }
+   },
+   "held_out": [
+    "1)Day Light/1.JPG",
+    "1)Day Light/2.JPG",
+    "1)Day Light/3.JPG",
+    "1)Day Light/4.JPG",
+    "1)Day Light/8.JPG",
+    "1)Day Light/10.JPG",
+    "1)Day Light/16.JPG",
+    "3)Tilted/121.JPG",
+    "1)Day Light/18.JPG",
+    "3)Tilted/125.JPG",
+    "1)Day Light/21.JPG",
+    "3)Tilted/142.JPG",
+    "1)Day Light/23.JPG",
+    "3)Tilted/132.JPG",
+    "1)Day Light/25.JPG",
+    "1)Day Light/27.JPG",
+    "1)Day Light/45.JPG",
+    "1)Day Light/34.JPG",
+    "1)Day Light/38.JPG",
+    "3)Tilted/140.JPG",
+    "1)Day Light/41.JPG",
+    "2)Night/52.JPG",
+    "2)Night/58.JPG",
+    "2)Night/59.JPG",
+    "2)Night/60.JPG",
+    "2)Night/62.JPG",
+    "2)Night/66.JPG",
+    "3)Tilted/103.JPG",
+    "2)Night/73.JPG",
+    "4)Blurred/165.JPG",
+    "2)Night/74.JPG",
+    "2)Night/77.JPG",
+    "2)Night/75.JPG",
+    "2)Night/79.JPG",
+    "2)Night/83.JPG",
+    "3)Tilted/116.JPG",
+    "2)Night/87.JPG",
+    "3)Tilted/128.JPG",
+    "2)Night/91.JPG",
+    "3)Tilted/105.JPG",
+    "3)Tilted/108.JPG",
+    "3)Tilted/127.JPG",
+    "4)Blurred/168.JPG",
+    "3)Tilted/135.JPG",
+    "3)Tilted/136.JPG",
+    "4)Blurred/152.JPG",
+    "4)Blurred/160.JPG",
+    "4)Blurred/163.JPG"
+   ],
+   "train": [
+    "1)Day Light/5.JPG",
+    "1)Day Light/6.JPG",
+    "2)Night/64.JPG",
+    "1)Day Light/7.JPG",
+    "4)Blurred/162.JPG",
+    "1)Day Light/9.JPG",
+    "1)Day Light/11.JPG",
+    "3)Tilted/107.JPG",
+    "1)Day Light/12.JPG",
+    "2)Night/76.JPG",
+    "1)Day Light/13.JPG",
+    "3)Tilted/110.JPG",
+    "1)Day Light/14.JPG",
+    "3)Tilted/118.JPG",
+    "1)Day Light/15.JPG",
+    "3)Tilted/119.JPG",
+    "4)Blurred/166.JPG",
+    "1)Day Light/17.JPG",
+    "3)Tilted/124.JPG",
+    "1)Day Light/19.JPG",
+    "3)Tilted/129.JPG",
+    "1)Day Light/20.JPG",
+    "3)Tilted/131.JPG",
+    "1)Day Light/22.JPG",
+    "1)Day Light/24.JPG",
+    "1)Day Light/26.JPG",
+    "1)Day Light/28.JPG",
+    "1)Day Light/29.JPG",
+    "1)Day Light/30.JPG",
+    "1)Day Light/31.JPG",
+    "1)Day Light/32.JPG",
+    "1)Day Light/33.JPG",
+    "3)Tilted/137.JPG",
+    "1)Day Light/35.JPG",
+    "1)Day Light/36.JPG",
+    "3)Tilted/139.JPG",
+    "1)Day Light/37.JPG",
+    "4)Blurred/157.JPG",
+    "1)Day Light/39.JPG",
+    "1)Day Light/40.JPG",
+    "1)Day Light/42.JPG",
+    "1)Day Light/43.JPG",
+    "3)Tilted/104.JPG",
+    "1)Day Light/44.JPG",
+    "1)Day Light/46.JPG",
+    "3)Tilted/143.JPG",
+    "1)Day Light/47.JPG",
+    "2)Night/51.JPG",
+    "4)Blurred/159.JPG",
+    "2)Night/53.JPG",
+    "2)Night/54.JPG",
+    "2)Night/55.JPG",
+    "3)Tilted/100.JPG",
+    "2)Night/56.JPG",
+    "2)Night/57.JPG",
+    "3)Tilted/101.JPG",
+    "2)Night/61.JPG",
+    "3)Tilted/102.JPG",
+    "2)Night/63.JPG",
+    "2)Night/65.JPG",
+    "4)Blurred/161.JPG",
+    "2)Night/67.JPG",
+    "2)Night/68.JPG",
+    "2)Night/78.JPG",
+    "3)Tilted/106.JPG",
+    "3)Tilted/115.JPG",
+    "2)Night/70.JPG",
+    "2)Night/71.JPG",
+    "2)Night/72.JPG",
+    "2)Night/80.JPG",
+    "2)Night/81.JPG",
+    "2)Night/82.JPG",
+    "3)Tilted/114.JPG",
+    "2)Night/84.JPG",
+    "3)Tilted/123.JPG",
+    "2)Night/85.JPG",
+    "2)Night/86.JPG",
+    "3)Tilted/126.JPG",
+    "2)Night/88.JPG",
+    "3)Tilted/130.JPG",
+    "2)Night/89.JPG",
+    "2)Night/90.JPG",
+    "3)Tilted/134.JPG",
+    "2)Night/92.JPG",
+    "3)Tilted/109.JPG",
+    "3)Tilted/111.JPG",
+    "3)Tilted/117.JPG",
+    "3)Tilted/122.JPG",
+    "4)Blurred/167.JPG",
+    "3)Tilted/133.JPG",
+    "3)Tilted/138.JPG",
+    "3)Tilted/141.JPG",
+    "4)Blurred/150.JPG",
+    "4)Blurred/151.JPG",
+    "4)Blurred/153.JPG",
+    "4)Blurred/154.JPG",
+    "4)Blurred/155.JPG",
+    "4)Blurred/156.JPG",
+    "4)Blurred/158.JPG",
+    "4)Blurred/164.JPG",
+    "4)Blurred/169.JPG"
+   ],
+   "unconfirmed_point": [
+    "2)Night/75.JPG",
+    "3)Tilted/140.JPG",
+    "4)Blurred/152.JPG",
+    "4)Blurred/165.JPG"
+   ],
+   "unconfirmed_point_note": "held out and excluded from the eval set (the decimal point or the digit string could not be confirmed on the photo); never used for training either"
+  },
+  "datacluster_thermometers": {
+   "licence": "CC BY 4.0 (Roboflow Universe page); owner statement on the page: images exclusively owned by DataCluster Labs",
+   "pct": 100,
+   "group": "every photo of the open sample is held out (150-image sample, only 12 public ids reachable); none goes to training",
+   "status": "the 12 originals reachable without an account are eval; the rest of the sample is not fetched"
+  },
+  "oxford_bp_bg": {
+   "licence": "none stated by the authors; no licence text is published; treated as public domain by the maintainers",
+   "pct": 35,
+   "group": "device model x capture session (file name / folder), at least one session of every device held out",
+   "status": "archive unreachable (host times out from every machine tried; the web archive holds no copy); no file list yet"
+  },
+  "wikimedia_commons": {
+   "licence": "per file: CC0, public domain, CC BY, CC BY-SA (record in the eval manifest)",
+   "pct": 100,
+   "group": "every Commons photo is eval; none is training data (no dataset-provided labels)",
+   "status": "eval only; picks recorded per file in the eval manifest"
+  },
+  "ufpr_amr, yandex_water_meters, roboflow_universe_sets, kaggle_sets, zenodo_meter_sets": {
+   "licence": "as found by whoever fetches them; sources without a clear licence are used on the maintainers' call",
+   "pct": 15,
+   "group": "one subject per group: the meter / device / scene id where the source shows it, else the source image prefix; sources that only ship per-digit crops are training only",
+   "status": "rule only; file lists written when they are fetched, reusing held_out()"
+  }
+ }
+}
