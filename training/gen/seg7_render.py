@@ -97,6 +97,8 @@ class Style:
     dp_slot: bool = True  # the glass has a decimal point after every digit (so a dp is displayable)
     colon: bool = True  # a colon cell can be shown
     colon_gap: float = 1.0
+    colon_size: float = 1.0  # colon dot size relative to a decimal point
+    colon_tight: float = 1.0  # share of the digit spacing kept around a colon (clock faces squeeze it into a narrow gap)
     bg: tuple = (190, 200, 180)
     fg: tuple = (30, 30, 30)
     ghost: float = 0.1  # unlit segment strength
@@ -224,6 +226,41 @@ def apply_dp_style(s: Style, rng: random.Random, mode: str = "train") -> Style:
         s.dp_ghost = rng.uniform(1.0, 2.2)
     s.dp_gain = max(s.dp_gain, min(1.0, s.ghost * s.dp_ghost * 1.8 + 0.05))  # a lit dp stays clearly above an unlit one
     s.dp_size = max(s.dp_size, 1.6 / max(1.0, s.t * s.h))  # at least about 1.6 px across at render scale: smaller is no longer ink
+    return s
+
+
+def apply_ep_style(s: Style, rng: random.Random, mode: str, kind: str, palette: bool = True) -> Style:
+    """Styles for big readouts: digit cells much wider than the segments, so a 1 sits at the right edge of a long empty cell; a big baseline point or,
+    in dates, a point at half height between digit pairs (not a colon: one dot); colons of varying size in times; pale or tinted glass. `held` goes
+    beyond the training bands (wider cells, bigger points) and is for evaluation only."""
+    held = mode == "held"
+    s.dp_slot = True
+    s.colon = True
+    s.wr = rng.uniform(0.86, 0.95) if held else rng.uniform(0.5, 0.85)
+    s.spacing = rng.uniform(1.1, 1.4) if held else (rng.uniform(0.08, 0.4) if rng.random() < 0.45 else rng.uniform(0.4, 1.1))
+    s.dp = rng.choice(["sq", "round"])
+    s.dp_size = rng.uniform(2.2, 2.8) if held else rng.uniform(1.0, 2.0)
+    s.dp_gain = rng.uniform(0.7, 1.0)
+    s.dp_blur = rng.choice([0.0, rng.uniform(0.0, 0.02)])
+    s.dp_dx = rng.uniform(-0.3, 0.3)
+    if kind == "date" and rng.random() < 0.45:
+        f = rng.uniform(0.25, 0.55)  # point centre height as a share of the digit height
+        s.dp_dy = -(f - s.dp_size * s.t / 2) / s.t
+    else:
+        s.dp_dy = rng.uniform(-0.3, 0.3)
+    s.colon_size = rng.uniform(0.5, 1.2)
+    if kind == "time":  # a clock face has no points after its digits, and its colon sits in a narrow gap
+        s.colon_tight = rng.choice([1.0, rng.uniform(0.1, 0.5), rng.uniform(0.1, 0.5)])
+        s.dp_slot = rng.random() < 0.3
+    s.colon_gap = rng.uniform(0.7, 1.6)
+    if palette and s.tech == "lcd" and rng.random() < 0.6:
+        bg, ink = rng.choice(DP_PALETTES["held" if held else "train"])
+        s.bg = tuple(int(np.clip(c + rng.uniform(-6, 6), 0, 255)) for c in bg)
+        f = rng.uniform(0.5, 0.9)
+        s.fg = tuple(int(b * (1 - f) + c * f) for b, c in zip(s.bg, ink, strict=True))
+        s.ghost = rng.choice([0.0, rng.uniform(0.05, 0.2)])
+    s.dp_gain = max(s.dp_gain, min(1.0, s.ghost * s.dp_ghost * 1.8 + 0.05))
+    s.dp_size = max(s.dp_size, 1.6 / max(1.0, s.t * s.h))
     return s
 
 
@@ -360,10 +397,12 @@ def layout(cells: list[Cell], st: Style) -> tuple[float, float]:
         sp = max(sp, dpd * 1.5)  # the decimal point sits in the space after the digit
     x = 0.0
     for c in cells:
+        if c.kind == "colon":
+            x -= sp * (1 - st.colon_tight)
         c.x = x
         if c.kind == "colon":
-            c.w = max(dpd * 1.2, t) * st.colon_gap
-            x += c.w + sp * 0.6
+            c.w = max(dpd * 1.2 * st.colon_size, t) * st.colon_gap
+            x += c.w + sp * 0.6 * st.colon_tight
         else:
             c.w = w
             x += w + sp
@@ -402,9 +441,9 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
     def sc(poly):
         return [(x * ss, y * ss) for x, y in poly]
 
-    def dot(draw, cx, cy):
+    def dot(draw, cx, cy, k=1.0):
         # a point of the dot lies on the slanted baseline of its cell
-        r = dpd / 2
+        r = dpd / 2 * k
         px = cx + (h - cy) * tan
         if st.dp == "round":
             draw.ellipse(sc([(px - r, cy - r), (px + r, cy + r)]), fill=255)
@@ -416,7 +455,7 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
             cx = x0 + c.x + c.w / 2
             for fy in (0.32, 0.68):
                 cy = y0 + h * fy
-                dot(dl, cx, cy)
+                dot(dl, cx, cy, st.colon_size)
             continue
         names = segs.get(c.ch, "") if c.ch in segs else ""
         allnames = ALL7 if st.kind == "7" else ALL14
@@ -441,7 +480,7 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
         if c.kind == "colon" and ghost_colon is not None:
             cx = x0 + c.x + c.w / 2
             for fy in (0.32, 0.68):
-                dot(dg, cx, y0 + h * fy)
+                dot(dg, cx, y0 + h * fy, st.colon_size)
 
     lit_f = np.asarray(lit.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
     ghost_f = np.asarray(ghost.resize((W, H), Image.BOX), dtype=np.float32) / 255.0

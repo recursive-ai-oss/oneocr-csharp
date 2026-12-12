@@ -462,7 +462,7 @@ def load_records(name: str, root: Path, split: str, src: dict | None = None) -> 
             Path(src["dir"]), "train" if split == "train" else "heldout", int(src.get("dark_repeat", 1)), float(src.get("rot_p", 0.1)),
             None if split == "train" else src.get("val_publishers"),
         )
-    if name == "display":
+    if name.startswith("display"):  # "display", "display_big": panels in different directories
         return load_display_records(Path(src["dir"]), split)
     if name.startswith("pages"):  # "pages", "pages_dark": generator outputs in different directories
         cache = Path(src["cache"].format(split=split)) if src.get("cache") else None
