@@ -12,7 +12,7 @@ import hashlib
 import random
 from dataclasses import dataclass, field, replace
 
-from . import corpus
+from . import corpus, devices
 from .fontpool import Family, pick
 from .htmlkit import Look, blk, frame, head_text, inline
 
@@ -58,6 +58,8 @@ class Ctx:
     kv: int = 0
     dark_p: float = 0.0  # share of pages drawn light-on-dark (whole page, or dark bands on a light page)
     receipt_canvas: tuple = ("tight", "page", "page")  # receipts: what the slip lies on (a page-sized surface shrinks the type)
+    devices: object = None  # pages.devices.Library: photos of devices with displays that figures, invoices and receipts may hold
+    device_p: float = 0.0  # share of figures / documents that carry one (random numbers are drawn only when a library is set)
 
     def clean(self, s: str) -> str:
         return "".join(c for c in s if c.isspace() or ord(c) in self.cps) if self.cps else s
@@ -316,6 +318,13 @@ def prose_page(ctx: Ctx, kind: str = "prose") -> PageSpec:
     last_h = False
     for _ in range(n_items):
         roll = rng.random()
+        if ctx.devices is not None and items and rng.random() < 0.1 * ctx.device_p:  # a device photo in place of an item (a manual's front-panel figure)
+            wd = int(min(look.width - look.margins[1] - look.margins[3], look.width) / look.cols * rng.uniform(0.5, 0.95))
+            dev = devices.figure_html(ctx, wd, "prose", lambda t: blk("body", "text", "Caption", "cap", inline(t), "p"))
+            if dev:
+                items.append(dev)
+                last_h = False
+                continue
         if roll < 0.55 or (kind == "prose" and not items):
             items.append(p())
             last_h = False
@@ -340,6 +349,13 @@ def prose_page(ctx: Ctx, kind: str = "prose") -> PageSpec:
         elif roll < 0.9:
             w = int(min(look.width - look.margins[1] - look.margins[3], look.width) / look.cols * rng.uniform(0.5, 0.95))
             h = int(w * rng.uniform(0.35, 0.8))
+            dev = None
+            if ctx.devices is not None and rng.random() < ctx.device_p:
+                dev = devices.figure_html(ctx, w, "prose", lambda t: blk("body", "text", "Caption", "cap", inline(t), "p"))
+            if dev:
+                items.append(dev)
+                last_h = False
+                continue
             fig = f'<div class="fig" data-reg="figure" data-dl="Picture" data-box style="width:{w}px;height:{h}px">{figure_svg(rng, w, h, look.ink, look.accent)}</div>'
             cap = (
                 blk(

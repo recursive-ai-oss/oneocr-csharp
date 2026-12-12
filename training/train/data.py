@@ -103,6 +103,39 @@ class PackSet:
         return torch.from_numpy(x), torch.tensor([self.widths[i] for i in idx])
 
 
+class ShardedPackSet(PackSet):
+    """Several packs (`clean.u8` + `labels.jsonl` each, one directory per shard) read as one set. The lines are already at the model's input
+    height and already photographed or degraded when they were made, so batches are used as they are (no GPU degradation)."""
+
+    def __init__(self, roots: list[str | Path], charset: list[str], limit: int | None = None):
+        index = {c: i for i, c in enumerate(charset)}
+        self.mms, self.shard, self.texts, self.ids, self.fonts, self.widths, self.heights, self.offsets = [], [], [], [], [], [], [], []
+        for si, root in enumerate(sorted(Path(r) for r in roots)):
+            rows = [json.loads(line) for line in (root / "labels.jsonl").read_text(encoding="utf-8").splitlines() if line]
+            if not rows:
+                continue
+            self.mms.append(np.memmap(root / "clean.u8", dtype=np.uint8, mode="r"))
+            self.shard += [len(self.mms) - 1] * len(rows)
+            self.texts += [r["text"] for r in rows]
+            self.ids += [r["id"] for r in rows]
+            self.fonts += [r["font"] for r in rows]
+            self.widths += [r["w"] for r in rows]
+            self.heights += [r["h"] for r in rows]
+            self.offsets += [r["off"] for r in rows]
+        if limit:
+            for k in ("shard", "texts", "ids", "fonts", "widths", "heights", "offsets"):
+                setattr(self, k, getattr(self, k)[:limit])
+        self.targets = [[index[c] for c in t] for t in self.texts]
+
+    def batch(self, idx: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
+        wmax = max(self.widths[i] for i in idx)
+        x = np.full((len(idx), 1, self.heights[idx[0]], wmax), 255, dtype=np.uint8)
+        for k, i in enumerate(idx):
+            h, w = self.heights[i], self.widths[i]
+            x[k, 0, :, :w] = self.mms[self.shard[i]][self.offsets[i] : self.offsets[i] + h * w].reshape(h, w)
+        return torch.from_numpy(x), torch.tensor([self.widths[i] for i in idx])
+
+
 def edit_distance(a: str | list, b: str | list) -> int:
     prev = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):

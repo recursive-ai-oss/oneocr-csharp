@@ -64,6 +64,11 @@ POCKETS = {
         shapes=["hex", "rect", "round", "tapered", "chamfer"], slant=[(6, 12)], t=[(0.14, 0.18)], wr=[(0.6, 0.68)],
         gap=[(0.03, 0.055)], spacing=[(0.4, 0.55)], led_hue=["red", "blue", "white"], lcd_bg=["yellow", "gray", "green"],
     ),
+    # tuning pocket: between train and dev (own hues and bands), for the second synthetic cut that model settings are tuned on
+    "tune": dict(
+        shapes=["hex", "round", "tapered", "pointy"], slant=[(4, 10), (13, 18)], t=[(0.11, 0.17)], wr=[(0.52, 0.62), (0.7, 0.76)], gap=[(0.025, 0.05)],
+        spacing=[(0.3, 0.5)], led_hue=["red", "amber", "blue"], lcd_bg=["green", "yellow", "gray"],
+    ),
     "sealed": dict(
         shapes=["pointy", "oval", "tapered", "hex"], slant=[(3, 9), (16, 21)], t=[(0.1, 0.16)], wr=[(0.44, 0.52), (0.74, 0.8)],
         gap=[(0.015, 0.03), (0.06, 0.08)], spacing=[(0.3, 0.5)], led_hue=["amber", "green", "cyan"], lcd_bg=["blue", "gray", "yellow"],

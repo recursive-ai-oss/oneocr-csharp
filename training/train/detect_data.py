@@ -13,7 +13,8 @@ A record is a dict:
   kind    source name
   layout  [[class_index, x0, y0, x1, y1], ...] in source pixels (our 8 classes)
   lines   [[x0, y0, x1, y1], ...] text-line boxes, or None when the source has none
-  cmask   8 flags: which layout classes this source labels (unlabelled classes are not trained as negatives)
+  cmask   flags per layout class: which classes this source labels (unlabelled classes are not trained as negatives); records carry the
+          first 8 flags, the `display` flag comes from the source (`display_flag`) and is padded by DetDataset
 
 Text detection is line-level: DocLayNet's cells are text runs (one per line segment) and the recognizer reads line crops.
 Targets follow the shrink-and-recover rule documented in
@@ -33,7 +34,8 @@ import torch
 from PIL import Image, ImageDraw, ImageFilter
 from torch.utils.data import Dataset
 
-CLASSES = ["text", "title", "list", "table", "figure", "header_footer", "form_field", "checkbox"]
+CLASSES = ["text", "title", "list", "table", "figure", "header_footer", "form_field", "checkbox", "display"]
+N_CLASSES_V1 = 8  # models before the display class have 8 layout channels; DetDataset(n_classes=...) follows the model
 
 # DocLayNet (11 classes) -> ours. Granularity stays the source's: DocLayNet boxes
 # one list item at a time, PubLayNet a whole list.
@@ -197,9 +199,10 @@ def rot90_points(p: np.ndarray, k: int, w: int, h: int) -> tuple[np.ndarray, int
 class DetDataset(Dataset):
     def __init__(
         self, records: list[dict], size: int = 1024, train: bool = True, seed: int = 0, scale=(0.7, 1.15), rot_p: float = 0.25,
-        min_core: float = 0.0, small_weight: float = 1.0,
+        min_core: float = 0.0, small_weight: float = 1.0, n_classes: int = N_CLASSES_V1,
     ):  # fmt: skip
         self.recs, self.size, self.train, self.seed, self.scale, self.rot_p = records, size, train, seed, scale, rot_p
+        self.n_classes = n_classes
         self.min_core, self.small_weight = min_core, small_weight
 
     def __len__(self):
@@ -221,6 +224,8 @@ class DetDataset(Dataset):
         lay = np.array(rec["layout"], np.float32).reshape(-1, 5)
         lq = box_quads(lay[:, 1:] * np.array([sx, sy, sx, sy], np.float32))
         lc = lay[:, 0].astype(np.int64)
+        keep_c = lc < self.n_classes  # a model without the display class never sees display boxes
+        lq, lc = lq[keep_c], lc[keep_c]
         wq = None if rec["lines"] is None else as_quads(rec["lines"]) * np.array([sx, sy], np.float32)
         arr = np.asarray(img)
         k = 0
@@ -280,8 +285,8 @@ class DetDataset(Dataset):
             canvas = self._photometric(canvas, rng)
         out = {
             "image": torch.from_numpy(canvas)[None],
-            "layout": torch.from_numpy(layout_targets(lb, lc, S, S)),
-            "cmask": torch.tensor(rec["cmask"], dtype=torch.float32),
+            "layout": torch.from_numpy(layout_targets(lb, lc, S, S, self.n_classes)),
+            "cmask": torch.tensor((list(rec["cmask"]) + [rec.get("display_flag", 0)] * self.n_classes)[: self.n_classes], dtype=torch.float32),
             "orient": torch.tensor(k),
             "text_valid": torch.tensor(float(wq is not None)),
             # a stride-2 cell is supervised only when all its pixels are
@@ -462,6 +467,8 @@ def load_records(name: str, root: Path, split: str, src: dict | None = None) -> 
             Path(src["dir"]), "train" if split == "train" else "heldout", int(src.get("dark_repeat", 1)), float(src.get("rot_p", 0.1)),
             None if split == "train" else src.get("val_publishers"),
         )
+    if name == "display_scene":
+        return load_scene_records(Path(src["dir"]), split)
     if name.startswith("display"):  # "display", "display_big": panels in different directories
         return load_display_records(Path(src["dir"]), split)
     if name.startswith("pages"):  # "pages", "pages_dark": generator outputs in different directories
@@ -645,10 +652,16 @@ def load_page_records(path: Path, split: str, cache: Path | None = None) -> list
         layout = [
             [CLASSES.index(PAGE_ROLES[r["role"]]), *[round(v, 1) for v in r["bounds"]]] for r in pg["regions"] if r["role"] in PAGE_ROLES
         ]
-        recs.append(
-            {"path": str(img), "kind": "pages", "id": tf.stem, "layout": layout, "lines": lines, "cmask": CMASK["pages"],
-             "doc": pg["documentType"], "profile": d["synthetic"]["degradation"]["profile"]}
-        )  # fmt: skip
+        rec = {"path": str(img), "kind": "pages", "id": tf.stem, "layout": layout, "lines": lines, "cmask": CMASK["pages"],
+               "doc": pg["documentType"], "profile": d["synthetic"]["degradation"]["profile"]}  # fmt: skip
+        for dp in pg.get("displays", ()):  # device photos placed in the page (pages/devices.py): their text lines and the glass window
+            rec["lines"] = rec["lines"] + [[round(v, 1) for p in ln["quad"] for v in p] for ln in dp["lines"]]
+            xs, ys = [p[0] for p in dp["window"]], [p[1] for p in dp["window"]]
+            rec["layout"] = rec["layout"] + [[CLASSES.index("display"), round(min(xs), 1), round(min(ys), 1), round(max(xs), 1), round(max(ys), 1)]]
+            rec["ignore"] = rec.get("ignore", []) + [[round(min(p[0] for p in q), 1), round(min(p[1] for p in q), 1), round(max(p[0] for p in q), 1), round(max(p[1] for p in q), 1)]
+                                                   for q in dp.get("ignore", ())]  # fmt: skip
+            rec["has_display"] = True
+        recs.append(rec)
     if cache is not None:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({"root": str(root), "v": 2, "recs": recs}))
@@ -667,6 +680,23 @@ def load_display_records(root: Path, split: str) -> list[dict]:
             continue
         recs.append({"path": str(img), "kind": "display", "id": t["id"], "layout": [[0, *[round(v, 1) for v in t["window"]]]],
                      "lines": [[round(v, 1) for p in q["quad"] for v in p] for q in t["lines"]], "cmask": CMASK["display"], "ignore": t["ignore"]})  # fmt: skip
+    return recs
+
+
+def load_scene_records(root: Path, split: str) -> list[dict]:
+    """Device scenes of gen/seg7_joint.py `scenes`: pictures with every printed and displayed text line as a quad (readouts, units, legends, button
+    names), icons as ignore boxes, and the glass window as a `display` region. Only the display class is labelled on these (`cmask`): the other
+    roles are not drawn there."""
+    d = root / ("train" if split == "train" else "val")
+    recs = []
+    for tf in sorted((d / "truth").glob("*.json")):
+        t = json.loads(tf.read_text())
+        img = d / "images" / t["image"]
+        if not img.exists():
+            continue
+        recs.append({"path": str(img), "kind": "display_scene", "id": t["id"], "layout": [[CLASSES.index("display"), *[round(v, 1) for v in t["window"]]]],
+                     "lines": [[round(v, 1) for p in ln["quad"] for v in p] for ln in t["lines"]], "cmask": [0] * 8, "display_flag": 1, "ignore": t["ignore"],
+                     "style": t.get("style", "")})  # fmt: skip
     return recs
 
 

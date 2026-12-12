@@ -60,6 +60,20 @@ class StepSampler:
             yield out
 
 
+def load_init(model: torch.nn.Module, state: dict) -> None:
+    """Loads an earlier run's weights. A model with more layout classes than the checkpoint (the display class) takes the checkpoint's channels
+    for the classes it had; the new channels keep their fresh initialisation, with a negative bias so a new class starts as "not present"."""
+    own = model.state_dict()
+    for k, v in state.items():
+        if k in own and own[k].shape != v.shape and k.startswith("layout_out.") and own[k].shape[0] > v.shape[0]:
+            new = own[k].clone()
+            new[: v.shape[0]] = v
+            if k.endswith("bias"):
+                new[v.shape[0] :] = -4.0
+            state[k] = new
+    model.load_state_dict(state)
+
+
 def dice(p: torch.Tensor, g: torch.Tensor, m: torch.Tensor) -> torch.Tensor:
     p, g = p * m, g * m
     return 1 - (2 * (p * g).sum() + 1) / (p.sum() + g.sum() + 1)
@@ -130,7 +144,7 @@ def main() -> None:
         recs = load_records(src["name"], root, "train", src)
         # per-source augmentation shares: low-contrast text (DetDataset.faint_text), non-text marks drawn as labelled background
         # (DetDataset.faint_marks), quarter turns
-        extra = {k: src[k] for k in ("faint_p", "marks_p", "rot_p") if k in src}
+        extra = {k: src[k] for k in ("faint_p", "marks_p", "rot_p", "display_flag") if k in src}
         if extra:
             recs = [{**r, **extra} for r in recs]
         bounds.append((len(train_recs), len(train_recs) + len(recs)))
@@ -144,9 +158,12 @@ def main() -> None:
     val_sets = {}
     for src in cfg["sources"]:
         v = load_records(src["name"], root, "val", src)
+        if "display_flag" in src:
+            v = [{**r, "display_flag": src["display_flag"]} for r in v]
         val_sets[src["name"]] = v[:: max(1, len(v) // tc["val_pages"])][: tc["val_pages"]]
     ds = DetDataset(
-        train_recs, cfg["size"], True, seed, tuple(cfg["scale"]), cfg["rot_p"], cfg.get("min_core", 0.0), cfg.get("small_weight", 1.0)
+        train_recs, cfg["size"], True, seed, tuple(cfg["scale"]), cfg["rot_p"], cfg.get("min_core", 0.0), cfg.get("small_weight", 1.0),
+        n_classes=(cfg.get("model") or {}).get("classes", 8),
     )
 
     macs = count_macs(model, 1024, 736)["total"]
@@ -162,7 +179,7 @@ def main() -> None:
     step, best = 0, -1.0
     ckpt_path = run_dir / "ckpt-latest.pt"
     if not ckpt_path.exists() and cfg.get("init_from"):  # continue from our own earlier run's weights, fresh optimizer and schedule
-        model.load_state_dict(torch.load(cfg["init_from"], map_location=dev, weights_only=False)["model"])
+        load_init(model, torch.load(cfg["init_from"], map_location=dev, weights_only=False)["model"])
         print(f"initialised from {cfg['init_from']}", flush=True)
     if ckpt_path.exists():
         ck = torch.load(ckpt_path, map_location=dev, weights_only=False)

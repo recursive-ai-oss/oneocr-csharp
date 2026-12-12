@@ -39,7 +39,7 @@ from degrade.gpu import degrade
 from eval.lines import evaluate
 from models import build, default_config, macs_per_column
 from train.adaptive import Adaptive
-from train.data import LineSet, PackSet, to_input
+from train.data import LineSet, PackSet, ShardedPackSet, to_input
 
 BASE = Path(__file__).resolve().parents[1]
 
@@ -164,6 +164,8 @@ def main() -> None:
             sd = yaml.safe_load((BASE / sc["line_set"]).read_text(encoding="utf-8"))["gpu_degrade"][sc["side"]]
             for k, v in sc.get("degrade_override", {}).items():  # e.g. {jitter: {p: 0.5, dy: 6}} on top of the line set's side
                 sd = {**sd, k: {**sd.get(k, {}), **v}}
+        elif sc["kind"] == "packed":  # lines already at the input height and already photographed (display scenes): shards read as they are
+            ds, sd = ShardedPackSet(sorted(Path(sc["dir"]).glob(sc.get("glob", "*"))), charset), None
         else:
             ds, sd = LineSet(Path(sc["dir"]), charset), None
         sources.append((sc, ds, sd))
@@ -173,16 +175,25 @@ def main() -> None:
             stream = PackSet(Path(sc["adaptive"]["stream_dir"]), charset)
             adaptive = Adaptive(ds, stream, charset, sc["adaptive"], sd, seed, run_dir)
             adaptive_src = sc["name"]
-    extra_val = {k: LineSet(Path(v), charset) for k, v in cfg.get("extra_val", {}).items()}
+    def shards(v: str) -> list[Path]:  # "dir/lines-s*" names packed shards (display scene lines), a plain path is a PNG line set
+        return sorted(Path(v).parent.glob(Path(v).name)) if "*" in v else []
+
+    extra_val = {k: ShardedPackSet(shards(v), charset) if "*" in v else LineSet(Path(v), charset) for k, v in cfg.get("extra_val", {}).items()}
     n_extra = sum(sc["per_batch"] for sc, _, _ in sources)
     main_batch = tc["batch"] - n_extra
     gen = torch.Generator(device=dev)
     dirs = {"train": data_root / "clean" / "train", "val": data_root / "val", "eval": data_root / "eval"}
     manifest = run_manifest(cfg, dirs, charset_path)
     manifest["parameters"] = params
+    def labels_hash(sc: dict) -> str:  # a sharded source hashes its shards' label files in order
+        if sc["kind"] != "packed":
+            return sha256_file(Path(sc["dir"]) / "labels.jsonl")
+        return hashlib.sha256("".join(sha256_file(d / "labels.jsonl") for d in sorted(Path(sc["dir"]).glob(sc.get("glob", "*")))).encode()).hexdigest()
+
     manifest["sources"] = [{"name": sc["name"], "kind": sc["kind"], "per_batch": sc["per_batch"], "label_provenance": sc["provenance"],
-                            "labels_sha256": sha256_file(Path(sc["dir"]) / "labels.jsonl")} for sc, _, _ in sources]  # fmt: skip
-    manifest["extra_val"] = {k: sha256_file(Path(v) / "labels.jsonl") for k, v in cfg.get("extra_val", {}).items()}
+                            "labels_sha256": labels_hash(sc)} for sc, _, _ in sources]  # fmt: skip
+    manifest["extra_val"] = {k: hashlib.sha256("".join(sha256_file(d / "labels.jsonl") for d in shards(v)).encode()).hexdigest() if "*" in v
+                             else sha256_file(Path(v) / "labels.jsonl") for k, v in cfg.get("extra_val", {}).items()}  # fmt: skip
     manifest["macs_per_column"] = macs_per_column(model.config)
     if not (run_dir / "run_manifest.json").exists():
         (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -281,7 +292,7 @@ def main() -> None:
                 if adaptive is not None and sources[si - 1][0]["name"] == adaptive_src:
                     sd = {**sd, "_bins": adaptive.bins_for(step // adaptive.every)}
                 gx, gw, _ = degrade(gx, gw, sd, gen)
-            else:
+            elif sources[si - 1][0].get("augment", True):
                 gx, gw = augment_real(gx, gw, gen, sources[si - 1][0].get("jitter"))
             gl = gw.tolist()
             for k in range(gx.shape[0]):

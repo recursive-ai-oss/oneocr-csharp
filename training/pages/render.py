@@ -87,6 +87,7 @@ JS_EXTRACT = r"""() => {
     blocks: blks.map(e => ({role: e.dataset.blk, r: R(e), tbl: tm.has(e) ? tm.get(e) : -1})),
     tables: tbls.map(e => ({r: R(e), nrows: +e.dataset.nrows, ncols: +e.dataset.ncols})),
     cells: cells.map(e => ({r: +e.dataset.r, c: +e.dataset.c, rs: +e.dataset.rs, cs: +e.dataset.cs, box: R(e), tbl: tm.get(e.closest('[data-tbl]'))})),
+    devs: [...page.querySelectorAll('[data-dev]')].map(e => ({id: e.dataset.dev, r: R(e)})),
     regions: regs.map(e => ({role: e.dataset.reg, dl: e.dataset.dl || null, box: e.hasAttribute('data-box'), r: R(e),
                              blks: blks.map((b, i) => e.contains(b) ? i : -1).filter(i => i >= 0)})),
     fields: flds.map(e => { const li = e.closest('[data-li]'); return {id: e.dataset.fld, name: e.dataset.fname, val: e.dataset.val, li: li ? +li.dataset.li : null}; }),
