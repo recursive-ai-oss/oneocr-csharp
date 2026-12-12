@@ -1,0 +1,26 @@
+{
+ "name": "display",
+ "version": "v1",
+ "note": "Real photos of segment displays and meters for the display-reading part of the detector and recognizer. Each source below is fetched into <root>/display/v1/<source>/. Sources that cannot be fetched without an account, an API key or a signed agreement are listed in training/data/display_sources.yaml and not here.",
+ "sources": {
+  "yuva_eb": {
+   "licence": "CC0 1.0 (Mendeley Data record fnn44p4mj8, licence field)",
+   "files": [
+    {"id": "coco", "url": "https://data.mendeley.com/public-files/datasets/fnn44p4mj8/files/cb924bf8-101d-41f1-9206-4958a7f867ec/file_downloaded", "size": 322934, "sha256": "5b23d2380d433c218f2f26d800639c54dff51d74cb15ea9c842b0a552db3200b", "save_as": "coco.json"},
+    {"id": "images", "url": "https://data.mendeley.com/public-files/datasets/fnn44p4mj8/files/b5130583-7852-4995-8421-36bf7b2857b7/file_downloaded", "size": 104176444, "sha256": "d4dadbd2e51a8e85809a035afa390e8312d6c9206ae6bcd98e094fa61f623529", "save_as": "images.zip", "extract": true}
+   ]
+  },
+  "oxford_bp_bg": {
+   "licence": "none stated on the page, which asks for a citation; used for training under the owner's decision on display data",
+   "files": [
+    {"id": "images", "url": "https://cameralab.eng.ox.ac.uk/data/bp_bg_meters.zip", "size": null, "sha256": "", "save_as": "bp_bg_meters.zip", "extract": true}
+   ]
+  },
+  "zenodo_meter_digits": {
+   "licence": "CC BY 4.0 (Zenodo record 24287729)",
+   "files": [
+    {"id": "digits", "url": "https://zenodo.org/api/records/24287729/files/digitsDataset.zip/content", "size": 93604223, "md5": "4e59580b5df1ffcc70ed0fc5d9ac25c1", "sha256": "", "save_as": "digitsDataset.zip", "extract": true}
+   ]
+  }
+ }
+}

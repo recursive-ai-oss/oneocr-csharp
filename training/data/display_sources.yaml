@@ -1,0 +1,86 @@
+# Sources of real and generated display photos (seven-segment and meter displays) for the display-reading part of the detector and recognizer.
+#
+# Licences are listed as found on each source's own page. For display data the project's decision is to use these sets for training even where
+# the terms say non-commercial or give no licence ("we can be pretty loose on licensing here since it's just OCR"); that decision covers display
+# data only. Document, receipt and other data keep the stricter rule. Images are never committed; fetch scripts are in datasets/.
+#
+# role: train = used for training; eval = reserved for evaluation and never trained on (the held-out list is data/display_real_split.json);
+# labels: what the dataset itself supplies. A recognizer line is only made where the dataset spells the whole readout as shown (decimal
+# points, minus signs and colons included); otherwise the photo is detector data only.
+#
+# counts are what the fetch scripts produced; `status` says whether the source could be fetched without an account, key or signed agreement.
+
+sources:
+  - name: yuva_eb
+    what: 169 phone photos of seven-segment electricity-meter displays (day, night, tilted, blurred), Tamil Nadu
+    url: https://data.mendeley.com/datasets/fnn44p4mj8/1
+    licence_as_found: "CC0 1.0 (licence field of the record)"
+    labels: "COCO boxes per digit (0-9); decimal point not labelled"
+    display_kind: segment LCD
+    status: fetched (script: datasets/fetch_display.py --only yuva_eb; SHA-256 pinned)
+    counts: {photos: 168, readout_lines: 171}
+    role: train for detector (minus the held-out photos); eval for the held-out part
+    recognizer_lines: none (the point is not labelled)
+
+  - name: oxford_bp_bg
+    what: smartphone photos of blood-glucose meters and blood-pressure monitors, the target device type
+    url: https://cameralab.eng.ox.ac.uk/data/bp_bg_meters.zip  (page https://eng.ox.ac.uk/lcmt/resources/resources-seven-segment)
+    licence_as_found: "none stated: the page says the data set was made public and asks for a citation (Finnegan et al., J. Med. Eng. Technol. 43(6), 2019)"
+    labels: "to be read from the archive once fetched"
+    display_kind: segment LCD
+    status: "script written, not yet fetched: the server did not deliver bytes from the build host in the time allowed"
+    role: train (owner decision, no further permission to be sought) minus the held-out photos
+
+  - name: zenodo_meter_digits
+    what: meter digit images, University of Novi Sad (Future Internet 2024, 16(11):402)
+    url: https://zenodo.org/records/24287729
+    licence_as_found: "Creative Commons Attribution 4.0 International"
+    labels: "to be read from the archive once fetched"
+    status: "script written, not yet fetched"
+    role: train for digit reading if the content is cropped digits
+
+  - name: ufpr_amr
+    what: 2,000 photos of electricity meters (mechanical and digital counters), per-digit boxes
+    url: https://github.com/raysonlaroca/ufpr-amr-dataset
+    licence_as_found: "released for academic research only, free to researchers from educational or research institutes for non-commercial purposes"
+    status: "not fetched: access needs a signed agreement sent to the authors"
+    role: would be train (digit boxes; mechanical wheels tagged)
+
+  - name: yandex_water_meters
+    what: 1,244 water-meter photos with a mask of the counter and the reading in the file name; mechanical wheel counters
+    url: https://www.kaggle.com/datasets/tapakah68/yandextoloka-water-meters-dataset
+    licence_as_found: "CC BY-NC-ND 4.0 (as listed on the Dataset Ninja mirror page)"
+    status: "not fetched: the download needs a Kaggle account"
+    role: would be train for the detector and for wheel-digit reading, tagged wheel
+
+  - name: datacluster_thermometer
+    what: open sample of a crowd-collected set of home digital thermometer photos with boxes and readings
+    url: https://universe.roboflow.com/datacluster-labs-agryi/digital-thermometer-reading
+    licence_as_found: "CC BY 4.0; the page also says the larger set is sold"
+    status: "not fetched: the Roboflow download needs an account and API key"
+    role: would be train / eval (best device variety)
+
+  - name: roboflow_digit_sets
+    what: labmonitor 7-segment digit number and display (698), seven-segment-tmnsi, RoboScale scale digital numbers 3 (450), others
+    url: https://universe.roboflow.com/
+    licence_as_found: "CC BY 4.0 as declared by the uploaders; provenance of the images not stated"
+    status: "not fetched: Roboflow account and API key needed"
+    role: would be train for the detector
+
+  - name: kaggle_seven_segment_sets
+    what: cramatsu/7-segment-display-yolov8, loclaurote/seven-segment-display-dataset-yolov5, thearshiya/7-segment-industrial-digits-dataset
+    licence_as_found: "not read (Kaggle page needs a login)"
+    status: "not fetched: Kaggle account needed"
+
+  - name: ai_generated_device_photos
+    what: >-
+      generated photos of devices (glucose meters, blood-pressure monitors, thermometers, kitchen and bathroom scales, clocks, thermostats,
+      multimeters, energy meters, fuel pumps, microwave panels, freezer thermometers) with readouts chosen in the prompt. Three-by-three
+      sheets of separate photographs, cut into cells.
+    generator: "OpenAI image model gpt-image-2.6-flare through the workspace routine, quality low, 1024x1024 per sheet"
+    licence_as_found: "AI-generated, used for display training under the owner's decision; the provider's terms on training with outputs are not relied on beyond that decision"
+    labels: "the prompt's readout string is the only truth; each cell is kept or dropped as a whole after comparing the rendered digits with it; labels are never edited"
+    status: generated
+    counts: "see the pilot figures in the unit report; checked decisions in data/display_ai_checked.json"
+    role: train (kept cells only)
+    commit_note: sheets and cells are never committed; the generator prompts are reproducible from the seed in gen/display_ai_prompts.py
