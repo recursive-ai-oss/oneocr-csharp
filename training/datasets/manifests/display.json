@@ -19,7 +19,7 @@
   "zenodo_meter_digits": {
    "licence": "CC BY 4.0 (Zenodo record 24287729)",
    "files": [
-    {"id": "digits", "url": "https://zenodo.org/api/records/24287729/files/digitsDataset.zip/content", "size": 93604223, "md5": "4e59580b5df1ffcc70ed0fc5d9ac25c1", "sha256": "", "save_as": "digitsDataset.zip", "extract": true}
+    {"id": "digits", "url": "https://zenodo.org/api/records/24287729/files/digitsDataset.zip/content", "size": 93604223, "md5": "4e59580b5df1ffcc70ed0fc5d9ac25c1", "sha256": "c1890f56715706648d4f9e3e20a07d3f6de347691859f3df75c5e20f85efddcc", "save_as": "digitsDataset.zip", "extract": true}
    ]
   }
  }

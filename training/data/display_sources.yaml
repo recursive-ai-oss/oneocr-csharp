@@ -18,7 +18,7 @@ sources:
     labels: "COCO boxes per digit (0-9); decimal point not labelled"
     display_kind: segment LCD
     status: "fetched (script: datasets/fetch_display.py --only yuva_eb; SHA-256 pinned)"
-    counts: {photos: 168, readout_lines: 171}
+    counts: {photos: 168, readout_lines: 171, train_pool_photos: 120, held_out_photos: 48, detector_pool: "105 train, 15 val"}
     role: train for detector (minus the held-out photos); eval for the held-out part
     recognizer_lines: none (the point is not labelled)
 
@@ -40,7 +40,7 @@ sources:
     status: "fetched (script: datasets/fetch_display.py --only zenodo_meter_digits; md5 pinned)"
     counts: {digit_crops: 22286}
     role: train for the recognizer only, as lines built by gen/display_real.py zenodo (3-8 random crops side by side; the text is the folders' digits)
-    recognizer_lines: "built on demand, 60,000 by default, tagged src lcd-digit-crops; small share of the mix"
+    recognizer_lines: "40,000 built (37,964 train, 2,036 val), tagged src lcd-digit-crops; small share of the mix"
 
   - name: ufpr_amr
     what: 2,000 photos of electricity meters (mechanical and digital counters), per-digit boxes
@@ -84,7 +84,8 @@ sources:
     licence_as_found: "AI-generated, used for display training under the owner's decision; the provider's terms on training with outputs are not relied on beyond that decision"
     labels: "the prompt's readout string is the only truth; each cell is kept or dropped as a whole after comparing the rendered digits with it; labels are never edited"
     status: generated
-    counts: "see the pilot figures in the unit report; checked decisions in data/display_ai_checked.json"
+    counts: "1,110 sheets, 9,930 cells; 7,841 pass the strict keep check, 7,292 get a verified box, 4,424 also agree with our own recognizer (4,181 train / 243 val); the visual keep/drop record is data/display_ai_checked.json"
+    keep_gate: "validated on 90 visually decided cells: the model check alone has 4 false keeps in 73 (5.5%), the full chain (model keep check, verified box, own-recognizer agreement) has 0 false keeps in 36 kept"
     role: train (kept cells only)
     commit_note: sheets and cells are never committed; the generator prompts are reproducible from the seed in gen/display_ai_prompts.py
 
