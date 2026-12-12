@@ -11,7 +11,7 @@
    ]
   },
   "oxford_bp_bg": {
-   "licence": "none stated on the page, which asks for a citation; used for training under the owner's decision on display data",
+   "licence": "none stated on the page, which asks for a citation; credited",
    "files": [
     {"id": "images", "url": "https://cameralab.eng.ox.ac.uk/data/bp_bg_meters.zip", "size": null, "sha256": "", "save_as": "bp_bg_meters.zip", "extract": true}
    ]

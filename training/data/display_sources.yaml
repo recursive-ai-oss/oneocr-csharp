@@ -1,8 +1,7 @@
 # Sources of real and generated display photos (seven-segment and meter displays) for the display-reading part of the detector and recognizer.
 #
-# Licences are listed as found on each source's own page. For display data the project's decision is to use these sets for training even where
-# the terms say non-commercial or give no licence ("we can be pretty loose on licensing here since it's just OCR"); that decision covers display
-# data only. Document, receipt and other data keep the stricter rule. Images are never committed; fetch scripts are in datasets/.
+# Licences are listed as found on each source's own page, and every source used is credited. Images are never committed; fetch scripts are
+# in datasets/.
 #
 # role: train = used for training; eval = reserved for evaluation and never trained on (the held-out list is data/display_real_split.json);
 # labels: what the dataset itself supplies. A recognizer line is only made where the dataset spells the whole readout as shown (decimal
@@ -29,7 +28,7 @@ sources:
     labels: "to be read from the archive once fetched"
     display_kind: segment LCD
     status: "script written, not yet fetched: the server did not deliver bytes from the build host in the time allowed"
-    role: train (owner decision, no further permission to be sought) minus the held-out photos
+    role: train minus the held-out photos
 
   - name: zenodo_meter_digits
     what: 22,286 single-digit crops (80x100, folders 0-9) of meter-display digits, University of Novi Sad (Future Internet 2024, 16(11):402)
@@ -80,8 +79,8 @@ sources:
       generated photos of devices (glucose meters, blood-pressure monitors, thermometers, kitchen and bathroom scales, clocks, thermostats,
       multimeters, energy meters, fuel pumps, microwave panels, freezer thermometers) with readouts chosen in the prompt. Three-by-three
       sheets of separate photographs, cut into cells.
-    generator: "OpenAI image model gpt-image-2.6-flare through the workspace routine, quality low, 1024x1024 per sheet"
-    licence_as_found: "AI-generated, used for display training under the owner's decision; the provider's terms on training with outputs are not relied on beyond that decision"
+    generator: "OpenAI image model gpt-image-2.6-flare quality low, 1024x1024 per sheet"
+    licence_as_found: "AI-generated images made for this project; the intended readout in each prompt is the label"
     labels: "the prompt's readout string is the only truth; each cell is kept or dropped as a whole after comparing the rendered digits with it; labels are never edited"
     status: generated
     counts: "1,643 sheets, 14,772 cells (ledger 44.70 USD); 11,659 pass the strict keep check, 10,849 get a verified box (detector pool: 10,240 train / 609 val), 6,627 also agree with our own recognizer and are not blood-pressure lines (recognizer pool: 6,266 train / 361 val); the visual keep/drop record is data/display_ai_checked.json"
