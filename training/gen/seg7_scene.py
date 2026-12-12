@@ -79,8 +79,8 @@ def _font(path: str, size: int):
 
 def pick_font(rng: random.Random, split: str, size: float):
     files = label_font_files(split)
-    if not files:
-        return ImageFont.load_default(max(8, int(size)))
+    if not files:  # a wrong font root must not silently give every legend the same default face
+        raise RuntimeError(f"no print fonts for split {split!r} under ONEOCR_FONT_ROOT={os.environ.get('ONEOCR_FONT_ROOT')}")
     return _font(files[rng.randrange(len(files))], max(8, int(round(size))))
 
 
