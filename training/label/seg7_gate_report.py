@@ -16,14 +16,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cells", required=True)
     ap.add_argument("--keep", required=True)
+    ap.add_argument("--field", default="match", help="match (loose) or strict")
     a = ap.parse_args()
     cells = {r["id"]: r for r in map(json.loads, Path(a.cells).read_text().splitlines()) if r}
     gate = {r["id"]: r for r in map(json.loads, Path(a.keep).read_text().splitlines()) if r}
     both = [(cells[i], gate[i]) for i in gate if i in cells and cells[i]["checked"]]
-    tp = sum(c["kept"] and g["match"] for c, g in both)
-    fk = [c["id"] for c, g in both if g["match"] and not c["kept"]]
-    fd = [c["id"] for c, g in both if not g["match"] and c["kept"]]
-    td = sum((not c["kept"]) and (not g["match"]) for c, g in both)
+    tp = sum(c["kept"] and g[a.field] for c, g in both)
+    fk = [c["id"] for c, g in both if g[a.field] and not c["kept"]]
+    fd = [c["id"] for c, g in both if not g[a.field] and c["kept"]]
+    td = sum((not c["kept"]) and (not g[a.field]) for c, g in both)
     kept_by_gate = tp + len(fk)
     print(
         json.dumps(

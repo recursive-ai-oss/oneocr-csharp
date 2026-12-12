@@ -31,6 +31,11 @@ def norm(s: str) -> str:
     return re.sub(r"[^0-9.:\-]", "", s)
 
 
+def norm_strict(s: str) -> str:
+    """Like `norm` but spaces between characters are kept (collapsed to one), so a gap inside a number or a stray slash is a mismatch."""
+    return re.sub(r" +", " ", re.sub(r"[^0-9.:\- ]", "", s.replace("/", "#"))).strip()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cells", required=True)
@@ -38,6 +43,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--only-unchecked", action="store_true")
+    ap.add_argument("--only-checked", action="store_true")
     ap.add_argument("--batch", type=int, default=8)
     a = ap.parse_args()
 
@@ -48,6 +54,8 @@ def main() -> None:
     rows = [json.loads(line) for line in Path(a.cells).read_text().splitlines() if line]
     if a.only_unchecked:
         rows = [r for r in rows if not r["checked"]]
+    if a.only_checked:
+        rows = [r for r in rows if r["checked"]]
     if a.limit:
         rows = rows[: a.limit]
     done = set()
@@ -70,7 +78,8 @@ def main() -> None:
             reads = proc.batch_decode(gen[:, inp["input_ids"].shape[1] :], skip_special_tokens=True)
             for r, rd in zip(chunk, reads, strict=True):
                 rd = rd.strip()
-                f.write(json.dumps({"id": r["id"], "reading": rd, "match": norm(rd) == norm(r["text"]) and norm(rd) != ""}) + "\n")
+                f.write(json.dumps({"id": r["id"], "reading": rd, "match": norm(rd) == norm(r["text"]) and norm(rd) != "",
+                                    "strict": norm_strict(rd) == norm_strict(r["text"]) and norm(rd) != ""}) + "\n")
             f.flush()
             print(i + len(chunk), "/", len(rows), flush=True)
 
