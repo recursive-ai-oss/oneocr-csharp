@@ -67,6 +67,25 @@ internal static class MsRun
             OneOcr.Layout.DetectorLines.WholeBoxMargin = double.Parse(displayMargin, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("displayminlen", out string? minLen))
+        {
+            OneOcr.Layout.DisplayLines.MinLineLength = int.Parse(minLen, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("legend", out string? legend))
+        {
+            // --legend off | GAP:MINRATIO:MAXRATIO:MINWIDTH: the cut of a printed legend off the end of a display line (off unless given).
+            OneOcr.Layout.LegendCutter.Enabled = legend != "off";
+            if (legend != "off")
+            {
+                double[] v = [.. legend.Split(':').Select(static t => double.Parse(t, CultureInfo.InvariantCulture))];
+                OneOcr.Layout.LegendCutter.MinGap = v[0];
+                OneOcr.Layout.LegendCutter.MinRatio = v[1];
+                OneOcr.Layout.LegendCutter.MaxRatio = v[2];
+                OneOcr.Layout.LegendCutter.MinWidth = v[3];
+            }
+        }
+
         if (o.ContainsKey("displaytrace"))
         {
             OneOcr.Layout.DisplayLines.Trace = Console.WriteLine;

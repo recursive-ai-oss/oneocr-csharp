@@ -1063,6 +1063,7 @@ public sealed class OcrEngine
         bool orient, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken)
     {
         finder = new MultiScaleDetector(finder, DisplayLines.CanvasFactors);
+        var cutter = new LegendCutter(finder);
         PageDetection look = finder.Detect(gray.AsSpan(0, checked(width * height)), width, height, _pixels, _resizers, degree, cancellationToken);
         int quarter = orient && look.OrientationConfidence >= DisplayLines.TurnConfidence ? look.Quarter : 0;
         int[] turns = quarter == 0 ? [0] : [quarter, (quarter + 2) & 3];
@@ -1085,8 +1086,8 @@ public sealed class OcrEngine
                 }
 
                 OcrPage page = PageReader.Read(
-                    _recognizer, _limits, _pixels, _masks, _resizers, finder, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
-                    turn == 0 ? look : null, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, ScriptRouting.ForDisplays(_recognizer, display, identifier is LineScriptIdentifier line ? new DisplayCandidateIdentifier(line) : identifier));
+                    _recognizer, _limits, _pixels, _masks, _resizers, cutter, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
+                    null, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, ScriptRouting.ForDisplays(_recognizer, display, identifier is LineScriptIdentifier line ? new DisplayCandidateIdentifier(line) : identifier));
                 OcrPage finishedPage = prepared.Finish(page);
                 if (DisplayLines.Trace is { } trace)
                 {
@@ -1104,6 +1105,14 @@ public sealed class OcrEngine
                 {
                     best = kept;
                     bestScore = score;
+                    if (cutter.Legends.Count > 0)
+                    {
+                        // What was printed beside the digits is read as ordinary text, and kept when it is read with confidence.
+                        OcrPage legends = prepared.Finish(PageReader.Read(
+                            _recognizer, _limits, _pixels, _masks, _resizers, new FixedLinesDetector(cutter.Legends), prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree,
+                            includeChars, null, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators));
+                        best = DisplayLines.AddLegends(kept, legends);
+                    }
                 }
             }
             finally

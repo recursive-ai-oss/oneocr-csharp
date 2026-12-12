@@ -35,6 +35,12 @@ internal static class DisplayLines
     /// <summary>The confidence under which an ordinary line on a page that holds a display is dropped.</summary>
     internal const double JunkConfidence = 0.5;
 
+    /// <summary>The fewest characters a display line may have; a lone character is as likely a speck read as a digit, but a panel can show a single digit, and requiring two costs those.</summary>
+    internal static int MinLineLength = 1;
+
+    /// <summary>The confidence a legend read by the ordinary recognizer needs to be kept.</summary>
+    internal static double LegendConfidence = 0.9;
+
     /// <summary>The share of an ordinary line's box a display line must cover for the display reading to replace it.</summary>
     internal static double ReplaceShare = 0.3;
 
@@ -47,7 +53,7 @@ internal static class DisplayLines
             bool all = block.Lines.Count > 0;
             foreach (OcrLine line in block.Lines)
             {
-                all &= line.Words.Count > 0 && line.Confidence >= ScriptRouting.VerifyConfidence && ScriptRouting.IsConfirmedDisplayReading(AsWords(line));
+                all &= line.Words.Count > 0 && line.Text.Length >= MinLineLength && line.Confidence >= ScriptRouting.VerifyConfidence && ScriptRouting.IsConfirmedDisplayReading(AsWords(line));
             }
 
             if (all)
@@ -92,6 +98,21 @@ internal static class DisplayLines
 
     private static Recognition.LineWords AsWords(OcrLine line) =>
         new(line.Text, line.Confidence, [.. line.Words.Select(static w => new Recognition.RecognizedWord(w.Text, 0, 0, (float)w.Confidence, (float)w.Confidence, Model.OcrScript.Latin, w.Text.Length, []))]);
+
+    /// <summary>The display blocks with the blocks of <paramref name="legends"/> that were read with confidence added.</summary>
+    public static OcrPage AddLegends(OcrPage shown, OcrPage legends)
+    {
+        List<OcrBlock> blocks = [.. shown.Blocks];
+        foreach (OcrBlock block in legends.Blocks)
+        {
+            if (block.Lines.Count > 0 && block.Lines.All(static l => l.Words.Count > 0 && l.Confidence >= LegendConfidence))
+            {
+                blocks.Add(block);
+            }
+        }
+
+        return new OcrPage(shown.Index, shown.Width, shown.Height, shown.UnitsPerInch, blocks, null, null, null, null, shown.ToPdf, shown.Orientation, shown.SkewDegrees, shown.VerticalUnitsPerInch);
+    }
 
     /// <summary>The ordinary reading with the display blocks of <paramref name="shown"/> added.</summary>
     public static OcrPage Merge(OcrPage main, OcrPage shown)
@@ -269,4 +290,171 @@ internal sealed class DisplayCandidateIdentifier(LineScriptIdentifier inner) : I
 
         return new ScriptGuess(inner.ClassScripts[best], p[best]);
     }
+}
+
+/// <summary>
+/// A detector that takes the printed legend off the end of a display line. A panel often prints a word beside its digits (<c>AM</c>, <c>°C</c>, <c>kg</c>), and the
+/// detector boxes the digits and the legend as one line, which the display recognizer then reads as segments. A legend is told from the segment run by the ink alone: a
+/// gap and then ink that is clearly lower than the digits (a digit is the tallest thing on the line, letters of a legend are around half of it). Thin bars and dots (a minus
+/// sign, a decimal point, a colon) are lower still, and stay with the digits. The cut-off pieces are kept in <see cref="Legends"/>, for the caller to read with the
+/// ordinary recognizer; a line with nothing to cut off is returned as it was.
+/// </summary>
+internal sealed class LegendCutter(IPageDetector inner) : IPageDetector
+{
+    /// <summary>The smallest empty stretch before a legend, in heights of the line.</summary>
+    internal static double MinGap = 0.12;
+
+    /// <summary>The legend's ink height must lie between these shares of the digits' height.</summary>
+    internal static double MinRatio = 0.30, MaxRatio = 0.75;
+
+    /// <summary>The legend's ink width, in heights of the line, at least.</summary>
+    internal static double MinWidth = 0.25;
+
+    /// <summary>Whether the cut is made. Off by default: on the development panels it costs more values than it saves.</summary>
+    internal static bool Enabled;
+
+    /// <summary>The boxes cut off the lines of the latest detection, in the page's pixels.</summary>
+    public List<DetectedLine> Legends { get; } = [];
+
+    public PageDetection Detect(
+        ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    {
+        PageDetection seen = inner.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
+        Legends.Clear();
+        if (!Enabled)
+        {
+            return seen;
+        }
+
+        var lines = new List<DetectedLine>(seen.Lines.Count);
+        foreach (DetectedLine line in seen.Lines)
+        {
+            lines.Add(line.Vertical ? line : Cut(page, width, height, line));
+        }
+
+        return seen.WithLines(lines);
+    }
+
+    private DetectedLine Cut(ReadOnlySpan<Gray8> page, int width, int height, DetectedLine line)
+    {
+        int x0 = Math.Clamp((int)Math.Floor(line.Left), 0, width - 1), y0 = Math.Clamp((int)Math.Floor(line.Top), 0, height - 1);
+        int x1 = Math.Clamp((int)Math.Ceiling(line.Right), x0 + 1, width), y1 = Math.Clamp((int)Math.Ceiling(line.Bottom), y0 + 1, height);
+        int w = x1 - x0, h = y1 - y0;
+        if (w < 4 * 2 || h < 8)
+        {
+            return line;
+        }
+
+        var crop = new byte[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            OneOcr.Kernels.PixelSpans.AsBytes(page.Slice(((y0 + y) * width) + x0, w)).CopyTo(crop.AsSpan(y * w, w));
+        }
+
+        (int threshold, bool bright) = LineFinder.Binarize(crop);
+        var top = new int[w];
+        var bottom = new int[w];
+        for (int x = 0; x < w; x++)
+        {
+            top[x] = -1;
+            for (int y = 0; y < h; y++)
+            {
+                bool ink = bright ? crop[(y * w) + x] > threshold : crop[(y * w) + x] <= threshold;
+                if (ink)
+                {
+                    if (top[x] < 0)
+                    {
+                        top[x] = y;
+                    }
+
+                    bottom[x] = y;
+                }
+            }
+        }
+
+        // Runs of columns with ink, split where at least MinGap of the line's height is empty.
+        int gapMin = Math.Max(2, (int)Math.Round(MinGap * h));
+        var runs = new List<(int From, int To, int Top, int Bottom)>();
+        int start = -1, last = -1, rt = int.MaxValue, rb = -1;
+        for (int x = 0; x < w; x++)
+        {
+            if (top[x] < 0)
+            {
+                continue;
+            }
+
+            if (start >= 0 && x - last - 1 >= gapMin)
+            {
+                runs.Add((start, last, rt, rb));
+                start = -1;
+                rt = int.MaxValue;
+                rb = -1;
+            }
+
+            if (start < 0)
+            {
+                start = x;
+            }
+
+            last = x;
+            rt = Math.Min(rt, top[x]);
+            rb = Math.Max(rb, bottom[x]);
+        }
+
+        if (start >= 0)
+        {
+            runs.Add((start, last, rt, rb));
+        }
+
+        if (runs.Count < 2)
+        {
+            return line;
+        }
+
+        // The legend is the last run (or the first), lower than the tallest of the rest by a marked step.
+        int from = 0, to = w - 1;
+        int tallest = 0;
+        for (int i = 0; i < runs.Count; i++)
+        {
+            tallest = Math.Max(tallest, runs[i].Bottom - runs[i].Top + 1);
+        }
+
+        (int From, int To, int Top, int Bottom) end = runs[^1], begin = runs[0];
+        if (IsLegend(end, tallest, h))
+        {
+            to = runs[^2].To;
+            AddLegend(x0, y0, end, h);
+        }
+        else if (IsLegend(begin, tallest, h))
+        {
+            from = runs[1].From;
+            AddLegend(x0, y0, begin, h);
+        }
+        else
+        {
+            return line;
+        }
+
+        return line with { Left = x0 + from, Right = x0 + to + 1, Axis = null };
+    }
+
+    private static bool IsLegend((int From, int To, int Top, int Bottom) run, int tallest, int h)
+    {
+        double height = run.Bottom - run.Top + 1, width = run.To - run.From + 1;
+        return height >= MinRatio * tallest && height <= MaxRatio * tallest && width >= MinWidth * h;
+    }
+
+    private void AddLegend(int x0, int y0, (int From, int To, int Top, int Bottom) run, int h)
+    {
+        int pad = Math.Max(1, h / 10);
+        Legends.Add(new DetectedLine(x0 + run.From - pad, y0 + run.Top - pad, x0 + run.To + 1 + pad, y0 + run.Bottom + 1 + pad, 1f, null));
+    }
+}
+
+/// <summary>A detector that finds exactly the lines it is given.</summary>
+internal sealed class FixedLinesDetector(List<DetectedLine> lines) : IPageDetector
+{
+    public PageDetection Detect(
+        ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken) =>
+        new() { Lines = [.. lines], Regions = [], Quarter = 0, OrientationConfidence = 0f };
 }
