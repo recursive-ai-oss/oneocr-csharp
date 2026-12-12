@@ -2,6 +2,13 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Seven-segment displays.** An LCD or LED readout (digits, a few capitals, decimal point, minus, colon, degree sign), including a photographed one, is read as text. With the default packages, a page the ordinary reading is unsure of and that holds at most 40 words gets a display look: a detector tuned for displays (also run on the page centred in a canvas twice its size, for large digits), a display recognizer, and a second script identifier with a display class (the identifier that routes ordinary pages is unchanged). Found lines join the page by their top edge, and the ordinary lines that were only the display's segments read as text are dropped. New optional bundled models (`display-identifier`, `display-recognizer`, `display-detector`); without them behaviour is that of 1.2.2. `OcrOptions.ReadDisplays` (default true) switches the look off. A legend printed beside the digits (`AM`) is cut off the display line and read by the ordinary recognizer, so it cannot turn into a wrong character next to the value. Limits: single-letter or very narrow legends and units such as `°C` are not always read, and a one-character line can be a false reading on a page of other text.
+- Pages the display look does not run on, or runs on and finds no display, are read byte for byte as in 1.2.2.
+
 ## [1.2.2] - 2026-12-06
 
 Fixes regressions of 1.2.1 and a repeated word on pages of other scripts. A Latin picture that the Latin recognizer reads poorly could come back with lines missing or empty, with only the default packages installed, and the last character of a line of Japanese, Chinese or Korean (and a hairline in Arabic text) could be treated differently from 1.2.0.

@@ -113,6 +113,7 @@ internal static class DetectorPostprocess
     {
         Options o = options ?? Options.Default;
         float textThreshold = Options.Logit(o.TextThreshold, 0.3, TextLogitThreshold);
+
         double? junk = null;
         bool ruleApplied = false;
         if (o.HasRule && sigma is not null)

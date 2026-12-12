@@ -89,6 +89,31 @@ internal sealed class ScriptRouting
     }
 
     /// <summary>
+    /// Whether a reading is substantial text of a display: at least one digit, or at least two letters. A display shows digits, capitals and a few
+    /// symbols and no running words, so the letter count that confirms a script's reading does not apply; a lone symbol read from a speck does not count.
+    /// </summary>
+    internal static bool IsConfirmedDisplayReading(LineWords line)
+    {
+        int digits = 0, letters = 0;
+        foreach (RecognizedWord w in line.Words)
+        {
+            foreach (System.Text.Rune r in w.Text.EnumerateRunes())
+            {
+                if (System.Text.Rune.IsDigit(r))
+                {
+                    digits++;
+                }
+                else if (System.Text.Rune.IsLetter(r))
+                {
+                    letters++;
+                }
+            }
+        }
+
+        return digits >= 1 || letters >= 2;
+    }
+
+    /// <summary>
     /// The share of the vote weight that lines named in another script with at least <see cref="DecisiveConfidence"/> must hold before a page the Latin recognizer reads poorly
     /// is taken for a page of a script nobody installed and its lines are left unread (see <see cref="ProbeResult.ConfidentlyNonLatin"/>). Measured with the shipped identifier
     /// and no family installed: pages of Arabic, Hebrew, Japanese, Korean and Persian text 0.83 to 1.0; five Latin pictures that read poorly (a small stock list, a
@@ -271,7 +296,7 @@ internal sealed class ScriptRouting
 
             for (int f = 0; f < Families.Count; f++)
             {
-                if (_allowed[f] && !Families[f].IsLatinFamily)
+                if (_allowed[f] && !Families[f].IsLatinFamily && !Families[f].IsDisplay)
                 {
                     return true;
                 }
@@ -331,7 +356,7 @@ internal sealed class ScriptRouting
             // Only a recognizer on the gated list needs its share: on the pages measured, an Arabic or Indic recognizer taking an unsure strip
             // helps (it reads the specks the noise rule then drops), while the Hebrew one reads grain as letters and keeps it.
             bool gated = Families[f].Scripts.Any(static c => ShareGated.Contains(c));
-            competes[f] = Families[f].IsLatinFamily || !gated || (total > 0 && w >= CompeteShare * total);
+            competes[f] = !Families[f].IsDisplay && (Families[f].IsLatinFamily || !gated || (total > 0 && w >= CompeteShare * total));
         }
 
         var copy = (ScriptRouting)MemberwiseClone();
@@ -488,11 +513,21 @@ internal sealed class ScriptRouting
 
         for (int f = 0; f < families.Count; f++)
         {
-            allowed[f] = wanted is null || Array.Exists(wanted, code => Covers(families[f], code));
+            allowed[f] = wanted is null || families[f].IsDisplay || Array.Exists(wanted, code => Covers(families[f], code));
         }
 
         return new ScriptRouting(families, identifier, allowed, wanted, uncovered) { _missing = checkMissing && identifier is not null && !hasLanguages };
     }
+
+    /// <summary>
+    /// The routing of the display look: only the display recognizer reads, and only lines the identifier names as display lines; every other line is left unread.
+    /// The page vote is not taken (the routing is already decided).
+    /// </summary>
+    public static ScriptRouting ForDisplays(LineRecognizer primary, LineRecognizer display, IScriptIdentifier identifier) =>
+        new([primary, display], identifier, [false, true], null, []) { _decided = true, IsDisplayLook = true };
+
+    /// <summary>Whether this is the routing of the display look: its lines are the detector's boxes as they are (see <see cref="DetectorLines.Locate"/>).</summary>
+    public bool IsDisplayLook { get; private init; }
 
     private static bool Covers(LineRecognizer family, string script) => family.Scripts.Contains(script);
 
@@ -557,7 +592,9 @@ internal sealed class ScriptRouting
             if (Identifier is not null)
             {
                 ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
-                ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
+                ScriptGuess guess = IdentifyLine(gray, primary[k].Width, primaryHeight, vertical[k]);
+                ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
+                CropLog?.Invoke(gray, primary[k].Width, primaryHeight, vertical[k]);
                 if (!string.IsNullOrEmpty(guess.Script) && guess.Confidence >= (Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0 ? DecisiveConfidence : MinIdentification)
                     && (LatinGuessRestricts || Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0))
                 {
@@ -582,6 +619,18 @@ internal sealed class ScriptRouting
                     decided[k] = true;
                     done[k] = true;
                     unread.AddOrUpdate(guess.Script, 1, static (_, c) => c + 1);
+                }
+            }
+
+            if (!decided[k])
+            {
+                // The display recognizer reads only lines the identifier names as display lines; offered an ordinary line it would answer with digits and capitals.
+                for (int f = 0; f < famCount; f++)
+                {
+                    if (Families[f].IsDisplay)
+                    {
+                        mask[k, f] = false;
+                    }
                 }
             }
 
@@ -719,6 +768,30 @@ internal sealed class ScriptRouting
         return result;
     }
 
+    // The identifier's answer for one line. A display answer means nothing when no display recognizer is installed (an identifier that knows the class is
+    // shipped before, or without, the model that reads it), and is then taken as no answer, so such an engine reads every line as it did without the class.
+    private ScriptGuess IdentifyLine(ReadOnlySpan<byte> gray, int width, int height, bool vertical)
+    {
+        ScriptGuess guess = Identifier!.Identify(gray, width, height, vertical);
+        return guess.Script == ScriptCodes.Display && !HasDisplay ? default : guess;
+    }
+
+    private bool HasDisplay
+    {
+        get
+        {
+            for (int f = 0; f < Families.Count; f++)
+            {
+                if (Families[f].IsDisplay)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private RoutedLine[] Probe(ReadOnlySpan<LineImage> primary, bool[] vertical, Func<int, int, (Gray8[] Pixels, int Width)?> prepare, Action<Gray8[]> release, CancellationToken cancellationToken)
     {
         List<(int Line, int Family)>? candidates = null;
@@ -735,7 +808,7 @@ internal sealed class ScriptRouting
             ReadOnlySpan<byte> gray = PixelSpans.AsBytes(primary[k].Pixels.AsSpan(0, primary[k].Width * primaryHeight));
             CropLog?.Invoke(gray, primary[k].Width, primaryHeight, vertical[k]);
             long identifyClock = StageClock.Start();
-            ScriptGuess guess = Identifier.Identify(gray, primary[k].Width, primaryHeight, vertical[k]);
+            ScriptGuess guess = IdentifyLine(gray, primary[k].Width, primaryHeight, vertical[k]);
             StageClock.Stop("v4 identify (in v3)", identifyClock);
             ProbeLog?.Invoke(guess.Script, guess.Confidence, primary[k].Width);
             bool other = !string.IsNullOrEmpty(guess.Script) && Array.IndexOf(ScriptCodes.LatinFamily, guess.Script) < 0;
@@ -828,7 +901,7 @@ internal sealed class ScriptRouting
                 {
                     LineWords words = read[j];
                     float familyConfidence = Confidence(words), latinConfidence = Confidence(latin[used[j]]);
-                    bool confirmed = IsConfirmedReading(words, family.Scripts) && familyConfidence >= VerifyConfidence && latinConfidence < VerifyLatinMax;
+                    bool confirmed = (family.IsDisplay ? IsConfirmedDisplayReading(words) : IsConfirmedReading(words, family.Scripts)) && familyConfidence >= VerifyConfidence && latinConfidence < VerifyLatinMax;
                     if (VerifyLog is { } log)
                     {
                         log(family.Scripts.Count > 0 ? family.Scripts[0] : string.Empty, familyConfidence, latinConfidence, confirmed, string.Join(" ", words.Words.Select(static w => w.Text)));

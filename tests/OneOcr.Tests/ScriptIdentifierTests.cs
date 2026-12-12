@@ -12,6 +12,36 @@ public class ScriptIdentifierTests
         (8, 3, 3, 1, 1, 2, 2), (16, 3, 3, 1, 1, 2, 2), (16, 3, 3, 1, 1, 2, 1), (24, 3, 3, 1, 1, 2, 1), (32, 2, 3, 0, 1, 1, 1),
     ];
 
+    /// <summary>Compares the identifier's class probabilities with PyTorch's, when ONEOCR_IDENTIFIER_PARITY_DIR names a directory with <c>model.onm</c>, <c>fixtures.json</c> and the line pictures.</summary>
+    [Fact]
+    public void MatchesPyTorchProbabilitiesWhenAvailable()
+    {
+        string? dir = Environment.GetEnvironmentVariable("ONEOCR_IDENTIFIER_PARITY_DIR");
+        if (string.IsNullOrEmpty(dir))
+        {
+            Assert.Skip("ONEOCR_IDENTIFIER_PARITY_DIR is not set.");
+        }
+
+        LineScriptIdentifier identifier = LineScriptIdentifier.Load(Path.Combine(dir, "model.onm"));
+        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, "fixtures.json")));
+        double worst = 0;
+        foreach (System.Text.Json.JsonElement line in doc.RootElement.GetProperty("lines").EnumerateArray())
+        {
+            OneImage.Image image = OneImage.Image.Load(Path.Combine(dir, line.GetProperty("png").GetString()!));
+            var px = new OneImage.Gray8[image.Width * image.Height];
+            image.CopyPixelsTo<OneImage.Gray8>(px, new OneImage.ImageRect(0, 0, image.Width, image.Height));
+            float[] p = identifier.Probabilities(px.Select(static v => v.V).ToArray(), image.Width, image.Height);
+            System.Text.Json.JsonElement expected = line.GetProperty("probabilities");
+            Assert.Equal(expected.GetArrayLength(), p.Length);
+            for (int i = 0; i < p.Length; i++)
+            {
+                worst = Math.Max(worst, Math.Abs(p[i] - expected[i].GetDouble()));
+            }
+        }
+
+        Assert.True(worst < 1e-4, $"largest probability difference {worst}");
+    }
+
     private const int Classes = 5;
 
     private static byte[] Container(double temperature = 1.5, int labels = Classes, string arch = "script-id-v0")

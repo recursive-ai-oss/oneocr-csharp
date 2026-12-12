@@ -110,6 +110,25 @@ public sealed class LineRecognizer
         _splitsByGap = Array.Exists(_isUnspaced, static b => b);
     }
 
+    /// <summary>
+    /// The recognizer for segmented displays that belongs to the engine this recognizer is the first of, and the page detector tuned to find display lines; see
+    /// <see cref="OcrEngine"/>. The slot sits on the first recognizer because every engine copy keeps it, so the many ways of making an engine from another need no change.
+    /// Neither takes part in the ordinary reading of a page.
+    /// </summary>
+    internal LineRecognizer? DisplayRecognizer { get; private set; }
+
+    /// <summary>The page detector that looks for display lines (null: the ordinary detector's lines are all there are).</summary>
+    internal OneOcr.Detection.IPageDetector? DisplayDetector { get; private set; }
+
+    /// <summary>A recognizer that shares this one's weights and has the given display recognizer and detector (null keeps the current one).</summary>
+    internal LineRecognizer WithDisplay(LineRecognizer? recognizer, OneOcr.Detection.IPageDetector? detector)
+    {
+        var copy = (LineRecognizer)MemberwiseClone();
+        copy.DisplayRecognizer = recognizer ?? DisplayRecognizer;
+        copy.DisplayDetector = detector ?? DisplayDetector;
+        return copy;
+    }
+
     /// <summary>The ISO 15924 codes of the scripts this recognizer reads (its container's <c>scripts</c> member).</summary>
     internal IReadOnlyList<string> Scripts => _scripts;
 
@@ -119,6 +138,12 @@ public sealed class LineRecognizer
     /// recognizer's lines are put in logical order and, where its script has no spaces, cut into words by ink gaps.
     /// </summary>
     internal bool IsLatinFamily => _latinFamily;
+
+    /// <summary>
+    /// Whether this is the recognizer for segmented displays (its <c>scripts</c> member names <see cref="OneOcr.Scripts.ScriptCodes.Display"/>). It only ever reads a
+    /// line the identifier names as a display line: it never competes for lines the identifier is unsure of, and a call's languages do not exclude it.
+    /// </summary>
+    internal bool IsDisplay => Array.IndexOf(_scripts, OneOcr.Scripts.ScriptCodes.Display) >= 0;
 
     // A class whose text is only whitespace separates words.
     private static bool IsWhitespaceEntry(string entry)

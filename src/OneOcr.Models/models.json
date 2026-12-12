@@ -45,6 +45,33 @@
       "bytes": 320096,
       "sha256": "f45dcaaf3c6d276c8e96b11a635430aafcdcb65281ec164e50bd8c1aed008f60",
       "asset": "script-id-v1-0.3.0.onm"
+    },
+    {
+      "name": "script-id-v1",
+      "role": "display-identifier",
+      "version": "0.4.0",
+      "container": 1,
+      "bytes": 315554,
+      "sha256": "3cb8d2cca6806a107e83985d2fac9cb9b8c6cf1f5e8a4fa63f64d429738be46a",
+      "asset": "script-id-v1-0.4.0.onm"
+    },
+    {
+      "name": "crnn-v0",
+      "role": "display-recognizer",
+      "version": "0.1.1-full",
+      "container": 1,
+      "bytes": 2197328,
+      "sha256": "0c09b76a09214b6c8d7060ea7855b19ffc06df8116ca81d0d4a50db88019e0e5",
+      "asset": "seg7-v1-0.1.1-full.onm"
+    },
+    {
+      "name": "dbnet-lite-v1",
+      "role": "display-detector",
+      "version": "0.3.4",
+      "container": 1,
+      "bytes": 1371272,
+      "sha256": "24eb3d63ad40260914848a9214489b7ee671ad14c72a69be2c4b2a02eb9b31ff",
+      "asset": "dbnet-lite-v1-display-0.3.4.onm"
     }
   ]
 }
