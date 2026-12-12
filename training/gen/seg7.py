@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from gen import seg7_photo as ph
-from gen.seg7_render import (DEV_WORDS_7, SEG7, SEG14, TRAIN_WORDS_7, WORDS_14, Style, apply_dp_style, compose, draw_display, draw_display_font, sample_style)
+from gen.seg7_render import (DEV_WORDS_7, SEG7, SEG14, TRAIN_WORDS_7, WORDS_14, Style, apply_dp_style, apply_ep_style, compose, draw_display, draw_display_font, sample_style)
 
 OUT_H = 48
 HEX = "0123456789AbCdEF"
@@ -94,6 +94,42 @@ def dp_text(rng: random.Random, st: Style, no_point: bool = False) -> str:
     if st.colon and rng.random() < 0.05:
         t = f"{rng.randint(0, 23)}:{rng.randint(0, 59):02d}"
     return t
+
+
+def ep_text(rng: random.Random, st: Style) -> tuple[str, str]:
+    """A reading of the kinds big readouts show, and its kind: a date with a point between digit pairs (12.12), a time with a colon (15:01), a decimal
+    with a baseline point (21.3, 0.1), a whole number heavy in ones (101), a dash date (6-11). Ones are common on purpose: a seven-segment 1 lights
+    only the right half of its cell, which leaves a long empty stretch in front of it."""
+
+    def dd(a, b):
+        return f"{rng.randint(a, b):02d}"
+
+    def ds(n):
+        return "".join(rng.choice("1111234567890") for _ in range(n))
+
+    r = rng.random()
+    if r < 0.16:
+        t, kind = (dd(1, 31) if rng.random() < 0.85 else str(rng.randint(1, 9))) + "." + dd(1, 12), "date"
+    elif r < 0.42 and st.colon:
+        t, kind = dd(0, 23) + ":" + dd(0, 59) + (":" + dd(0, 59) if rng.random() < 0.3 else ""), "time"
+    elif r < 0.66:
+        a, b = ds(rng.choice([1, 1, 2, 3])), ds(rng.choice([1, 1, 2]))
+        if rng.random() < 0.4:
+            a = "0" if rng.random() < 0.5 else a
+        if rng.random() < 0.5:
+            b = b[:-1] + "1"
+        t, kind = a + "." + b, "dec"
+    elif r < 0.74:
+        t, kind = ds(rng.randint(2, 5)), "int"
+        if t[0] == "0" and len(t) > 2:
+            t = "1" + t[1:]
+    elif r < 0.94:
+        t, kind = rng.choice([f"{dd(1, 31)}-{rng.randint(1, 9)}", f"{dd(1, 31)}-{rng.randint(1, 9)}", f"{rng.randint(1, 9)}-{dd(1, 31)}", f"{rng.randint(1, 31)}-{rng.randint(1, 12)}", f"{dd(1, 12)}-{dd(1, 31)}"]), "dash"
+    else:
+        t, kind = "0." + ds(rng.choice([1, 2])), "dec"
+    if rng.random() < 0.08:
+        t = "-" + t
+    return t, kind
 
 
 def sample_text(rng: random.Random, st: Style, split: str = "train") -> str:
@@ -243,10 +279,14 @@ SEVERITY = {"train": [("clean", 0.2), ("light", 0.3), ("photo", 0.38), ("heavy",
 
 def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
     rng, nrng = rngs(seed, idx, split)
-    dp_mode = ("held" if split == "dp-held" else "train") if split.startswith("dp-") else None  # the decimal-point splits draw train-pocket styles
+    is_ep = split.startswith("ep-")  # big-readout lines: wide cells, big points, dates and times
+    dp_mode = ("held" if split in ("dp-held", "ep-held") else "train") if (split.startswith("dp-") or is_ep) else None  # these splits draw train-pocket styles
     # dp-conf: only readings without a point, on glass whose unlit points are drawn clearly (the distractor the model must not read as a point)
     st = sample_style(rng, "train" if dp_mode else split)
-    if dp_mode:
+    if is_ep:
+        text, kind = ep_text(rng, st)
+        apply_ep_style(st, rng, dp_mode, kind)
+    elif dp_mode:
         apply_dp_style(st, rng, dp_mode)
         if split == "dp-conf":
             st.ghost = max(st.ghost, rng.uniform(0.1, 0.25))
@@ -254,10 +294,11 @@ def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
             text = dp_text(rng, st, no_point=True)
         else:
             text = dp_text(rng, st) if rng.random() < 0.85 else sample_text(rng, st, "train")
+    if not dp_mode:
+        text = sample_text(rng, st, split)
+    elif not is_ep:
         if not all((c in (SEG7 if st.kind == "7" else SEG14) or c in ".:") for c in text.replace(" ", "")) or (st.kind == "7" and not st.colon and ":" in text):
             text = dp_text(rng, st).split(" ")[0].replace(":", "")
-    else:
-        text = sample_text(rng, st, split)
     d = draw(text, st, rng, pad_left=rng.choice([0, 0, 1, 2, 3]), pad_right=rng.choice([0, 0, 1, 2]), margin=rng.uniform(0.4, 1.2))
     c = compose(d, st, rng)
     sev_table = SEVERITY["dp"] if dp_mode else SEVERITY["train"]  # no heavy blur on decimal-point lines: it erases the point and leaves the label unsupported
@@ -412,7 +453,7 @@ def scene_background(W: int, H: int, nrng: np.random.Generator) -> np.ndarray:
     return img + tex[..., None]
 
 
-def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nrows: int | None = None, quarter_turns: bool = True) -> dict:
+def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nrows: int | None = None, quarter_turns: bool = True, big: bool = False) -> dict:
     """One panel photo: a device body with a display window of 1-3 rows, legends and icons, buttons, on a scene, then the camera chain.
     tech_group: lcd (lcd, lcdneg) or led (led, vfd)."""
     rng, nrng = rngs(seed, idx, split + "/panel")
@@ -423,12 +464,25 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
     nrows = nrows or rng.choice([1, 1, 2, 3])
     base_h = W * rng.uniform(0.07, 0.18) / (1.0 if nrows == 1 else 1.0 + 0.4 * (nrows - 1))
     kind = rng.choices(["7", "14"], [0.82, 0.18])[0]
+    if big:  # a plain panel with one or two very large readouts (10-20 % of the page height) and a few printed legends
+        nrows = rng.choice([1, 1, 1, 2])
+        H = rng.randint(600, 1400)
+        W = int(H * rng.uniform(0.75, 1.5))
+        base_h = H * rng.uniform(0.12, 0.24) / (1.0 if nrows == 1 else 1.4)
+        kind = rng.choices(["7", "14"], [0.9, 0.1])[0]
+        tech = rng.choice(["lcd", "lcd", "lcd", "lcdneg", "led"])
     st0 = sample_style(rng, split, h=base_h, kind=kind, tech=tech)
+    if big:
+        apply_ep_style(st0, rng, "train", "dec", palette=True)
     rows = []
     for r in range(nrows):
         st = Style(**{**st0.__dict__})
         st.h = base_h * (1.0 if r == 0 else rng.uniform(0.35, 0.7))
-        text = sample_text(rng, st, split)
+        if big:
+            text, ekind = ep_text(rng, st)
+            apply_ep_style(st, rng, "train", ekind, palette=False)
+        else:
+            text = sample_text(rng, st, split)
         # the digit count is limited by the window width: shrink text if needed
         d = draw(text, st, rng, pad_left=rng.choice([0, 0, 1, 2]), pad_right=rng.choice([0, 0, 1]), margin=0.25)
         c = compose(d, st, rng)
@@ -438,7 +492,7 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
     win_h = sum(c["image"].shape[0] for _, _, c in rows) + gap * (nrows - 1) + int(base_h * rng.uniform(0.3, 0.9))
     if win_w > W * 0.92:  # too wide: scale the panel up instead
         W = int(win_w / 0.8)
-        H = int(max(H, W * 0.62))
+        H = H if big else int(max(H, W * 0.62))
     win = np.broadcast_to(np.array(st0.bg, dtype=np.float32), (win_h, win_w, 3)).copy()
     quads = []
     ignore: list = []  # printed legends: real text that is not a display line, so neither a line nor background for the detector
@@ -459,7 +513,7 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
     wim = Image.fromarray(np.clip(win, 0, 255).astype(np.uint8))
     wd = ImageDraw.Draw(wim)
     col = tuple(int(c) for c in st0.fg)
-    for _ in range(rng.choice([0, 1, 2, 3, 4])):
+    for _ in range(rng.choice([0, 1, 2]) if big else rng.choice([0, 1, 2, 3, 4])):
         s = base_h * rng.uniform(0.18, 0.4)
         x = rng.uniform(2, max(3, win_w - s * 3))
         yy = rng.choice([rng.uniform(1, base_h * 0.15), rng.uniform(win_h - s * 1.6, win_h - 2)])
@@ -479,13 +533,16 @@ def make_panel(seed: int, idx: int, split: str, tech_group: str, photo: bool, nr
         bw = int(W * 0.97)
     if bh > H * 0.97:
         bh = int(H * 0.97)
+    if big:  # the device fills most of the picture, as in a close photo of a meter
+        bw = int(min(W * 0.97, max(win_w * 1.2, W * rng.uniform(0.6, 0.97))))
+        bh = int(min(H * 0.97, max(win_h * 1.4, H * rng.uniform(0.6, 0.97))))
     bx, by = rng.randint(0, max(0, W - bw)), rng.randint(0, max(0, H - bh))
     body_col = nrng.uniform(10, 235, 3) if rng.random() < 0.8 else np.array([rng.randint(0, 40)] * 3, dtype=np.float64)
     sim = Image.fromarray(np.clip(scene, 0, 255).astype(np.uint8))
     sd = ImageDraw.Draw(sim)
     sd.rounded_rectangle([bx, by, bx + bw, by + bh], radius=int(min(bw, bh) * 0.06), fill=tuple(int(c) for c in body_col))
     wx = bx + (bw - win_w) // 2
-    wy = by + int(bh * rng.uniform(0.08, 0.3))
+    wy = by + int(bh * rng.uniform(0.08, 0.3)) if not big else by + int(max(0, bh - win_h) * rng.uniform(0.05, 0.7))
     bez = int(base_h * rng.uniform(0.1, 0.3))
     sd.rectangle([wx - bez, wy - bez, wx + win_w + bez, wy + win_h + bez], fill=tuple(int(c) for c in (np.array(body_col) * rng.uniform(0.1, 0.6))))
     # buttons and stickers on the body
@@ -615,13 +672,15 @@ def build_panels(split: str, seed: int, out: Path, counts: dict[str, int]) -> No
         print(f"{name}: {n} panels, {len(labels)} line crops", flush=True)
 
 
-def build_detpages(split: str, n: int, seed: int, out: Path, jobs: int) -> None:
+def build_detpages(split: str, n: int, seed: int, out: Path, jobs: int, big: bool = False) -> None:
     """Display panels for the detector: <out>/<split>/images/<id>.png (upright, camera geometry only; the trainer applies the quarter turns) and
     truth/<id>.json with the line quads, the printed legends to ignore and the display window box."""
     (out / split / "images").mkdir(parents=True, exist_ok=True)
     (out / split / "truth").mkdir(parents=True, exist_ok=True)
+    _G["big"] = big
     with mp.get_context("fork").Pool(jobs, initializer=_init, initargs=(seed, "train")) as pool:  # val panels use the training style pockets with their own seed
-        for idx, r in pool.imap(_panel_task, range(n), chunksize=4):
+        todo = [i for i in range(n) if not (out / split / "truth" / f"disp-{split}-{i:06d}.json").exists()]  # resumable: the truth file is written last
+        for idx, r in pool.imap(_panel_task, todo, chunksize=4):
             if r is None:
                 continue
             pid = f"disp-{split}-{idx:06d}"
@@ -640,7 +699,7 @@ def _panel_task(idx: int):
         rng = random.Random(idx * 7 + _G["seed"])
         group = rng.choice(["lcd", "led"])
         photo = rng.random() < 0.75
-        return idx, make_panel(_G["seed"], idx, _G["split"], group, photo, quarter_turns=False)
+        return idx, make_panel(_G["seed"], idx, _G["split"], group, photo, quarter_turns=False, big=_G.get("big", False))
     except Exception as e:  # a bad draw must not stop the set
         print("panel", idx, repr(e), flush=True)
         return idx, None
@@ -656,13 +715,14 @@ def main() -> None:
     ap.add_argument("--name", default="seg7_train")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--shard", type=int, default=30000)
+    ap.add_argument("--big", action="store_true", help="detpages: plain panels with very large readouts")
     ap.add_argument("--counts", default="lcd-clean=30,led-clean=30,lcd-photo=30,led-photo=30")
     a = ap.parse_args()
     out = Path(a.out)
     if a.cmd == "lines":
         build_lines(a.split, a.n, a.seed, out, a.name, a.jobs, a.shard)
     elif a.cmd == "detpages":
-        build_detpages(a.split, a.n, a.seed, out, a.jobs)
+        build_detpages(a.split, a.n, a.seed, out, a.jobs, a.big)
     elif a.cmd == "png":
         build_png(a.split, a.n, a.seed, out, a.jobs)
     elif a.cmd == "sheet":

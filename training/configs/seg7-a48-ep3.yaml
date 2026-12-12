@@ -1,0 +1,43 @@
+# Gentler variant of seg7-a48-ep (less weight on the big-readout lines, lower learning rate); page-level reading did not improve on the display validation panels, so it was not exported for use.
+# Big-readout top-up of the display recognizer: starts from the decimal-point top-up checkpoint (our own weights) and trains on a replay of its data plus
+# the earlier decimal-point lines and new lines of big readouts: dates with a point between digit pairs, times with a colon, baseline points beside a
+# right-aligned 1, wide empty digit cells (gen.seg7, split ep-train). Exact-truth procedural lines only.
+# Selection on validation lines, held-out-style lines and decimal-point validation lines (new seeds), never on the held-out decimal-point set.
+# uv run python -m train.seg7 configs/seg7-a48-ep.yaml --until STEP
+# The exported file may be a weight blend of the base and the selected checkpoint (export.blend_checkpoints), recalibrated (eval.seg7_calibrate).
+name: seg7-a48-ep3
+seed: 1853
+init_from: ${ONEOCR_SEG7_INIT}
+family: seg7
+charset: data/charset-seg7-v1.txt
+model:
+  input_height: 48
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 96, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 96, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 128, kernel: [3, 3], padding: [0, 1], pool: null}
+  lstm: {hidden: 128, layers: 2}
+data:
+  root: ${ONEOCR_HOME}/data/seg7
+  train_sets: [seg7_train, seg7_dp_train, seg7_dpconf_train, seg7_ep_train]
+  repeat: {seg7_train: 4, seg7_dp_train: 3, seg7_dpconf_train: 2, seg7_ep_train: 1}
+  max_width: 1200
+  dev:
+    val: ${ONEOCR_HOME}/data/seg7/val
+    heldout_styles: ${ONEOCR_HOME}/data/seg7/devlines
+    dp_val: ${ONEOCR_HOME}/data/seg7/dp_val
+    ep_val: ${ONEOCR_HOME}/data/seg7/ep_val
+run_dir: ${ONEOCR_HOME}/runs/seg7-a48-ep3
+train:
+  steps: 3000
+  batch: 128
+  lr: 0.00005
+  warmup: 150
+  weight_decay: 0.01
+  log_every: 100
+  eval_every: 500
+  ckpt_every: 500
+  eval_lines: 2000
