@@ -847,7 +847,7 @@
    "status": "all eval"
   },
   "oxford_bp_bg": {
-   "licence": "none stated by the authors; used on the owner decision to treat it as public domain",
+   "licence": "none stated by the authors; no licence text is published; treated as public domain by the maintainers",
    "pct": 35,
    "group": "device model x capture session (file name / folder), at least one session of every device held out",
    "status": "file lists follow when the archive has been unpacked"
@@ -859,10 +859,10 @@
    "status": "all eval"
   },
   "ufpr_amr, yandex_water_meters, roboflow_universe_sets, kaggle_sets, zenodo_meter_sets": {
-   "licence": "as found by the unit that fetches them; owner decision for the loose ones",
+   "licence": "as found by whoever fetches them; sources without a clear licence are used on the maintainers' call",
    "pct": 15,
    "group": "one subject per group: the meter / device / scene id where the source shows it, else the source image prefix; sources that only ship per-digit crops are training only",
-   "status": "rule only; file lists written by the unit that fetches them, reusing held_out()"
+   "status": "rule only; file lists written when they are fetched, reusing held_out()"
   }
  }
 }
