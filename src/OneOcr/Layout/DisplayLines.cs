@@ -302,16 +302,16 @@ internal sealed class DisplayCandidateIdentifier(LineScriptIdentifier inner) : I
 internal sealed class LegendCutter(IPageDetector inner) : IPageDetector
 {
     /// <summary>The smallest empty stretch before a legend, in heights of the line.</summary>
-    internal static double MinGap = 0.12;
+    internal static double MinGap = 0.08;
 
     /// <summary>The legend's ink height must lie between these shares of the digits' height.</summary>
     internal static double MinRatio = 0.30, MaxRatio = 0.75;
 
     /// <summary>The legend's ink width, in heights of the line, at least.</summary>
-    internal static double MinWidth = 0.25;
+    internal static double MinWidth = 0.5;
 
-    /// <summary>Whether the cut is made. Off by default: on the development panels it costs more values than it saves.</summary>
-    internal static bool Enabled;
+    /// <summary>Whether the cut is made. Without it a legend such as <c>AM</c> is read by the display recognizer as segments and can turn into a wrong character beside the digits.</summary>
+    internal static bool Enabled = true;
 
     /// <summary>The boxes cut off the lines of the latest detection, in the page's pixels.</summary>
     public List<DetectedLine> Legends { get; } = [];

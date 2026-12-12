@@ -795,10 +795,14 @@ digit) look nothing like print, so a line of it needs a model of its own. The sc
      or more are dropped;
   2. takes the quarter turn from the detector's orientation head when it is at least 0.5 sure, and tries both that turn and its opposite (the head is trained on text and
      is right about the axis of a display but not about its direction); with no turn it tries the page as it is;
-  3. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
+  3. cuts a printed legend off the end (or start) of each detected line, since the detector boxes `12:00 AM` as one line: in the box, ink is split into runs wherever the
+     columns are empty for at least 0.08 of the box height, and the first or last run is a legend when its ink height is between 0.3 and 0.75 of the tallest run and its
+     width is at least 0.5 of the box height (a minus sign, a decimal point or a colon are lower still and stay with the digits). The legend is read as its own line by the
+     ordinary recognizer and kept only at confidence 0.9 or more, else dropped; it is added to the page as a separate block after the display lines;
+  4. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
      halves), and names a line a display line when the identifier gives the `Qseg` class a probability of 0.5 or more;
-  4. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
-  5. picks the turn whose kept lines have the larger sum of confidence times length, counting only lines of two or more characters (a turned-over display reads as stray
+  5. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
+  6. picks the turn whose kept lines have the larger sum of confidence times length, counting only lines of two or more characters (a turned-over display reads as stray
      single characters) unless there are no longer lines.
   The kept blocks are put among the ordinary blocks by their top edge; ordinary lines that were read with less than 0.5 confidence, or lie under a display line (it covers a third of their box) and were read less
   surely, are dropped, which is what becomes of the marks the ordinary reading made of the segments (not on pages with tables or key-value pairs). When the look
