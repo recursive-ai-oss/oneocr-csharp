@@ -113,7 +113,9 @@ def thumbs(cand: Path, out: Path, width: int, ids: list[str], pause: float) -> N
         dest = out / f"{r['id']}.jpg"
         if dest.exists():
             continue
-        url = re.sub(r"/\d+px-", f"/{width}px-", r["thumb"]).replace("thumb.wikimedia.org", "upload.wikimedia.org").split("?")[0]
+        # the standard thumbnail path is built from the original's path, so small originals get a thumbnail too instead of a full download
+        m = re.match(r"(https://upload.wikimedia.org/wikipedia/commons)/(\w/\w\w/)([^/]+)$", r["url"].split("?")[0])
+        url = f"{m[1]}/thumb/{m[2]}{m[3]}/{width}px-{m[3]}" if m else r["url"]
         for k in range(6):
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=90) as resp:
@@ -122,7 +124,7 @@ def thumbs(cand: Path, out: Path, width: int, ids: list[str], pause: float) -> N
             except urllib.error.HTTPError as e:
                 if e.code != 429:  # a missing rendition is skipped, only rate limits are worth waiting for
                     break
-                time.sleep(20 * (k + 1))
+                time.sleep(min(900, int(e.headers.get("Retry-After", "60")) + 5))  # Commons names the wait it wants; honour it
             except Exception:  # noqa: BLE001
                 time.sleep(10)
         time.sleep(pause)
