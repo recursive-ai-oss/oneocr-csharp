@@ -72,7 +72,7 @@ internal static partial class PageReader
             routing = scripts ? routing.Restricted(seen) : routing.LatinOnly();
         }
 
-        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: scripts && routing is not { IsDisplayLook: true }, wholeBoxes: routing is { IsDisplayLook: true });
+        LocatedPage located = DetectorLines.Locate(detector, gray, width, height, pixelPool, resizers, degree, cancellationToken, first, turn, known, scripts: scripts);
         try
         {
             long clock = StageClock.Start();

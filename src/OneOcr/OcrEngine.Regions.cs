@@ -15,7 +15,7 @@ public sealed partial class OcrEngine
     /// </summary>
     /// <param name="image">The image; one frame.</param>
     /// <param name="regions">The parts to read, in image pixels.</param>
-    /// <param name="options">Options applied to every region; null for the engine's <see cref="Options"/>. A region's own hints override <see cref="OcrOptions.Languages"/> and <see cref="OcrOptions.ReadDisplays"/>.</param>
+    /// <param name="options">Options applied to every region; null for the engine's <see cref="Options"/>. A region's own hints override <see cref="OcrOptions.Languages"/>.</param>
     /// <param name="cancellationToken">Cancels between regions and lines.</param>
     /// <returns>One result per region, in order; empty for no regions. A region that reaches beyond the image is read where it lies inside it, a region wholly outside gives an empty result, and a note on the result says so; neither throws.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="image"/>, <paramref name="regions"/> or a region is null.</exception>
@@ -84,7 +84,7 @@ public sealed partial class OcrEngine
         }
 
         Image crop = cut.Crop(image, cancellationToken);
-        OcrOptions use = region is { Languages: null, ReadDisplays: null, DropSpecks: false } ? options : options.WithHints(region.Languages ?? options.Languages, region.ReadDisplays ?? options.ReadDisplays, region.DropSpecks);
+        OcrOptions use = region is { Languages: null, DropSpecks: false } ? options : options.WithHints(region.Languages ?? options.Languages, region.DropSpecks);
         OcrPage read = Ocr(crop, use, cancellationToken);
         OcrPage moved = PageTransform.Apply(read, cut.CropToImage, width, height, []);
         string text = region.SingleLine ? OneLine(moved) : moved.ToText();
@@ -171,7 +171,7 @@ public sealed partial class OcrEngine
             OcrPoint Corner(double u, double v) => frameToPixels.Apply(new OcrPoint(u * chosen.FrameWidth, v));
             var quad = new OcrQuad(Corner(b.Left, b.Top), Corner(b.Right, b.Top), Corner(b.Right, b.Bottom), Corner(b.Left, b.Bottom));
             double heightPixels = Math.Sqrt(Math.Pow(quad.P3.X - quad.P0.X, 2) + Math.Pow(quad.P3.Y - quad.P0.Y, 2));
-            regions.Add(new OcrReadRegion(quad, f.Name) { SingleLine = f.SingleLine, Languages = f.Languages, ReadDisplays = f.ReadDisplays, DropSpecks = true, Margin = Math.Min(1024, f.Margin * heightPixels) });
+            regions.Add(new OcrReadRegion(quad, f.Name) { SingleLine = f.SingleLine, Languages = f.Languages, DropSpecks = true, Margin = Math.Min(1024, f.Margin * heightPixels) });
         }
 
         IReadOnlyList<OcrRegionResult> fields = OcrRegions(image, regions, options, cancellationToken);

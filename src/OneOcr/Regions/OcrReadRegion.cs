@@ -101,9 +101,6 @@ public sealed record OcrReadRegion
     /// <summary>Languages for this region, as <see cref="OcrOptions.Languages"/>; null to use the call's options.</summary>
     public IReadOnlyList<string>? Languages { get; init; }
 
-    /// <summary>Overrides <see cref="OcrOptions.ReadDisplays"/> for this region (set it to read a lone seven-segment readout); null to use the call's options.</summary>
-    public bool? ReadDisplays { get; init; }
-
     private static double Sq(double v) => v * v;
 }
 
