@@ -30,8 +30,15 @@ def load_gray(path: str | Path) -> np.ndarray:
         return np.asarray(im, dtype=np.uint8)
 
 
+def _resize_h(im: np.ndarray, height: int) -> np.ndarray:
+    from PIL import Image
+
+    w = max(8, round(im.shape[1] * height / im.shape[0]))
+    return np.asarray(Image.fromarray(im).resize((w, height), Image.BICUBIC), dtype=np.uint8)
+
+
 class LineSet:
-    def __init__(self, root: str | Path, charset: list[str], limit: int | None = None):
+    def __init__(self, root: str | Path, charset: list[str], limit: int | None = None, height: int | None = None):
         root = Path(root)
         rows = [json.loads(line) for line in (root / "labels.jsonl").read_text(encoding="utf-8").splitlines() if line]
         if limit:
@@ -39,13 +46,24 @@ class LineSet:
         index = {c: i for i, c in enumerate(charset)}
         with ThreadPoolExecutor(16) as ex:
             self.images = list(ex.map(lambda r: load_gray(root / "images" / (r["id"] + ".png")), rows))
+        if height:  # crops cut at another height (the photograph pool is 48 px) come down to the model's input height, as the page reader scales a line
+            self.images = [im if im.shape[0] == height else _resize_h(im, height) for im in self.images]
         self.texts = [r["text"] for r in rows]
         self.ids = [r["id"] for r in rows]
+        self.device = [r.get("device") for r in rows]  # device class of photographed displays, None for sources without one
         self.targets = [[index[c] for c in t] for t in self.texts]
         self.widths = [im.shape[1] for im in self.images]
 
     def __len__(self) -> int:
         return len(self.images)
+
+    def balanced_weights(self, cap: int, other_cap: int) -> list[float]:
+        """Draw weights that cap each device class at `cap` rows' worth of probability mass (rows without a class share `other_cap`), so
+        the classes photographed most often do not dominate and the rarer ones (electric meters, multimeters) keep their whole share."""
+        n: dict = {}
+        for d in self.device:
+            n[d] = n.get(d, 0) + 1
+        return [min(1.0, (other_cap if d is None else cap) / n[d]) for d in self.device]
 
     def batch(self, idx: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
         """uint8 [B, 1, H, Wmax] padded by replicating each image's last column (paper colour); true widths. Use `to_input`."""

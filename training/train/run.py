@@ -168,7 +168,7 @@ def main() -> None:
         elif sc["kind"] == "packed":  # lines already at the input height and already photographed (display scenes): shards read as they are
             ds, sd = ShardedPackSet(sorted(Path(sc["dir"]).glob(sc.get("glob", "*"))), charset), None
         else:
-            ds, sd = LineSet(Path(sc["dir"]), charset), None
+            ds, sd = LineSet(Path(sc["dir"]), charset, height=sc.get("height")), None
         sources.append((sc, ds, sd))
     adaptive = None
     for sc, ds, sd in sources:
@@ -179,7 +179,7 @@ def main() -> None:
     def shards(v: str) -> list[Path]:  # "dir/lines-s*" names packed shards (display scene lines), a plain path is a PNG line set
         return sorted(Path(v).parent.glob(Path(v).name)) if "*" in v else []
 
-    extra_val = {k: ShardedPackSet(shards(v), charset) if "*" in v else LineSet(Path(v), charset) for k, v in cfg.get("extra_val", {}).items()}
+    extra_val = {k: ShardedPackSet(shards(v), charset) if "*" in v else LineSet(Path(v), charset, height=cfg.get("extra_val_height", {}).get(k)) for k, v in cfg.get("extra_val", {}).items()}
     n_extra = sum(sc["per_batch"] for sc, _, _ in sources)
     main_batch = tc["batch"] - n_extra
     gen = torch.Generator(device=dev)
@@ -239,6 +239,8 @@ def main() -> None:
             first = next(json.loads(ln) for ln in lines if '"baseline"' in ln)
             tc["val_baseline"], tc["val_baseline_wer"] = first["baseline"], first.get("baseline_wer", {})
 
+    balanced = {si: ds.balanced_weights(sc["balance"]["cap"], sc["balance"]["other_cap"]) for si, (sc, ds, _) in enumerate(sources, 1) if sc.get("balance")}
+
     def producer(first: int, q: queue.Queue) -> None:
         """Builds batches on a background thread so the GPU is not waiting for numpy."""
         cached_epoch, batches = -1, []
@@ -253,6 +255,8 @@ def main() -> None:
             for si, (sc, ds, _) in enumerate(sources, 1):
                 if adaptive is not None and sc["name"] == adaptive_src:
                     sidx = adaptive.sample(st, sc["per_batch"])
+                elif si in balanced:
+                    sidx = srng.choices(range(len(ds)), balanced[si], k=sc["per_batch"])
                 else:
                     sidx = [srng.randrange(len(ds)) for _ in range(sc["per_batch"])]
                 sx, sw = ds.batch(sidx)
