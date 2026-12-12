@@ -22,7 +22,7 @@ from .seg7_page_score import iou, norm, pool, score_page
 CLASS = {"thermometer": "thermometer", "energy meter": "energy meter", "electricity meter": "energy meter", "glucose meter": "medical", "pulse oximeter": "medical",
          "patient monitor": "medical", "multimeter": "bench instrument", "power supply tester": "bench instrument", "caliper": "bench instrument",
          "clock radio": "clock/watch", "led watch": "clock/watch", "watch": "clock/watch", "kitchen scale": "scale", "calculator": "calculator",
-         "barometer": "weather", "weather station": "weather", "scoreboard": "sign/scoreboard"}  # fmt: skip
+         "barometer": "weather", "clock": "clock/watch", "blood pressure monitor": "medical", "frequency counter": "bench instrument", "thermostat": "weather", "weather station": "weather", "scoreboard": "sign/scoreboard"}  # fmt: skip
 
 
 def hyp_lines(path: Path) -> dict:
