@@ -84,8 +84,8 @@ sources:
     licence_as_found: "AI-generated, used for display training under the owner's decision; the provider's terms on training with outputs are not relied on beyond that decision"
     labels: "the prompt's readout string is the only truth; each cell is kept or dropped as a whole after comparing the rendered digits with it; labels are never edited"
     status: generated
-    counts: "1,110 sheets, 9,930 cells; 7,841 pass the strict keep check, 7,292 get a verified box, 4,424 also agree with our own recognizer (4,181 train / 243 val); the visual keep/drop record is data/display_ai_checked.json"
-    keep_gate: "validated on 90 visually decided cells: the model check alone has 4 false keeps in 73 (5.5%), the full chain (model keep check, verified box, own-recognizer agreement) has 0 false keeps in 36 kept"
+    counts: "1,643 sheets, 14,772 cells (ledger 44.70 USD); 11,659 pass the strict keep check, 10,849 get a verified box (detector pool: 10,240 train / 609 val), 6,627 also agree with our own recognizer and are not blood-pressure lines (recognizer pool: 6,266 train / 361 val); the visual keep/drop record is data/display_ai_checked.json"
+    keep_gate: "validated on 90 visually decided cells: the model check alone has 4 false keeps in 73 (5.5%), the full chain has 0 false keeps in 36 kept; a later spot check of 60 recognizer-pool lines from the hard device classes found 0 false keeps among 24 electric meters and 24 multimeters, and 7 of 12 blood-pressure lines whose display draws slash glyphs that the intended string omits, so blood-pressure readouts are left out of the recognizer pool (they stay in the detector pool)"
     role: train (kept cells only)
     commit_note: sheets and cells are never committed; the generator prompts are reproducible from the seed in gen/display_ai_prompts.py
 

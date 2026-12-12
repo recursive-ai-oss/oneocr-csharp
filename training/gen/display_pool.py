@@ -68,7 +68,9 @@ def main() -> None:
         dev = labels[cid]["device"]
         put_det(ai / "panels/images" / f"{cid}.png", ai / "panels/truth" / f"{cid}.json", split, "ai_generated_photo")
         by_dev["detector"][dev] = by_dev["detector"].get(dev, 0) + 1
-        if agree.get(cid):
+        # blood-pressure readouts are left out of the recognizer: many displays draw slash glyphs between the values, which the intended
+        # string (values separated by a space) does not contain, so the line text would be wrong there
+        if agree.get(cid) and dev != "blood pressure monitor":
             put_rec(labels[cid], ai / "lines/images" / f"{cid}.png", split, "ai_generated_photo")
             by_dev["recognizer"][dev] = by_dev["recognizer"].get(dev, 0) + 1
     if a.yuva:
