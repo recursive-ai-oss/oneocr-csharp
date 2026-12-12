@@ -103,6 +103,21 @@ public static class OcrDiagnosticCodes
     /// <summary>Lines the detector found as vertical were left unread because no installed recognizer reads vertical text.</summary>
     public const string VerticalNotRead = "OCR115";
 
+    /// <summary>A region reaches beyond the image; only the part inside was read.</summary>
+    public const string RegionClipped = "OCR501";
+
+    /// <summary>A region lies wholly outside the image, so nothing was read.</summary>
+    public const string RegionOutside = "OCR502";
+
+    /// <summary>No template reached the set's minimum score on the page, so no template was picked and no field was read.</summary>
+    public const string TemplateNotMatched = "OCR503";
+
+    /// <summary>Two templates of different types scored almost the same; the better was picked.</summary>
+    public const string TemplateAmbiguous = "OCR504";
+
+    /// <summary>The anchor search stopped at its work bound; anchors it had not reached count as not found.</summary>
+    public const string AnchorSearchTruncated = "OCR505";
+
     /// <summary>The extraction model reads the page as another document type than the one asked for.</summary>
     public const string DocumentTypeDiffers = "OCR201";
 

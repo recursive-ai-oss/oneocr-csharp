@@ -29,6 +29,7 @@ internal static class Program
             "lexicon" => LexiconTarget.Run,
             "wordfreq" => WordFreqTarget.Run,
             "pagejson" => PageJsonTarget.Run,
+            "template" => TemplateTarget.Run,
             "review" => ReviewImportTarget.Run,
             "pdf" => PdfTarget.Run,
             "invisible-text" => InvisibleTextTarget.Run,
@@ -242,6 +243,12 @@ internal static class Program
                 File.WriteAllText(Path.Combine(dir, name + ".seed"), body);
             }
 
+            return;
+        }
+
+        if (target == "template")
+        {
+            TemplateTarget.WriteSeeds(dir);
             return;
         }
 

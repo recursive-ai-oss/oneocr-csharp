@@ -11,6 +11,7 @@ Anything else, a timeout (20 s) or an out-of-memory (2 GB heap) is a finding.
 | `docextract` | document-extraction container | parser, builder, featurization, forward pass, assembly |
 | `charlm`, `lexicon`, `wordfreq` | character model, lexicon, word frequency files | beam search with the model; lookups |
 | `pagejson` | `oneocr.page` JSON | parsed pages write back to the same bytes |
+| `template` | `oneocr.template` JSON | parsed template sets write back to the same bytes |
 | `review` | review-import JSON | limits, no control characters |
 | `llm-anthropic`, `llm-openai`, `llm-gemini` | provider response bytes | answer is a bounded JSON object |
 | `llm-schema` | JSON Schema text | per-provider rewrites |
