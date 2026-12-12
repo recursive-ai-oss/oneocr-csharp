@@ -17,7 +17,7 @@ sources:
     licence_as_found: "CC0 1.0 (licence field of the record)"
     labels: "COCO boxes per digit (0-9); decimal point not labelled"
     display_kind: segment LCD
-    status: fetched (script: datasets/fetch_display.py --only yuva_eb; SHA-256 pinned)
+    status: "fetched (script: datasets/fetch_display.py --only yuva_eb; SHA-256 pinned)"
     counts: {photos: 168, readout_lines: 171}
     role: train for detector (minus the held-out photos); eval for the held-out part
     recognizer_lines: none (the point is not labelled)
@@ -37,7 +37,7 @@ sources:
     licence_as_found: "Creative Commons Attribution 4.0 International (record licence field cc-by-4.0)"
     labels: "one digit per image, given by the folder name; no readouts, decimal points, colons or minus signs"
     display_kind: dim LCD meter digits with neighbouring-digit fragments at the crop edges (not verified whether segment or dot-matrix)
-    status: fetched (script: datasets/fetch_display.py --only zenodo_meter_digits; md5 pinned)
+    status: "fetched (script: datasets/fetch_display.py --only zenodo_meter_digits; md5 pinned)"
     counts: {digit_crops: 22286}
     role: train for the recognizer only, as lines built by gen/display_real.py zenodo (3-8 random crops side by side; the text is the folders' digits)
     recognizer_lines: "built on demand, 60,000 by default, tagged src lcd-digit-crops; small share of the mix"
