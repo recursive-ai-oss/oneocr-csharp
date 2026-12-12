@@ -3,9 +3,9 @@
 
     python3 -m gen.display_pool --ai AI_POOL --agree agree.jsonl --yuva YUVA_OUT --zenodo ZEN_OUT --out POOL
 
-Inputs are the converters' outputs (gen.display_real, label.seg7_aiboxes). Generated-photo lines pass only if both the open-weight model's keep
-check (already applied by label.seg7_aiboxes) and our own recognizer's agreement (label.seg7_engine_agree) hold. A generated sheet goes wholly to
-train or to val (5%, by a hash of the sheet id), so crops of one sheet never straddle the split. Output:
+Inputs are the converters' outputs (gen.display_real, label.seg7_aiboxes). Generated-photo lines pass only if both the open-weight
+model's keep check (already applied by label.seg7_aiboxes) and our own recognizer's agreement (label.seg7_engine_agree) hold. A generated
+sheet goes wholly to train or to val (5%, by a hash of the sheet id), so crops of one sheet never straddle the split. Output:
 
     POOL/detector/{train,val}/{images,truth}      display-panel format (train.detect_data.load_display_records)
     POOL/recognizer/{train,val}/{images,labels.jsonl}   48 px grey line crops
@@ -74,7 +74,9 @@ def main() -> None:
         z = Path(a.zenodo)
         for r in map(json.loads, (z / "labels.jsonl").read_text().splitlines()):
             if r:
-                put_rec(r | {"vis": r["text"]}, z / "images" / f"{r['id']}.png", "val" if is_val(r["id"]) else "train", "zenodo_meter_digits")
+                put_rec(
+                    r | {"vis": r["text"]}, z / "images" / f"{r['id']}.png", "val" if is_val(r["id"]) else "train", "zenodo_meter_digits"
+                )
     for split, rows in rec_rows.items():
         d = out / "recognizer" / split
         d.mkdir(parents=True, exist_ok=True)
