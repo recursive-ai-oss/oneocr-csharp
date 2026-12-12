@@ -20,6 +20,7 @@ import html
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -118,8 +119,12 @@ def thumbs(cand: Path, out: Path, width: int, ids: list[str], pause: float) -> N
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=90) as resp:
                     dest.write_bytes(resp.read())
                 break
+            except urllib.error.HTTPError as e:
+                if e.code != 429:  # a missing rendition is skipped, only rate limits are worth waiting for
+                    break
+                time.sleep(20 * (k + 1))
             except Exception:  # noqa: BLE001
-                time.sleep(30 * (k + 1))
+                time.sleep(10)
         time.sleep(pause)
 
 
