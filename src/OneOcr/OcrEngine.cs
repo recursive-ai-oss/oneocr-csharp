@@ -1003,7 +1003,7 @@ public sealed class OcrEngine
             }
 
             if (readDisplays && _recognizer.DisplayRecognizer is { } displayReader && _recognizer.DisplayDetector is { } displayFinder && DisplayIdentifier() is { } displayIdentifier
-                && finished.Words.Count <= DisplayLines.MaxOrdinaryWords && PageAngleSearch.IsWeak(finished, out _))
+                && finished.Words.Count <= DisplayLines.MaxOrdinaryWords && (finished.Words.Count <= DisplayLines.SparseWords || PageAngleSearch.IsWeak(finished, out _)))
             {
                 // A page the ordinary reading is unsure of, and that it found little on, may hold a segmented display, whose lines the ordinary detector does not find: look for them with the detector
                 // tuned for displays. A page where none is found is left as it was, and one where some are skips the angle search and the unread rule, which would
@@ -1063,13 +1063,22 @@ public sealed class OcrEngine
         bool orient, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken)
     {
         finder = new MultiScaleDetector(finder, DisplayLines.CanvasFactors);
+        DisplayRowMerger? merger = null;
+        if (DisplayLines.JoinRows)
+        {
+            finder = merger = new DisplayRowMerger(finder);
+        }
+
         var cutter = new LegendCutter(finder);
         PageDetection look = finder.Detect(gray.AsSpan(0, checked(width * height)), width, height, _pixels, _resizers, degree, cancellationToken);
         int quarter = orient && look.OrientationConfidence >= DisplayLines.TurnConfidence ? look.Quarter : 0;
-        int[] turns = quarter == 0 ? [0] : [quarter, (quarter + 2) & 3];
+        // The head is trained on text and takes a large display on a plain panel for a page lying on its side (an upright clock photographed squarely came out as a quarter turn),
+        // so the page as it stands is read as well; the turn that reads best is kept.
+        int[] turns = quarter == 0 ? [0] : (quarter & 1) == 0 ? [0, quarter] : [0, quarter, (quarter + 2) & 3];
         DisplayLines.Trace?.Invoke($"look quarter {look.Quarter} ({look.OrientationConfidence:F2}) lines {look.Lines.Count} -> turns {string.Join(",", turns)}");
         OcrPage? best = null;
         double bestScore = 0;
+        int bestTurn = -1;
         foreach (int turn in turns)
         {
             var evidence = new OrientationEvidence();
@@ -1088,6 +1097,11 @@ public sealed class OcrEngine
                 OcrPage page = PageReader.Read(
                     _recognizer, _limits, _pixels, _masks, _resizers, cutter, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
                     null, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, ScriptRouting.ForDisplays(_recognizer, display, identifier is LineScriptIdentifier line ? new DisplayCandidateIdentifier(line) : identifier));
+                if (merger is not null)
+                {
+                    page = DisplayLines.ResolveUnions(page, merger.Unions);
+                }
+
                 OcrPage finishedPage = prepared.Finish(page);
                 if (DisplayLines.Trace is { } trace)
                 {
@@ -1101,10 +1115,13 @@ public sealed class OcrEngine
                 }
 
                 OcrPage? kept = DisplayLines.Keep(finishedPage);
-                if (kept is not null && DisplayLines.Score(kept) is double score && score > bestScore)
+                // A seven-segment readout turned half way often reads as another valid readout (6-11 and 11-9), so the page as it stands keeps the reading unless a turn is clearly surer.
+                DisplayLines.Trace?.Invoke(FormattableString.Invariant($"turn {turn}: score {(kept is null ? 0 : DisplayLines.Score(kept)):F2}"));
+                if (kept is not null && DisplayLines.Score(kept) is double score && score > bestScore * (bestTurn == 0 && turn != 0 ? DisplayLines.TurnMargin : 1))
                 {
                     best = kept;
                     bestScore = score;
+                    bestTurn = turn;
                     if (cutter.Legends.Count > 0)
                     {
                         // What was printed beside the digits is read as ordinary text, and kept when it is read with confidence.

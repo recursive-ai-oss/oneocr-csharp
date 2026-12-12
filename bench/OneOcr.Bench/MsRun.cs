@@ -67,6 +67,33 @@ internal static class MsRun
             OneOcr.Layout.DetectorLines.WholeBoxMargin = double.Parse(displayMargin, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("joinrows", out string? joinRows))
+        {
+            // --joinrows off | GAP:OVERLAP:HEIGHTSHARE:MINHEIGHT: the join of boxes of one display reading (on unless off).
+            if (joinRows == "off")
+            {
+                OneOcr.Layout.DisplayLines.JoinRows = false;
+            }
+            else
+            {
+                double[] p = [.. joinRows.Split(':').Select(static t => double.Parse(t, CultureInfo.InvariantCulture))];
+                OneOcr.Layout.DisplayRowMerger.MaxGap = p[0];
+                OneOcr.Layout.DisplayRowMerger.MinOverlap = p[1];
+                OneOcr.Layout.DisplayRowMerger.MinHeightShare = p[2];
+                OneOcr.Layout.DisplayRowMerger.MinHeight = p[3];
+            }
+        }
+
+        if (o.TryGetValue("turnmargin", out string? turnMargin))
+        {
+            OneOcr.Layout.DisplayLines.TurnMargin = double.Parse(turnMargin, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("displaysparse", out string? sparse))
+        {
+            OneOcr.Layout.DisplayLines.SparseWords = int.Parse(sparse, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("displayminlen", out string? minLen))
         {
             OneOcr.Layout.DisplayLines.MinLineLength = int.Parse(minLen, CultureInfo.InvariantCulture);

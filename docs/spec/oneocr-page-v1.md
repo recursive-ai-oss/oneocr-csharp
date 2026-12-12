@@ -787,23 +787,32 @@ digit) look nothing like print, so a line of it needs a model of its own. The sc
   identifier, a script identifier with a class labelled `Qseg`. `OcrEngine.LoadBundled` gives them to the engine when all three are embedded; `WithRecognizer` with a container
   that declares `Qseg` fills the recognizer slot and `WithDisplayDetector` the detector slot. The identifier that routes ordinary pages is not the display identifier and does
   not know the class. None of the three takes part in the ordinary reading of a page: a page the display look does not run on is read exactly as by an engine without them.
-- **The display look.** Only a page whose ordinary reading is unsure (the weak-page test of the unread rule) and holds at most 40 words (a panel shows a few values; the
-  columns of figures on a poor scan of a document look like a display to the identifier) is given a look, and only when `ReadDisplays` is on and the
-  engine has the display pieces. The look:
+- **The display look.** Only a page that holds at most 40 words (a panel shows a few values; the columns of figures on a poor scan of a document look like a display to
+  the identifier) and whose ordinary reading is either unsure (the weak-page test of the unread rule) or holds at most 12 words is given a look, and only when `ReadDisplays` is on and the
+  engine has the display pieces. The second test is for a panel whose printed labels (`Date:`, `Temp:`) the ordinary reading is sure of while it finds none of the digits; a look on a page that
+  empty can only add lines the identifier and the display recognizer both confirm. The look:
   1. detects lines with the display detector on the page and on the page centred in a canvas twice its size (the network always scales a page to the same long side, so
      the large digits of a display that fills a photograph are found only at the second scale); lines of the canvas pass that overlap a line found on the page by a third
      or more are dropped;
-  2. takes the quarter turn from the detector's orientation head when it is at least 0.5 sure, and tries both that turn and its opposite (the head is trained on text and
-     is right about the axis of a display but not about its direction); with no turn it tries the page as it is;
-  3. cuts a printed legend off the end (or start) of each detected line, since the detector boxes `12:00 AM` as one line: in the box, ink is split into runs wherever the
+  2. joins the boxes of one reading: the digits of a large panel are far taller than the text the detector learned, and a readout comes back in parts (a box for each pair of
+     digits, a box with only the top half of a digit, a lone point). Boxes at least 24 pixels tall, of which the shorter is at least 0.35 of the taller, that overlap on a row by at
+     least half of the shorter box and lie at most 0.6 of the taller box's height apart are grouped left to right, a box joining the first group it fits (tested against the group's union)
+     unless the union would be more than 1.3 times as tall as its tallest member. The union of a group of two or more boxes is added as a further candidate line when it is at
+     least 1.25 times the area of the largest member; the parts stay. After reading, a union read with confidence 0.85 or more replaces the lines of which 60 % or more lies inside it;
+     a union read less surely is dropped, and the parts stand as they were read;
+  3. takes the quarter turn from the detector's orientation head when it is at least 0.5 sure, and tries the page as it is, that turn and its opposite (the head is trained on text and
+     is right about the axis of a display but not about its direction, and takes a large display on a plain panel for a page lying on its side); with no turn it tries the page as it is;
+  4. cuts a printed legend off the end (or start) of each detected line, since the detector boxes `12:00 AM` as one line: in the box, ink is split into runs wherever the
      columns are empty for at least 0.08 of the box height, and the first or last run is a legend when its ink height is between 0.3 and 0.75 of the tallest run and its
      width is at least 0.5 of the box height (a minus sign, a decimal point or a colon are lower still and stay with the digits). The legend is read as its own line by the
      ordinary recognizer and kept only at confidence 0.9 or more, else dropped; it is added to the page as a separate block after the display lines;
-  4. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
+  5. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
      halves), and names a line a display line when the identifier gives the `Qseg` class a probability of 0.5 or more;
-  5. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
-  6. picks the turn whose kept lines have the larger sum of confidence times length, counting only lines of two or more characters (a turned-over display reads as stray
-     single characters) unless there are no longer lines.
+  6. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
+  7. picks the turn whose kept lines have the larger score: for each line of two or more characters (a turned-over display reads as stray single characters; all lines count only
+     when there is no longer one), its characters counted as 1 for a digit or symbol, 0.25 for a letter and 0 for a space, times the square of its confidence (a display shows digits, and
+     turned half way a 7 reads as an L; a line the recognizer was unsure of is as likely a speck as a reading), summed over lines. The page as it stands is tried first and a turn replaces it
+     only by a larger score.
   The kept blocks are put among the ordinary blocks by their top edge; ordinary lines that were read with less than 0.5 confidence, or lie under a display line (it covers a third of their box) and were read less
   surely, are dropped, which is what becomes of the marks the ordinary reading made of the segments (not on pages with tables or key-value pairs). When the look
   finds a display, the angle search and the unread rule are skipped for the page; otherwise the page keeps the ordinary reading.

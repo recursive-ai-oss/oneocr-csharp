@@ -32,6 +32,18 @@ internal static class DisplayLines
     /// </summary>
     internal static int MaxOrdinaryWords = 40;
 
+    /// <summary>
+    /// A page with no more words than this is given the display look even when the ordinary reading is sure of them: a panel's printed labels (<c>Date:</c>, <c>Temp:</c>) read with
+    /// confidence while its large digits go unfound. A display line is kept only when the identifier and the display recognizer confirm it, so a page this empty loses nothing but time.
+    /// </summary>
+    internal static int SparseWords = 12;
+
+    /// <summary>How many times surer, by <see cref="Score"/>, a reading of a turned page must be than the reading of the page as it stands to replace it.</summary>
+    internal static double TurnMargin = 1.0;
+
+    /// <summary>Whether the boxes of one reading that the detector cut apart are joined before the lines are read (see <see cref="DisplayRowMerger"/>).</summary>
+    internal static bool JoinRows = true;
+
     /// <summary>The confidence under which an ordinary line on a page that holds a display is dropped.</summary>
     internal const double JunkConfidence = 0.5;
 
@@ -43,6 +55,104 @@ internal static class DisplayLines
 
     /// <summary>The share of an ordinary line's box a display line must cover for the display reading to replace it.</summary>
     internal static double ReplaceShare = 0.3;
+
+    /// <summary>The confidence a reading of a union of boxes needs to replace the readings of the boxes it joins.</summary>
+    internal static double UnionConfidence = 0.85;
+
+    /// <summary>
+    /// Decides between the reading of each union of boxes (see <see cref="DisplayRowMerger"/>) and the readings of the boxes it joins. A union read with confidence at least
+    /// <see cref="UnionConfidence"/> replaces the lines that lie in it; a union read less surely is dropped, which leaves the parts as they were read.
+    /// </summary>
+    public static OcrPage ResolveUnions(OcrPage page, List<(double Left, double Top, double Right, double Bottom)> unions)
+    {
+        if (unions.Count == 0)
+        {
+            return page;
+        }
+
+        var lines = new List<OcrLine>();
+        foreach (OcrBlock b in page.Blocks)
+        {
+            lines.AddRange(b.Lines);
+        }
+
+        var drop = new HashSet<OcrLine>(ReferenceEqualityComparer.Instance);
+        foreach (var u in unions)
+        {
+            OcrLine? read = null;
+            double best = 0;
+            foreach (OcrLine l in lines)
+            {
+                double share = Overlap(l.Box.Left, l.Box.Top, l.Box.Right, l.Box.Bottom, u.Left, u.Top, u.Right, u.Bottom);
+                double area = (l.Box.Right - l.Box.Left) * (l.Box.Bottom - l.Box.Top), cover = (u.Right - u.Left) * (u.Bottom - u.Top);
+                double iou = area + cover - share <= 0 ? 0 : share / (area + cover - share);
+                if (iou > best)
+                {
+                    best = iou;
+                    read = l;
+                }
+            }
+
+            if (read is null || best < 0.5)
+            {
+                continue;
+            }
+
+            Trace?.Invoke(FormattableString.Invariant($"  union {u.Left:F0},{u.Top:F0} read '{read.Text}' conf {read.Confidence:F2}"));
+            if (read.Confidence < UnionConfidence)
+            {
+                drop.Add(read);
+                continue;
+            }
+
+            foreach (OcrLine l in lines)
+            {
+                if (l == read || drop.Contains(l))
+                {
+                    continue;
+                }
+
+                double area = (l.Box.Right - l.Box.Left) * (l.Box.Bottom - l.Box.Top);
+                if (area > 0 && Overlap(l.Box.Left, l.Box.Top, l.Box.Right, l.Box.Bottom, read.Box.Left, read.Box.Top, read.Box.Right, read.Box.Bottom) / area >= 0.6)
+                {
+                    drop.Add(l);
+                }
+            }
+        }
+
+        if (drop.Count == 0)
+        {
+            return page;
+        }
+
+        var blocks = new List<OcrBlock>();
+        foreach (OcrBlock b in page.Blocks)
+        {
+            List<OcrLine> keep = [.. b.Lines.Where(l => !drop.Contains(l))];
+            if (keep.Count == b.Lines.Count)
+            {
+                blocks.Add(b);
+            }
+            else if (keep.Count > 0)
+            {
+                OcrBox box = keep[0].Box;
+                foreach (OcrLine l in keep)
+                {
+                    box = OcrBox.Union(box, l.Box);
+                }
+
+                blocks.Add(b with { Lines = keep, Box = box });
+            }
+        }
+
+        return new OcrPage(page.Index, page.Width, page.Height, page.UnitsPerInch, blocks, page.Regions, page.Tables, page.KeyValues, page.Diagnostics, page.ToPdf, page.Orientation, page.SkewDegrees, page.VerticalUnitsPerInch);
+    }
+
+    private static double Overlap(double l1, double t1, double r1, double b1, double l2, double t2, double r2, double b2)
+    {
+        double w = Math.Min(r1, r2) - Math.Max(l1, l2), h = Math.Min(b1, b2) - Math.Max(t1, t2);
+        return w > 0 && h > 0 ? w * h : 0;
+    }
 
     /// <summary>The blocks of <paramref name="page"/> every line of which is a confident, substantial reading of a display; null when none is.</summary>
     public static OcrPage? Keep(OcrPage page)
@@ -76,15 +186,16 @@ internal static class DisplayLines
         {
             foreach (OcrLine line in block.Lines)
             {
-                // A display shows mostly digits; a letter counts for half, which settles a display read upside down (7-segment 5, 2, 0 and 8 turn into digits,
-                // and the rest into letters).
+                // A display shows digits and a few symbols; a letter counts for a quarter, which settles a display read upside down (7-segment 5, 2, 0 and 8 turn
+                // into digits, 7 and 4 into letters), and spaces count for nothing. Confidence counts twice: a line the display recognizer was unsure of is as likely
+                // a speck as a reading.
                 double v = 0;
                 foreach (char c in line.Text)
                 {
-                    v += char.IsLetter(c) ? 0.5 : 1;
+                    v += char.IsLetter(c) ? 0.25 : char.IsWhiteSpace(c) ? 0 : 1;
                 }
 
-                v *= line.Confidence;
+                v *= line.Confidence * line.Confidence;
                 any += v;
                 if (line.Text.Length >= 2)
                 {
@@ -249,6 +360,114 @@ internal sealed class MultiScaleDetector(IPageDetector inner, int[] canvasFactor
         }
 
         return false;
+    }
+}
+
+/// <summary>
+/// A detector that joins the pieces of one display reading that the detector boxed apart. The digits of a large panel are far taller than the text the detector learned, and
+/// a readout comes back in parts: a box for each pair of digits, one that holds only the top half of a digit, a lone decimal point. A seven-segment <c>1</c> also leaves a digit
+/// cell empty on its left, so the gap inside a number can be as wide as a digit. Boxes of similar height that overlap on a row, with a gap of at most <see cref="MaxGap"/> of the
+/// taller one, are replaced by their union; marks much smaller than the digits are not linked but fall inside the union when they lie between its parts.
+/// </summary>
+internal sealed class DisplayRowMerger(IPageDetector inner) : IPageDetector
+{
+    /// <summary>The widest gap between two boxes of one reading, in heights of the taller box.</summary>
+    internal static double MaxGap = 0.6;
+
+    /// <summary>The share of the shorter box's height that two boxes of one reading must overlap on, vertically.</summary>
+    internal static double MinOverlap = 0.5;
+
+    /// <summary>The least height, as a share of the taller box, a box needs to be joined: smaller marks are decimal points, colons and specks.</summary>
+    internal static double MinHeightShare = 0.35;
+
+    /// <summary>The smallest box height, in pixels, that is joined; below it a box is text of an ordinary size, which the page's own reading already finds.</summary>
+    internal static double MinHeight = 24;
+
+    /// <summary>The unions of boxes found by the last <see cref="Detect"/>, as the boxes they were added with (left, top, right, bottom).</summary>
+    internal List<(double Left, double Top, double Right, double Bottom)> Unions { get; } = [];
+
+    /// <summary>The least area of a union, as a multiple of its largest member's, for it to be a second candidate.</summary>
+    internal static double MinAdded = 1.25;
+
+    /// <summary>The tallest a union of boxes may be, as a multiple of its tallest member: a reading is one row, and boxes that chain across rows are not.</summary>
+    internal static double MaxGrowth = 1.3;
+
+    public PageDetection Detect(
+        ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    {
+        PageDetection found = inner.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
+        Unions.Clear();
+        List<DetectedLine> lines = found.Lines;
+        var order = new List<int>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            order.Add(i);
+        }
+
+        // Left to right, each box joins the first row it fits, tested against the row's union so far.
+        order.Sort((x, y) => lines[x].Left.CompareTo(lines[y].Left));
+        var rows = new List<(double Left, double Top, double Right, double Bottom, double Tallest, float Score, List<int> Members)>();
+        foreach (int i in order)
+        {
+            DetectedLine l = lines[i];
+            double h = l.Bottom - l.Top;
+            bool joined = false;
+            if (!l.Vertical && h >= MinHeight)
+            {
+                for (int r = 0; r < rows.Count && !joined; r++)
+                {
+                    var row = rows[r];
+                    double rowHeight = row.Bottom - row.Top, tall = Math.Max(rowHeight, h), small = Math.Min(rowHeight, h);
+                    double overlap = Math.Min(row.Bottom, l.Bottom) - Math.Max(row.Top, l.Top);
+                    double gap = l.Left - row.Right;
+                    double top = Math.Min(row.Top, l.Top), bottom = Math.Max(row.Bottom, l.Bottom);
+                    if (small >= MinHeightShare * tall && overlap >= MinOverlap * small && gap <= MaxGap * tall && bottom - top <= MaxGrowth * Math.Max(row.Tallest, h))
+                    {
+                        row.Members.Add(i);
+                        rows[r] = (row.Left, top, Math.Max(row.Right, l.Right), bottom, Math.Max(row.Tallest, h), Math.Max(row.Score, l.Score), row.Members);
+                        joined = true;
+                    }
+                }
+            }
+
+            if (!joined)
+            {
+                rows.Add((l.Left, l.Top, l.Right, l.Bottom, h, l.Score, [i]));
+            }
+        }
+
+        if (rows.All(static r => r.Members.Count < 2))
+        {
+            return found;
+        }
+
+        // The parts stay: a union is only a second candidate, and the reading decides between them (see DisplayLines.ResolveUnions).
+        var merged = new List<DetectedLine>(lines);
+        foreach (var row in rows)
+        {
+            if (row.Members.Count < 2)
+            {
+                continue;
+            }
+
+            double largest = 0;
+            foreach (int k in row.Members)
+            {
+                largest = Math.Max(largest, (lines[k].Right - lines[k].Left) * (lines[k].Bottom - lines[k].Top));
+            }
+
+            if ((row.Right - row.Left) * (row.Bottom - row.Top) < MinAdded * largest)
+            {
+                // The union is the largest box and a little more: nothing to decide.
+                continue;
+            }
+
+            DisplayLines.Trace?.Invoke(FormattableString.Invariant($"  union of {row.Members.Count} boxes {row.Left:F0},{row.Top:F0},{row.Right:F0},{row.Bottom:F0}"));
+            Unions.Add((row.Left, row.Top, row.Right, row.Bottom));
+            merged.Add(new DetectedLine(row.Left, row.Top, row.Right, row.Bottom, row.Score));
+        }
+
+        return found.WithLines(merged);
     }
 }
 

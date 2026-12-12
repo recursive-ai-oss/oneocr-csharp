@@ -101,16 +101,42 @@ public class DisplayRoutingTests
     }
 
     [Fact]
-    public void APageTheOrdinaryReadingIsSureOfIsNotLookedAtForDisplays()
+    public void ASparsePageTheOrdinaryReadingIsSureOfIsLookedAtForDisplays()
     {
-        // One Latin line read with confidence: the page is not weak, so no display look runs and the page is what the Latin recognizer made of it.
+        // One Latin line read with confidence: the page is not weak, but it holds a handful of words, as a panel does whose printed labels are read while its digits are not.
         Stripes.Stand latin = Latin(), display = Display();
         byte[] px = Stripes.White(600, 200);
         int e1 = Stripes.Row(px, 600, 100, 40, Stripes.Spaced(Levels(latin, "a", "b", "c")));
         int e2 = Stripes.Row(px, 600, 100, 110, Stripes.Spaced(Levels(display, "3", "6", ".", "0")));
         PageDetection detection = Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 110, e2 - 100, Stripes.Ink));
 
-        Assert.Equal("abc", Engine(latin, detection, display).Ocr(Stripes.PageImage(px, 600, 200), Stripes.Options()).ToText());
+        Assert.Equal("abc\n36.0", Engine(latin, detection, display).Ocr(Stripes.PageImage(px, 600, 200), Stripes.Options()).ToText());
+    }
+
+    [Fact]
+    public void APageOfManyWordsTheOrdinaryReadingIsSureOfIsNotLookedAtForDisplays()
+    {
+        // A line of 13 Latin words read with confidence: no display look runs, and the page is what the Latin recognizer made of it.
+        Stripes.Stand latin = Latin(), display = Display();
+        var word = new[] { "a", "b", "c" };
+        var chars = new List<string>();
+        for (int i = 0; i < 13; i++)
+        {
+            chars.AddRange(word);
+            if (i < 12)
+            {
+                chars.Add(" ");
+            }
+        }
+
+        byte[] px = Stripes.White(1800, 200);
+        int e1 = Stripes.Row(px, 1800, 100, 40, Stripes.Spaced(Levels(latin, [.. chars])));
+        int e2 = Stripes.Row(px, 1800, 100, 110, Stripes.Spaced(Levels(display, "3", "6", ".", "0")));
+        PageDetection detection = Stripes.Detection(Stripes.Around(100, 40, e1 - 100, Stripes.Ink), Stripes.Around(100, 110, e2 - 100, Stripes.Ink));
+
+        string read = Engine(latin, detection, display).Ocr(Stripes.PageImage(px, 1800, 200), Stripes.Options()).ToText();
+        Assert.StartsWith("abc abc", read, StringComparison.Ordinal);
+        Assert.DoesNotContain("36.0", read, StringComparison.Ordinal);
     }
 
     [Fact]
