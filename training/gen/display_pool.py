@@ -37,6 +37,7 @@ def main() -> None:
     a = ap.parse_args()
     out = Path(a.out)
     counts: dict = {"detector": {}, "recognizer": {}}
+    by_dev: dict = {"detector": {}, "recognizer": {}}
 
     def put_det(src_img: Path, src_truth: Path, split: str, source: str):
         d = out / "detector" / split
@@ -60,12 +61,16 @@ def main() -> None:
     agree = {r["id"]: r["agree"] for r in map(json.loads, Path(a.agree).read_text().splitlines()) if r}
     ai = Path(a.ai)
     labels = {r["id"]: r for r in map(json.loads, (ai / "lines/labels.jsonl").read_text().splitlines()) if r}
-    for cid, ok in sorted(agree.items()):
-        if not ok or cid not in labels:
-            continue
+    # detector: every cell that passed the keep check and the verified box (a wrong digit does not hurt a box);
+    # recognizer: only cells that also agree with our own recognizer
+    for cid in sorted(labels):
         split = "val" if is_val(cid.split("-")[1]) else "train"
+        dev = labels[cid]["device"]
         put_det(ai / "panels/images" / f"{cid}.png", ai / "panels/truth" / f"{cid}.json", split, "ai_generated_photo")
-        put_rec(labels[cid], ai / "lines/images" / f"{cid}.png", split, "ai_generated_photo")
+        by_dev["detector"][dev] = by_dev["detector"].get(dev, 0) + 1
+        if agree.get(cid):
+            put_rec(labels[cid], ai / "lines/images" / f"{cid}.png", split, "ai_generated_photo")
+            by_dev["recognizer"][dev] = by_dev["recognizer"].get(dev, 0) + 1
     if a.yuva:
         for split in ("train", "val"):
             for t in sorted((Path(a.yuva) / split / "truth").glob("*.json")):
@@ -81,6 +86,7 @@ def main() -> None:
         d = out / "recognizer" / split
         d.mkdir(parents=True, exist_ok=True)
         (d / "labels.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    counts["ai_by_device_class"] = by_dev
     (out / "pool.json").write_text(json.dumps(counts, indent=1))
     print(json.dumps(counts))
 
