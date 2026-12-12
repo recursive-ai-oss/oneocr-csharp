@@ -470,6 +470,22 @@ if (scripted.WithInstalledRecognizers(System.IO.Path.Combine(System.IO.Path.GetT
     return 1;
 }
 
+// Regions and templates: a region reads as its crop alone does, in image coordinates; a template document round-trips and is picked by its anchors or not at all.
+OneOcr.OcrReadRegion part = new(new OneOcr.OcrBox(50, 40, 400, 200), "part");
+OneOcr.OcrRegionResult regionResult = engine.OcrRegions(page, [part])[0];
+if (regionResult.Text != engine.Ocr(page.Crop(50, 40, 350, 160)).ToText() || regionResult.Page.Width != 600 || (await page.OcrRegionsAsync(engine, [part]))[0].Text != regionResult.Text)
+{
+    Console.Error.WriteLine("region read differs from the crop");
+    return 1;
+}
+
+OneOcr.OcrTemplateSet templates = OneOcr.OcrTemplateSet.Parse("{\"format\":\"oneocr.template\",\"version\":1,\"templates\":[{\"type\":\"t\",\"name\":\"n\",\"anchors\":[{\"text\":\"NOWHERE ON THIS PAGE\",\"box\":[0.1,0.1,0.5,0.2]}],\"fields\":[{\"name\":\"a\",\"box\":[0.1,0.1,0.5,0.5]}]}]}");
+if (OneOcr.OcrTemplateSet.Parse(templates.ToJson()).ToJson() != templates.ToJson() || engine.ReadTemplate(page, templates).IsMatch)
+{
+    Console.Error.WriteLine("template document or match differs");
+    return 1;
+}
+
 return 0;
 
 internal sealed record SmokeForm(string? Total);

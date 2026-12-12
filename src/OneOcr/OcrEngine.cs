@@ -15,7 +15,7 @@ namespace OneOcr;
 /// Reads text from images with a loaded recognition model. Immutable and thread-safe; create one and share it.
 /// Output is bit-identical on every supported CPU path and at every degree of parallelism.
 /// </summary>
-public sealed class OcrEngine
+public sealed partial class OcrEngine
 {
     private readonly LineRecognizer _recognizer;
     private readonly OcrLimits _limits;

@@ -147,6 +147,17 @@ public sealed class OcrOptions
                 FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, ReadDisplays = ReadDisplays, JunkTuning = JunkTuning,
             };
 
+    // The same options with the language hint and the display switch of one region.
+    internal OcrOptions WithHints(IReadOnlyList<string>? languages, bool readDisplays, bool dropSpecks) =>
+        new()
+        {
+            Dpi = Dpi, VerticalDpi = VerticalDpi, MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
+            Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
+            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages, ReadDisplays = readDisplays,
+            // One confident line is reference enough for a field cut from a form.
+            JunkTuning = dropSpecks ? (JunkTuning ?? new global::OneOcr.Layout.JunkParameters()) with { MinAnchorLines = 1 } : JunkTuning,
+        };
+
     internal void Validate()
     {
         if (Dpi is double d && (!double.IsFinite(d) || d <= 0))

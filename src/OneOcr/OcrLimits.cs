@@ -176,4 +176,22 @@ public sealed class OcrLimits
 
     /// <summary>Longest corrected line of text in a review-import file, in UTF-16 code units. Default 1,024.</summary>
     public int MaxReviewTextLength { get; init; } = 1024;
+
+    /// <summary>Most regions in one <see cref="OcrEngine.OcrRegions(OneImage.Image, IEnumerable{OcrReadRegion}, OcrOptions?, CancellationToken)"/> call. Checked before any region is read. Default 1,024.</summary>
+    public int MaxRegionsPerCall { get; init; } = 1024;
+
+    /// <summary>Most bytes of a template file. Checked before the file is read. Default 4 MiB.</summary>
+    public long MaxTemplateJsonBytes { get; init; } = 4L * 1024 * 1024;
+
+    /// <summary>Most templates in one template set. Default 256.</summary>
+    public int MaxTemplatesPerSet { get; init; } = 256;
+
+    /// <summary>Most fields in one template. Default 256.</summary>
+    public int MaxTemplateFields { get; init; } = 256;
+
+    /// <summary>Most anchors in one template. Default 32.</summary>
+    public int MaxTemplateAnchors { get; init; } = 32;
+
+    /// <summary>Longest name or anchor text in a template, in UTF-16 code units. Default 128.</summary>
+    public int MaxTemplateTextLength { get; init; } = 128;
 }
