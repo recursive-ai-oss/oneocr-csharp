@@ -9,7 +9,7 @@ charset: data/charset-v1.txt
 fonts: data/fonts.yaml
 sets:
   # replay of the production mix (same text recipes and degradation sides as the earlier line sets, smaller)
-  train: { n: 500000, fonts: train, books: train, degrade: train, degrade_from: configs/lines-v4.yaml }
+  train: { n: 250000, fonts: train, books: train, degrade: train, degrade_from: configs/lines-v4.yaml }
   val: { n: 3000, fonts: train, books: heldout, degrade: train, degrade_from: configs/lines-v4.yaml }
   eval: { n: 5000, fonts: heldout, books: heldout, degrade: heldout, degrade_from: configs/lines-v4.yaml }
   rep_train: { n: 40000, fonts: train, books: train, degrade: adapt, degrade_from: configs/lines-v6.yaml, mix: { figures: 0.30, receipt: 0.12, numbers: 0.08, codes: 0.08, book: 0.25, pseudo: 0.05, rare: 0.04 } }

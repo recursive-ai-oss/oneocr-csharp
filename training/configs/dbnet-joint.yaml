@@ -7,6 +7,7 @@
 # web pages; nothing else. Real display photographs are not in this mix (see the display eval notes); add them as a `display_real` source once
 # their licence and truth are settled.
 #   ONEOCR_DISPLAY_SCENES  gen.seg7_joint scenes output with train/ and val/ (images, truth)
+#   ONEOCR_DISPLAY_POOL    photograph pool (detector/ and recognizer/), shared, not copied
 #   ONEOCR_DEVICE_PAGES    pages generated with configs/pages-devices.yaml (device photos inside documents), train/ and val/
 name: dbnet-joint
 seed: 190
@@ -27,6 +28,10 @@ sources:
      label_source: "DOM line boxes of public-domain US federal web pages rendered in Chromium (train sites only); unverified DOM lines ignored"}
   - {name: display_scene, weight: 0.15, rot_p: 0.4, marks_p: 0.1, dir: "${ONEOCR_DISPLAY_SCENES}",
      label_source: "exact-truth synthetic device scenes (gen.seg7_scene: displayed and printed text, window and icons are the generator's inputs)"}
+  # photographs of device displays (AI-generated device photos with their intended readouts, CC0 meter photos) from the pool built beside this run:
+  # a directory with train/ and val/ (images, truth) in the layout of the scene source. Set `enabled: false` to leave it out.
+  - {name: display_pool, enabled: true, weight: 0.04, rot_p: 0.4, marks_p: 0.1, dir: "${ONEOCR_DISPLAY_POOL}/detector",
+     label_source: "device photos: generated images checked against the readout they were asked to show (box labels from the generator's own text placement where known), and CC0 photographs with box labels"}
   - {name: pages_devices, weight: 0.05, display_flag: 1, dir: "${ONEOCR_DEVICE_PAGES}", cache: "${ONEOCR_HOME}/cache/pages-devices-{split}.json",
      label_source: "exact-truth synthetic pages with device photos placed in figures (pages/devices.py; browser layout geometry plus the scene truth)"}
 loss: {prob: 1.0, binary: 1.0, thresh: 10.0, layout_bce: 1.0, layout_dice: 2.0, orient: 0.3}

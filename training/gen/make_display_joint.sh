@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 N_SCENES=${N_SCENES:-30000} N_SCENES_VAL=${N_SCENES_VAL:-1000}
 N_LINES_TRAIN=${N_LINES_TRAIN:-400000} N_LINES_DP=${N_LINES_DP:-200000} N_LINES_EP=${N_LINES_EP:-200000} N_LINES_VAL=${N_LINES_VAL:-6000}
 N_LIBRARY=${N_LIBRARY:-4000} N_LIBRARY_VAL=${N_LIBRARY_VAL:-300}
-N_PAGES=${N_PAGES:-8000} N_PAGES_VAL=${N_PAGES_VAL:-400}
+N_PAGES=${N_PAGES:-5000} N_PAGES_VAL=${N_PAGES_VAL:-300}
 case $mode in
   scenes)
     uv run python -m gen.seg7_joint scenes --split train --n "$N_SCENES" --seed 20269001 --out "$out/scenes/train" --jobs "$jobs"

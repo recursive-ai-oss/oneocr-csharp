@@ -467,7 +467,7 @@ def load_records(name: str, root: Path, split: str, src: dict | None = None) -> 
             Path(src["dir"]), "train" if split == "train" else "heldout", int(src.get("dark_repeat", 1)), float(src.get("rot_p", 0.1)),
             None if split == "train" else src.get("val_publishers"),
         )
-    if name == "display_scene":
+    if name in ("display_scene", "display_pool"):  # the pool is a directory of the same layout built from photographs, see its own truth files
         return load_scene_records(Path(src["dir"]), split)
     if name.startswith("display"):  # "display", "display_big": panels in different directories
         return load_display_records(Path(src["dir"]), split)
@@ -691,7 +691,7 @@ def load_scene_records(root: Path, split: str) -> list[dict]:
     recs = []
     for tf in sorted((d / "truth").glob("*.json")):
         t = json.loads(tf.read_text())
-        img = d / "images" / t["image"]
+        img = d / "images" / t["image"] if "image" in t else next(iter((d / "images").glob(t["id"] + ".*")), d / "images" / "missing")
         if not img.exists():
             continue
         recs.append({"path": str(img), "kind": "display_scene", "id": t["id"], "layout": [[CLASSES.index("display"), *[round(v, 1) for v in t["window"]]]],

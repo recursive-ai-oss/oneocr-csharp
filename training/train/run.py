@@ -158,7 +158,8 @@ def main() -> None:
     # extra training sources mixed into every batch (fine-tune stages): a clean pack degraded on the GPU with its own side of a line-set
     # config (kind pack), or real crops already at model height (kind crops); extra validation sets are scored next to `val`
     sources = []
-    for sc in cfg.get("sources", []):
+    cfg["sources"] = [s for s in cfg.get("sources", []) if s.get("enabled", True)]  # a source can sit in the config switched off
+    for sc in cfg["sources"]:
         if sc["kind"] == "pack":
             ds = PackSet(Path(sc["dir"]), charset)
             sd = yaml.safe_load((BASE / sc["line_set"]).read_text(encoding="utf-8"))["gpu_degrade"][sc["side"]]

@@ -139,6 +139,7 @@ def main() -> None:
     model = DBNetLite(cfg.get("model")).to(dev).to(memory_format=torch.channels_last)
 
     root = Path(cfg["datasets_root"])
+    cfg["sources"] = [s for s in cfg["sources"] if s.get("enabled", True)]  # a source can sit in the config switched off
     train_recs, bounds, weights, prov = [], [], [], {}
     for src in cfg["sources"]:
         recs = load_records(src["name"], root, "train", src)
