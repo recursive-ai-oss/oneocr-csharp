@@ -14,6 +14,7 @@ reading stage cuts from a detected line: the ink box plus a margin of a fraction
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -27,7 +28,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from gen import seg7_photo as ph
-from gen.seg7_render import (DEV_WORDS_7, SEG7, SEG14, TRAIN_WORDS_7, WORDS_14, Style, compose, draw_display, draw_display_font, sample_style)
+from gen.seg7_render import (DEV_WORDS_7, SEG7, SEG14, TRAIN_WORDS_7, WORDS_14, Style, apply_dp_style, compose, draw_display, draw_display_font, sample_style)
 
 OUT_H = 48
 HEX = "0123456789AbCdEF"
@@ -66,6 +67,33 @@ def number(rng: random.Random, st: Style) -> str:
     if rng.random() < 0.12:
         s = "-" + s
     return s
+
+
+def dp_text(rng: random.Random, st: Style, no_point: bool = False) -> str:
+    """A reading for the decimal-point lines: mostly numbers with a point, some without one (the glass still shows an unlit point there)."""
+    if no_point or rng.random() < 0.22:  # no point lit
+        t = _digits(rng, rng.choice([2, 3, 3, 4, 5]))
+        if rng.random() < 0.9:
+            t = str(rng.randint(1, 9)) + t[1:]
+    else:
+        a = _digits(rng, rng.choice([1, 1, 2, 2, 3, 4]))
+        if len(a) > 1 and rng.random() < 0.9:
+            a = str(rng.randint(1, 9)) + a[1:]
+        t = a + "." + _digits(rng, rng.choice([1, 1, 2, 2, 3]))
+        if rng.random() < 0.08:
+            t = "." + t.split(".")[1]
+    if rng.random() < 0.15:
+        t = "-" + t
+    r = rng.random()
+    if r < 0.12:
+        t += "°" + rng.choice(["C", "C", "F", ""])
+    elif r < 0.2 and st.kind == "7":
+        t += " " + rng.choice(["A", "V", "H", "L", "P", "C", "F", "t", "U", "o", "d", "n"])
+    elif r < 0.26:
+        t = t + " " + _digits(rng, rng.choice([1, 2])) + "." + _digits(rng, 1)
+    if st.colon and rng.random() < 0.05:
+        t = f"{rng.randint(0, 23)}:{rng.randint(0, 59):02d}"
+    return t
 
 
 def sample_text(rng: random.Random, st: Style, split: str = "train") -> str:
@@ -210,19 +238,55 @@ def line_distractors(img: np.ndarray, box: tuple, st: Style, rng: random.Random)
 
 
 # ---------------------------------------------------------------------------------------------------- lines
-SEVERITY = {"train": [("clean", 0.2), ("light", 0.3), ("photo", 0.38), ("heavy", 0.12)]}
+SEVERITY = {"train": [("clean", 0.2), ("light", 0.3), ("photo", 0.38), ("heavy", 0.12)], "dp": [("clean", 0.2), ("light", 0.3), ("photo", 0.5)]}
 
 
 def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
     rng, nrng = rngs(seed, idx, split)
-    st = sample_style(rng, split)
-    text = sample_text(rng, st, split)
+    dp_mode = ("held" if split == "dp-held" else "train") if split.startswith("dp-") else None  # the decimal-point splits draw train-pocket styles
+    # dp-conf: only readings without a point, on glass whose unlit points are drawn clearly (the distractor the model must not read as a point)
+    st = sample_style(rng, "train" if dp_mode else split)
+    if dp_mode:
+        apply_dp_style(st, rng, dp_mode)
+        if split == "dp-conf":
+            st.ghost = max(st.ghost, rng.uniform(0.1, 0.25))
+            st.dp_ghost = max(st.dp_ghost, rng.uniform(1.2, 2.4))
+            text = dp_text(rng, st, no_point=True)
+        else:
+            text = dp_text(rng, st) if rng.random() < 0.85 else sample_text(rng, st, "train")
+        if not all((c in (SEG7 if st.kind == "7" else SEG14) or c in ".:") for c in text.replace(" ", "")) or (st.kind == "7" and not st.colon and ":" in text):
+            text = dp_text(rng, st).split(" ")[0].replace(":", "")
+    else:
+        text = sample_text(rng, st, split)
     d = draw(text, st, rng, pad_left=rng.choice([0, 0, 1, 2, 3]), pad_right=rng.choice([0, 0, 1, 2]), margin=rng.uniform(0.4, 1.2))
     c = compose(d, st, rng)
-    img, box = c["image"], list(c["box"])
+    sev_table = SEVERITY["dp"] if dp_mode else SEVERITY["train"]  # no heavy blur on decimal-point lines: it erases the point and leaves the label unsupported
+    if not (dp_mode and "." in text):
+        return _finish(c["image"], list(c["box"]), text, st, rng, nrng, sev_table)
+    # a decimal-point line is kept only when its point is visible in the finished crop: the same crop is made again with the point unlit (same random
+    # draws, same degradation) and the two must differ by at least DP_MIN_DIFF gray levels somewhere, so no label rests on a point nobody could see
+    r = _finish(c["image"], list(c["box"]), text, st, copy.deepcopy(rng), copy.deepcopy(nrng), sev_table)
+    if r is None:
+        return None
+    d2 = dict(d, lit=d["lit_main"], dp_lit=np.zeros_like(d["dp_lit"]))
+    r2 = _finish(compose(d2, st, rng)["image"], list(c["box"]), text, st, copy.deepcopy(rng), copy.deepcopy(nrng), sev_table)
+    if r2 is None or r2["gray"].shape != r["gray"].shape:
+        return None
+    diff = np.abs(r["gray"].astype(np.int16) - r2["gray"].astype(np.int16)).max()
+    if diff < DP_MIN_DIFF:
+        return None
+    r["dp_diff"] = int(diff)
+    return r
+
+
+DP_MIN_DIFF = 18
+
+
+def _finish(img: np.ndarray, box: list, text: str, st: Style, rng: random.Random, nrng: np.random.Generator, sev_table: list) -> dict | None:
+    """Distractors, camera chain and the crop the reading stage would cut, from a composed display image."""
     if rng.random() < 0.38:
         img = line_distractors(img, tuple(box), st, rng)
-    sev = rng.choices([s for s, _ in SEVERITY["train"]], [w for _, w in SEVERITY["train"]])[0]
+    sev = rng.choices([s for s, _ in sev_table], [w for _, w in sev_table])[0]
     H, W, _ = img.shape
     quad = np.array([[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]], dtype=np.float64)
     if sev in ("photo", "heavy") or (sev == "light" and rng.random() < 0.4):

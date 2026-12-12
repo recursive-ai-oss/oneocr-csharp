@@ -107,6 +107,12 @@ class Style:
     softness: float = 0.0  # edge blur sigma / h
     mesh: float = 0.0  # VFD mesh strength
     mesh_period: float = 3.0
+    # decimal-point appearance, apart from the segments (the defaults leave a display unchanged; `apply_dp_style` sets them)
+    dp_gain: float = 1.0  # lit dp strength relative to a lit segment
+    dp_ghost: float = 1.0  # unlit (ghost) dp strength relative to the other ghost segments
+    dp_blur: float = 0.0  # extra blur on the dp alone, sigma / h
+    dp_dy: float = 0.0  # dp centre shift down, in segment thicknesses
+    dp_dx: float = 0.0  # dp centre shift right, in dp diameters
     dsegfont: str = ""  # set when a licensed segment font draws the glyphs instead of polygons
     notes: dict = field(default_factory=dict)
 
@@ -179,6 +185,45 @@ def sample_style(rng: random.Random, split: str = "train", h: float | None = Non
         s.dsegfont = rng.choice(files)
         s.kind = "14" if "DSEG14" in s.dsegfont else "7"
         s.dp_slot = s.colon = True
+    return s
+
+
+DP_PALETTES = {
+    # light-blue-on-white and other pale or tinted glass; the held-out lines use tints the training lines never draw
+    "train": [((236, 242, 250), (70, 110, 200)), ((226, 232, 238), (80, 100, 150)), ((232, 238, 226), (90, 130, 90)), ((244, 240, 226), (140, 110, 60))],
+    "held": [((238, 232, 246), (120, 90, 190)), ((226, 240, 240), (60, 130, 140)), ((246, 236, 232), (170, 90, 80))],
+}
+
+
+def apply_dp_style(s: Style, rng: random.Random, mode: str = "train") -> Style:
+    """Makes the decimal point hard to see, drawing from per-mode bands: small, faint, blurred, shifted off the baseline, pale or tinted glass, and a
+    visible ghost dp (an unlit dp is a distractor). `held` uses bands and palettes `train` never draws and is for evaluation only. Only a style from the
+    `train` pocket goes in here: the dev and sealed style pockets are not touched."""
+    held = mode == "held"
+    s.dp_slot = True
+    s.dp = rng.choice(["sq", "round"])
+    if held:
+        s.dp_size = rng.uniform(0.75, 0.95)
+        s.dp_gain = rng.uniform(0.5, 0.65)
+        s.dp_blur = rng.uniform(0.028, 0.04)
+        s.dp_dy = rng.uniform(0.1, 0.45) * rng.choice([-1, 1]) * 1.4
+        s.dp_dx = rng.uniform(-0.25, 0.25)
+    else:
+        s.dp_size = rng.choice([rng.uniform(0.45, 0.72), rng.uniform(0.98, 1.6)])
+        s.dp_gain = rng.choice([rng.uniform(0.25, 0.48), rng.uniform(0.7, 1.0)])
+        s.dp_blur = rng.choice([0.0, rng.uniform(0.0, 0.025)])
+        s.dp_dy = rng.uniform(-0.55, 0.3)
+        s.dp_dx = rng.uniform(-0.35, 0.35)
+    if s.tech == "lcd" and rng.random() < (0.5 if held else 0.3):
+        bg, ink = rng.choice(DP_PALETTES[mode])
+        s.bg = tuple(int(np.clip(c + rng.uniform(-6, 6), 0, 255)) for c in bg)
+        f = rng.uniform(0.35, 0.8)
+        s.fg = tuple(int(b * (1 - f) + c * f) for b, c in zip(s.bg, ink, strict=True))
+    if s.tech in ("lcd", "lcdneg") and rng.random() < 0.5:
+        s.ghost = max(s.ghost, rng.uniform(0.1, 0.22))
+        s.dp_ghost = rng.uniform(1.0, 2.2)
+    s.dp_gain = max(s.dp_gain, min(1.0, s.ghost * s.dp_ghost * 1.8 + 0.05))  # a lit dp stays clearly above an unlit one
+    s.dp_size = max(s.dp_size, 1.6 / max(1.0, s.t * s.h))  # at least about 1.6 px across at render scale: smaller is no longer ink
     return s
 
 
@@ -350,7 +395,9 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
 
     lit = Image.new("L", (W * ss, H * ss), 0)
     ghost = Image.new("L", (W * ss, H * ss), 0)
+    dpl_img, dpg_img = Image.new("L", (W * ss, H * ss), 0), Image.new("L", (W * ss, H * ss), 0)
     dl, dg = ImageDraw.Draw(lit), ImageDraw.Draw(ghost)
+    ddl, ddg = ImageDraw.Draw(dpl_img), ImageDraw.Draw(dpg_img)
 
     def sc(poly):
         return [(x * ss, y * ss) for x, y in poly]
@@ -385,10 +432,11 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
                 if name in names:
                     dl.polygon(poly, fill=255)
         if st.dp_slot or c.dp:
-            cx = x0 + c.x + w + max(st.spacing * w, dpd * 1.5) / 2
-            dot(dg, cx, y0 + h - dpd / 2)
+            cx = x0 + c.x + w + max(st.spacing * w, dpd * 1.5) / 2 + st.dp_dx * dpd
+            cy = y0 + h - dpd / 2 + st.dp_dy * t
+            dot(ddg, cx, cy)
             if c.dp:
-                dot(dl, cx, y0 + h - dpd / 2)
+                dot(ddl, cx, cy)
     for c in cells:
         if c.kind == "colon" and ghost_colon is not None:
             cx = x0 + c.x + c.w / 2
@@ -397,7 +445,11 @@ def draw_display(text: str, st: Style, rng: random.Random, pad_left: int = 0, pa
 
     lit_f = np.asarray(lit.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
     ghost_f = np.asarray(ghost.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
-    return {"lit": lit_f, "ghost": ghost_f, "cells": cells, "x0": x0, "y0": y0, "h": h, "w": w, "shape": (H, W), "total": total, "tan": tan}
+    dpl_f = np.asarray(dpl_img.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
+    dpg_f = np.asarray(dpg_img.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
+    # the segments' masks (with the colon) and the cell dps' masks are kept apart so compose can give the dp its own strength; `lit` is their union
+    return {"lit": np.maximum(lit_f, dpl_f), "ghost": np.maximum(ghost_f, dpg_f), "lit_main": lit_f, "ghost_main": ghost_f, "dp_lit": dpl_f, "dp_ghost": dpg_f,
+            "cells": cells, "x0": x0, "y0": y0, "h": h, "w": w, "shape": (H, W), "total": total, "tan": tan}
 
 
 def draw_display_font(text: str, st: Style, rng: random.Random, pad_left: int = 0, pad_right: int = 0, margin: float = 0.5, ss: int = 2) -> dict:
@@ -426,6 +478,11 @@ def compose(d: dict, st: Style, rng: random.Random) -> dict:
     """Turns the lit and ghost masks into the appearance of the display technology; returns RGB float [H, W, 3] and the line box."""
     H, W = d["shape"]
     lit, ghost = d["lit"], d["ghost"]
+    if "dp_lit" in d and (st.dp_gain != 1.0 or st.dp_ghost != 1.0 or st.dp_blur > 0):
+        dpl = gaussian_filter(d["dp_lit"], st.dp_blur * st.h) if st.dp_blur > 0 else d["dp_lit"]
+        dpg = gaussian_filter(d["dp_ghost"], st.dp_blur * st.h) if st.dp_blur > 0 else d["dp_ghost"]
+        lit = np.maximum(d["lit_main"], dpl * st.dp_gain)
+        ghost = np.maximum(d["ghost_main"], np.clip(dpg * st.dp_ghost, 0, 1))
     bg = np.array(st.bg, dtype=np.float32)
     fg = np.array(st.fg, dtype=np.float32)
     h = st.h
