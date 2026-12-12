@@ -812,6 +812,751 @@
    "author": "DataCluster Labs",
    "page": "https://universe.roboflow.com/datacluster-labs-agryi/digital-thermometer-reading",
    "origin": "https://source.roboflow.com/DA9cchNamKRl2bhkm91nqeY9lOB3/6qjJ8yNnmfAvJ00pfSZQ/original.jpg"
+  },
+  "cm-0103": {
+   "file": "commons1280/c0103.jpg",
+   "source": "wikimedia_commons",
+   "device": "cd player",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "0",
+     "box": [
+      315,
+      161,
+      403,
+      258
+     ]
+    },
+    {
+     "text": "41",
+     "box": [
+      621,
+      161,
+      794,
+      258
+     ]
+    }
+   ],
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "author": "Retired electrician",
+   "page": "https://commons.wikimedia.org/wiki/File%3ABenytone_CD33_-_LED_display.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/0/05/Benytone_CD33_-_LED_display.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0104": {
+   "file": "commons1280/c0104.jpg",
+   "source": "wikimedia_commons",
+   "device": "blood pressure monitor",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "102",
+     "box": [
+      931,
+      194,
+      1056,
+      282
+     ]
+    },
+    {
+     "text": "63",
+     "box": [
+      950,
+      303,
+      1047,
+      403
+     ]
+    },
+    {
+     "text": "51",
+     "box": [
+      966,
+      411,
+      1047,
+      471
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Tiia Monto",
+   "page": "https://commons.wikimedia.org/wiki/File%3ABeurer_BM26_sphygmomanometer.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Beurer_BM26_sphygmomanometer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0115": {
+   "file": "commons1280/c0115.jpg",
+   "source": "wikimedia_commons",
+   "device": "patient monitor",
+   "style": "lcd backlit",
+   "lines": [
+    {
+     "text": "128",
+     "box": [
+      455,
+      568,
+      650,
+      668
+     ]
+    },
+    {
+     "text": "88",
+     "box": [
+      505,
+      710,
+      650,
+      805
+     ]
+    },
+    {
+     "text": "105",
+     "box": [
+      530,
+      955,
+      650,
+      1015
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Ashashyou",
+   "page": "https://commons.wikimedia.org/wiki/File%3ABlood_pressure_and_pulse_digital_meter.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Blood_pressure_and_pulse_digital_meter.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0128": {
+   "file": "commons1280/c0128.jpg",
+   "source": "wikimedia_commons",
+   "device": "caliper",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0.225",
+     "box": [
+      598,
+      330,
+      790,
+      425
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Dvortygirl",
+   "page": "https://commons.wikimedia.org/wiki/File%3ACalipers_1.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/1/15/Calipers_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0132": {
+   "file": "commons1280/c0132.jpg",
+   "source": "wikimedia_commons",
+   "device": "caliper",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0.00",
+     "box": [
+      535,
+      395,
+      637,
+      455
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Dvortygirl",
+   "page": "https://commons.wikimedia.org/wiki/File%3ACalipers_8.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/5/54/Calipers_8.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0134": {
+   "file": "commons1280/c0134.jpg",
+   "source": "wikimedia_commons",
+   "device": "scoreboard",
+   "style": "orange led",
+   "lines": [
+    {
+     "text": "240",
+     "box": [
+      468,
+      200,
+      725,
+      322
+     ]
+    },
+    {
+     "text": "154",
+     "box": [
+      172,
+      388,
+      312,
+      468
+     ]
+    },
+    {
+     "text": "64",
+     "box": [
+      935,
+      388,
+      1055,
+      468
+     ]
+    },
+    {
+     "text": "52",
+     "box": [
+      515,
+      712,
+      678,
+      805
+     ]
+    },
+    {
+     "text": "243",
+     "box": [
+      607,
+      872,
+      775,
+      955
+     ]
+    },
+    {
+     "text": "328",
+     "box": [
+      888,
+      872,
+      1050,
+      955
+     ]
+    },
+    {
+     "text": "1",
+     "box": [
+      215,
+      270,
+      262,
+      350
+     ]
+    },
+    {
+     "text": "2",
+     "box": [
+      1000,
+      270,
+      1055,
+      350
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Acabashi",
+   "page": "https://commons.wikimedia.org/wiki/File%3ACambridge_University_CC_v_MCC_at_Cambridge%2C_England_082.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/7/77/Cambridge_University_CC_v_MCC_at_Cambridge%2C_England_082.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0151": {
+   "file": "commons1280/c0151.jpg",
+   "source": "wikimedia_commons",
+   "device": "multimeter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "3.95",
+     "box": [
+      495,
+      370,
+      690,
+      455
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Kshew12",
+   "page": "https://commons.wikimedia.org/wiki/File%3ACen-Tech_Digital_Multimeter_%28iii%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/29/Cen-Tech_Digital_Multimeter_%28iii%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0163": {
+   "file": "commons1280/c0163.jpg",
+   "source": "wikimedia_commons",
+   "device": "watch",
+   "style": "lcd digital watch",
+   "lines": [
+    {
+     "text": "16:08",
+     "box": [
+      439,
+      758,
+      755,
+      884
+     ]
+    },
+    {
+     "text": "53",
+     "box": [
+      766,
+      790,
+      887,
+      887
+     ]
+    },
+    {
+     "text": "SA",
+     "box": [
+      565,
+      674,
+      669,
+      739
+     ]
+    },
+    {
+     "text": "23",
+     "box": [
+      782,
+      674,
+      890,
+      745
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Petar Milošević",
+   "page": "https://commons.wikimedia.org/wiki/File%3ACounterfeit_Casio_F-91W_digital_watch.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/9/90/Counterfeit_Casio_F-91W_digital_watch.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0175": {
+   "file": "commons1280/c0175.jpg",
+   "source": "wikimedia_commons",
+   "device": "blood pressure monitor",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "9-13",
+     "box": [
+      498,
+      239,
+      639,
+      310
+     ]
+    },
+    {
+     "text": "9:39",
+     "box": [
+      727,
+      234,
+      881,
+      306
+     ]
+    },
+    {
+     "text": "122",
+     "box": [
+      606,
+      315,
+      894,
+      476
+     ]
+    },
+    {
+     "text": "65",
+     "box": [
+      671,
+      492,
+      894,
+      645
+     ]
+    },
+    {
+     "text": "75",
+     "box": [
+      765,
+      665,
+      897,
+      771
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "author": "Solaris2006",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_Blood_Pressure_Monitor.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Digital_Blood_Pressure_Monitor.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0176": {
+   "file": "commons1280/c0176.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "36.6",
+     "box": [
+      503,
+      847,
+      823,
+      1013
+     ]
+    }
+   ],
+   "licence": "CC BY 2.5",
+   "licence_url": "https://creativecommons.org/licenses/by/2.5",
+   "author": "Couch-scratching-cats",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_Body_Thermometer_in_Restaurant.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Digital_Body_Thermometer_in_Restaurant.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0178": {
+   "file": "commons1280/c0178.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "red dot matrix",
+   "lines": [
+    {
+     "text": "13:12:11",
+     "box": [
+      190,
+      116,
+      823,
+      242
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "TheresNothingOutThere",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_Clock_Display_reading_20250709_131211_with_Rolling_Shutter_Effect.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Digital_Clock_Display_reading_20250709_131211_with_Rolling_Shutter_Effect.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0182": {
+   "file": "commons1280/c0182.jpg",
+   "source": "wikimedia_commons",
+   "device": "multimeter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0.000",
+     "box": [
+      545,
+      325,
+      750,
+      415
+     ]
+    },
+    {
+     "text": "18.8°C",
+     "box": [
+      685,
+      262,
+      800,
+      300
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Medvedev",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_Multimeter_Agilent_U1272A.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Digital_Multimeter_Agilent_U1272A.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0183": {
+   "file": "commons1280/c0183.jpg",
+   "source": "wikimedia_commons",
+   "device": "multimeter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0.385",
+     "box": [
+      619,
+      165,
+      982,
+      298
+     ]
+    },
+    {
+     "text": "000.0",
+     "box": [
+      910,
+      105,
+      1063,
+      158
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 2.5",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.5",
+   "author": "André Karwath aka Aka",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_Multimeter_Aka.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/a/a6/Digital_Multimeter_Aka.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0187": {
+   "file": "commons1280/c0187.jpg",
+   "source": "wikimedia_commons",
+   "device": "weather station",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "50",
+     "box": [
+      705,
+      418,
+      795,
+      500
+     ]
+    },
+    {
+     "text": "42",
+     "box": [
+      715,
+      515,
+      785,
+      575
+     ]
+    },
+    {
+     "text": "53",
+     "box": [
+      690,
+      610,
+      750,
+      665
+     ]
+    },
+    {
+     "text": "41",
+     "box": [
+      775,
+      610,
+      835,
+      660
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "DanTD",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_Thermometer_%40_top_of_Montauk_Lighthouse.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/5/55/Digital_Thermometer_%40_top_of_Montauk_Lighthouse.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0190": {
+   "file": "commons1280/c0190.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "14:19",
+     "box": [
+      465,
+      380,
+      915,
+      560
+     ]
+    },
+    {
+     "text": "41",
+     "box": [
+      830,
+      590,
+      905,
+      640
+     ]
+    },
+    {
+     "text": "20",
+     "box": [
+      495,
+      660,
+      578,
+      730
+     ]
+    },
+    {
+     "text": "3",
+     "box": [
+      665,
+      660,
+      710,
+      730
+     ]
+    },
+    {
+     "text": "22.0°C",
+     "box": [
+      795,
+      655,
+      915,
+      735
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Morn",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_alarm_clock_%28TFA_Dostmann%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Digital_alarm_clock_%28TFA_Dostmann%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0191": {
+   "file": "commons1280/c0191.jpg",
+   "source": "wikimedia_commons",
+   "device": "caliper",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "0.00",
+     "box": [
+      266,
+      411,
+      344,
+      468
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Lior Streng Created this photo",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_caliper_2.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/5/58/Digital_caliper_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0196": {
+   "file": "commons1280/c0196.jpg",
+   "source": "wikimedia_commons",
+   "device": "caliper",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "8.61",
+     "box": [
+      237,
+      148,
+      331,
+      194
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "wdwd",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_caliper_removed_scale_operational.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Digital_caliper_removed_scale_operational.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0198": {
+   "file": "commons1280/c0198.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "15:44",
+     "box": [
+      190,
+      392,
+      923,
+      568
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Alika113",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_clock_in_THSR_Miaoli_Station.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Digital_clock_in_THSR_Miaoli_Station.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0211": {
+   "file": "commons1280/c0211.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermometer",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "40.2",
+     "box": [
+      797,
+      205,
+      1052,
+      303
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Jacek Halicki",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital_thermometer_displaying_40.2_%C2%B0C.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Digital_thermometer_displaying_40.2_%C2%B0C.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0213": {
+   "file": "commons1280/c0213.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "12:15",
+     "box": [
+      190,
+      290,
+      409,
+      363
+     ]
+    },
+    {
+     "text": "45",
+     "box": [
+      395,
+      315,
+      488,
+      363
+     ]
+    }
+   ],
+   "licence": "Public domain",
+   "licence_url": "",
+   "author": "Julo",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital-BCD-clock.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Digital-BCD-clock.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0214": {
+   "file": "commons1280/c0214.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "green led dot matrix",
+   "lines": [
+    {
+     "text": "12:25",
+     "box": [
+      302,
+      81,
+      1044,
+      379
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Grzegorz W. Tężycki",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital-LED-clock.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Digital-LED-clock.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0215": {
+   "file": "commons1280/c0215.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock radio",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "4:00",
+     "box": [
+      395,
+      516,
+      774,
+      710
+     ]
+    }
+   ],
+   "licence": "Public domain",
+   "licence_url": "",
+   "author": "Tysto",
+   "page": "https://commons.wikimedia.org/wiki/File%3ADigital-clock-alarm.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Digital-clock-alarm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
   }
  }
 }
