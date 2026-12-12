@@ -15,6 +15,7 @@ prop() {
     language-model) echo OneOcrLanguageModelFile ;;
     word-frequencies) echo OneOcrWordFrequencyFile ;;
     script-identifier) echo OneOcrScriptIdentifierFile ;;
+    display-identifier) echo OneOcrDisplayIdentifierFile ;;
     display-recognizer) echo OneOcrDisplayRecognizerFile ;;
     display-detector) echo OneOcrDisplayDetectorFile ;;
     extractor) echo OneOcrDocumentModelFile ;;

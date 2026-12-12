@@ -113,6 +113,26 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="EmbedDisplayIdentifier" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayIdentifierFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextXi>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextXi>
+      <_PinnedShaXi>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextXi)', '"role"\s*:\s*"display-identifier"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaXi>
+      <_PinnedAssetXi>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextXi)', '"role"\s*:\s*"display-identifier"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetXi>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDisplayIdentifierFile)')" Text="OneOcrDisplayIdentifierFile '$(OneOcrDisplayIdentifierFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaXi)' == '' Or '$(_PinnedAssetXi)' == ''" Text="models.json has no pinned display identifier." />
+    <GetFileHash Files="$(OneOcrDisplayIdentifierFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_DisplayIdentifierHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaXi>%(_DisplayIdentifierHash.FileHash)</_ActualShaXi>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaXi.ToLowerInvariant())' != '$(_PinnedShaXi)'" Text="OneOcrDisplayIdentifierFile hashes to $(_ActualShaXi), but models.json pins $(_PinnedShaXi) for the display identifier. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDisplayIdentifierFile)" LogicalName="$(_PinnedAssetXi)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="EmbedDisplayRecognizer" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayRecognizerFile)' != ''">
     <PropertyGroup>
       <_ManifestTextXr>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextXr>

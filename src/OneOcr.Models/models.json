@@ -40,6 +40,15 @@
     {
       "name": "script-id-v1",
       "role": "script-identifier",
+      "version": "0.3.0",
+      "container": 1,
+      "bytes": 320096,
+      "sha256": "f45dcaaf3c6d276c8e96b11a635430aafcdcb65281ec164e50bd8c1aed008f60",
+      "asset": "script-id-v1-0.3.0.onm"
+    },
+    {
+      "name": "script-id-v1",
+      "role": "display-identifier",
       "version": "0.4.0",
       "container": 1,
       "bytes": 315554,

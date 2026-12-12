@@ -783,10 +783,10 @@ read by its own recognizer, the **display recognizer**: a `crnn-v0` container wh
 script: the characters a display shows are ordinary digits, Latin capitals and symbols, but its glyphs (separate segments, often with gaps inside a
 digit) look nothing like print, so a line of it needs a model of its own. The script identifier names such a line with a class whose script label is `Qseg`.
 
-- **Installed.** The display recognizer and a display detector (the page detector fine-tuned on displays) are optional members of the models package. `OcrEngine.LoadBundled`
-  gives them to the engine when the identifier it loaded has a class labelled `Qseg`; `WithRecognizer` with a container that declares `Qseg` fills the recognizer slot and
-  `WithDisplayDetector` the detector slot. They are not families: the ordinary page reading never routes a line to them, so a page the display look does not run on is read
-  exactly as by an engine without them.
+- **Installed.** Three optional members of the models package: the display recognizer, a display detector (the page detector fine-tuned on displays) and a display
+  identifier, a script identifier with a class labelled `Qseg`. `OcrEngine.LoadBundled` gives them to the engine when all three are embedded; `WithRecognizer` with a container
+  that declares `Qseg` fills the recognizer slot and `WithDisplayDetector` the detector slot. The identifier that routes ordinary pages is not the display identifier and does
+  not know the class. None of the three takes part in the ordinary reading of a page: a page the display look does not run on is read exactly as by an engine without them.
 - **The display look.** Only a page whose ordinary reading is unsure (the weak-page test of the unread rule) and holds at most 40 words (a panel shows a few values; the
   columns of figures on a poor scan of a document look like a display to the identifier) is given a look, and only when `ReadDisplays` is on and the
   engine has the display pieces. The look:

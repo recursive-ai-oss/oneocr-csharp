@@ -333,11 +333,10 @@ public sealed class OcrEngine
         return engine.WithInstalledRecognizers(null, limits).WithBundledDisplay(limits);
     }
 
-    // The display recognizer (and the detector tuned for display lines) of the models package, when this build carries them and the identifier of the
-    // package knows the display class. They are kept apart from the other recognizers: an ordinary page is read exactly as without them.
+    // The display recognizer, the detector tuned for display lines and the identifier that names them, when this build carries them. They are kept apart from the other recognizers: an ordinary page is read exactly as without them.
     private OcrEngine WithBundledDisplay(OcrLimits? limits)
     {
-        if (!BundledModels.HasDisplayRecognizer || !BundledModels.HasDisplayDetector || BundledIdentifier.Get() is not LineScriptIdentifier identifier || !identifier.ClassScripts.Contains(ScriptCodes.Display))
+        if (!BundledModels.HasDisplayRecognizer || !BundledModels.HasDisplayDetector || !BundledModels.HasDisplayIdentifier || BundledIdentifier.GetDisplay() is not LineScriptIdentifier identifier || !identifier.ClassScripts.Contains(ScriptCodes.Display))
         {
             return this;
         }
@@ -1043,11 +1042,16 @@ public sealed class OcrEngine
         }
     }
 
-    // The identifier that names display lines: the engine's own or the bundled one, when it has the display class.
+    // The identifier that names display lines: the engine's own when it has the display class, else the bundled display identifier. The identifier that routes
+    // ordinary pages is not consulted for a page without display lines.
     private IScriptIdentifier? DisplayIdentifier()
     {
-        IScriptIdentifier? id = _identifier ?? BundledIdentifier.Get();
-        return id is LineScriptIdentifier line && !line.ClassScripts.Contains(ScriptCodes.Display) ? null : id;
+        if (_identifier is not null && (_identifier is not LineScriptIdentifier own || own.ClassScripts.Contains(ScriptCodes.Display)))
+        {
+            return _identifier;
+        }
+
+        return BundledIdentifier.GetDisplay();
     }
 
     // Reads the display lines of the page as given and returns them in its frame; null when there are none. No skew search. The display detector's orientation head
