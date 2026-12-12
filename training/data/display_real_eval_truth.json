@@ -1557,6 +1557,418 @@
    "author": "Tysto",
    "page": "https://commons.wikimedia.org/wiki/File%3ADigital-clock-alarm.jpg",
    "origin": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Digital-clock-alarm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0234": {
+   "file": "commons1280/c0234.jpg",
+   "source": "wikimedia_commons",
+   "device": "electricity meter",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "020025",
+     "box": [
+      412,
+      698,
+      672,
+      772
+     ]
+    }
+   ],
+   "licence": "Public domain",
+   "licence_url": "",
+   "author": "Caerbannog",
+   "page": "https://commons.wikimedia.org/wiki/File%3AElectricity_meter_france.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Electricity_meter_france.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0242": {
+   "file": "commons1280/c0242.jpg",
+   "source": "wikimedia_commons",
+   "device": "electricity meter",
+   "style": "lcd backlit",
+   "lines": [
+    {
+     "text": "000007",
+     "box": [
+      778,
+      320,
+      992,
+      378
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Encik Tekateki",
+   "page": "https://commons.wikimedia.org/wiki/File%3AElektrik_Meter_Baharu.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Elektrik_Meter_Baharu.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0270": {
+   "file": "commons1280/c0270.jpg",
+   "source": "wikimedia_commons",
+   "device": "pulse oximeter",
+   "style": "colour oled digits",
+   "lines": [
+    {
+     "text": "97",
+     "box": [
+      462,
+      265,
+      625,
+      370
+     ]
+    },
+    {
+     "text": "72",
+     "box": [
+      710,
+      350,
+      830,
+      465
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Thinkpaul",
+   "page": "https://commons.wikimedia.org/wiki/File%3AFingertipPulseOximeter300C2.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/d/d2/FingertipPulseOximeter300C2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0277": {
+   "file": "commons1280/c0277.jpg",
+   "source": "wikimedia_commons",
+   "device": "frequency counter",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "11995000.000",
+     "box": [
+      360,
+      483,
+      818,
+      530
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Fil22plm",
+   "page": "https://commons.wikimedia.org/wiki/File%3AFrequency_meter_Rochar_A1439_Synthetiser_HP_3325.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/b/be/Frequency_meter_Rochar_A1439_Synthetiser_HP_3325.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0290": {
+   "file": "commons1280/c0290.jpg",
+   "source": "wikimedia_commons",
+   "device": "blood pressure monitor",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "140",
+     "box": [
+      580,
+      615,
+      768,
+      730
+     ]
+    },
+    {
+     "text": "96",
+     "box": [
+      630,
+      770,
+      780,
+      860
+     ]
+    },
+    {
+     "text": "80",
+     "box": [
+      695,
+      865,
+      785,
+      930
+     ]
+    }
+   ],
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "author": "Fatimah Bello",
+   "page": "https://commons.wikimedia.org/wiki/File%3AGlucometer_for_diabetes.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/4/46/Glucometer_for_diabetes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0305": {
+   "file": "commons1280/c0305.jpg",
+   "source": "wikimedia_commons",
+   "device": "thermostat",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "15.5°C",
+     "box": [
+      585,
+      195,
+      835,
+      305
+     ]
+    }
+   ],
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "author": "SchmiAlf",
+   "page": "https://commons.wikimedia.org/wiki/File%3AHeizungsthermostat_mit_Temperaturanzeige.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Heizungsthermostat_mit_Temperaturanzeige.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0315": {
+   "file": "commons1280/c0315.jpg",
+   "source": "wikimedia_commons",
+   "device": "weather station",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "41",
+     "box": [
+      495,
+      370,
+      715,
+      575
+     ]
+    },
+    {
+     "text": "41",
+     "box": [
+      795,
+      370,
+      870,
+      440
+     ]
+    },
+    {
+     "text": "31",
+     "box": [
+      795,
+      470,
+      870,
+      545
+     ]
+    },
+    {
+     "text": "22",
+     "box": [
+      545,
+      770,
+      700,
+      945
+     ]
+    },
+    {
+     "text": "23",
+     "box": [
+      810,
+      790,
+      890,
+      865
+     ]
+    },
+    {
+     "text": "20",
+     "box": [
+      815,
+      895,
+      890,
+      970
+     ]
+    }
+   ],
+   "licence": "CC BY 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by/3.0",
+   "author": "Pogrebnoj-Alexandroff",
+   "page": "https://commons.wikimedia.org/wiki/File%3AHygrometer-Thermometer.JPG",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Hygrometer-Thermometer.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0334": {
+   "file": "commons1280/c0334.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "lcd backlit",
+   "lines": [
+    {
+     "text": "21.40",
+     "box": [
+      335,
+      355,
+      840,
+      580
+     ]
+    },
+    {
+     "text": "06",
+     "box": [
+      845,
+      505,
+      945,
+      580
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "Morn",
+   "page": "https://commons.wikimedia.org/wiki/File%3AJunghans_Mega_alarm_clock.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/2/23/Junghans_Mega_alarm_clock.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0336": {
+   "file": "commons1280/c0336.jpg",
+   "source": "wikimedia_commons",
+   "device": "pulse oximeter",
+   "style": "colour oled digits",
+   "lines": [
+    {
+     "text": "99",
+     "box": [
+      470,
+      458,
+      605,
+      545
+     ]
+    },
+    {
+     "text": "85",
+     "box": [
+      625,
+      520,
+      750,
+      610
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "author": "园野",
+   "page": "https://commons.wikimedia.org/wiki/File%3AKMED_Pulse_Oximeter_%287083985231%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/f/f3/KMED_Pulse_Oximeter_%287083985231%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0346": {
+   "file": "commons1280/c0346.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "15:41",
+     "box": [
+      405,
+      495,
+      810,
+      720
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "author": "BBCLCD",
+   "page": "https://commons.wikimedia.org/wiki/File%3ALCD_Clock.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/1/13/LCD_Clock.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0348": {
+   "file": "commons1280/c0348.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "1:16",
+     "box": [
+      510,
+      150,
+      925,
+      435
+     ]
+    },
+    {
+     "text": "44",
+     "box": [
+      940,
+      310,
+      1070,
+      435
+     ]
+    },
+    {
+     "text": "6/30",
+     "box": [
+      255,
+      505,
+      490,
+      635
+     ]
+    },
+    {
+     "text": "28.8°C",
+     "box": [
+      865,
+      505,
+      1070,
+      632
+     ]
+    }
+   ],
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "author": "Mk2010",
+   "page": "https://commons.wikimedia.org/wiki/File%3ALCD_digital_wall_clock_%28Seiko%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/c/cf/LCD_digital_wall_clock_%28Seiko%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0387": {
+   "file": "commons1280/c0387.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock",
+   "style": "lcd",
+   "lines": [
+    {
+     "text": "852",
+     "box": [
+      360,
+      185,
+      830,
+      495
+     ]
+    },
+    {
+     "text": "17",
+     "box": [
+      885,
+      340,
+      1000,
+      470
+     ]
+    }
+   ],
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "author": "cogdogblog",
+   "page": "https://commons.wikimedia.org/wiki/File%3ALiquid_crystal_display_on_a_digital_clock_%289935748773%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/b/b9/Liquid_crystal_display_on_a_digital_clock_%289935748773%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+  },
+  "cm-0298": {
+   "file": "commons1280/c0298.jpg",
+   "source": "wikimedia_commons",
+   "device": "clock radio",
+   "style": "red led",
+   "lines": [
+    {
+     "text": "12",
+     "box": [
+      200,
+      415,
+      300,
+      470
+     ]
+    }
+   ],
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "author": "Free Photo Fun",
+   "page": "https://commons.wikimedia.org/wiki/File%3AGrundig_Sonoclock_21a_%281977%29.jpg",
+   "origin": "https://upload.wikimedia.org/wikipedia/commons/9/93/Grundig_Sonoclock_21a_%281977%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
   }
  }
 }
