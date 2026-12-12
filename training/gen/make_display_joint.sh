@@ -34,13 +34,21 @@ case $mode in
     uv run python -m gen.seg7_joint scenes --split train --n "$N_LIBRARY_VAL" --seed 20269999 --size 480x360 --no-lines --out "$out/library/val" --jobs "$jobs"
     ;;
   pages)
-    # train pages use the train library, validation pages the validation library, so no picture appears in both
-    export ONEOCR_DEVICE_LIBRARY="$out/library/train"
-    uv run python -m pages --config configs/pages-devices.yaml --n "$N_PAGES" --seed 20269401 --split train --out "$out/pages-devices" --workers "$jobs"
-    export ONEOCR_DEVICE_LIBRARY="$out/library/val"
-    uv run python -m pages --config configs/pages-devices.yaml --n "$N_PAGES_VAL" --seed 20269401 --split val --out "$out/pages-devices" --workers "$jobs"
-    uv run python -m pages.check "$out/pages-devices" --split train --n 300 --workers "$jobs" --report "$out/pages-devices/check-train.json" > /dev/null || true
-    uv run python -m pages.check "$out/pages-devices" --split val --n 200 --workers "$jobs" --report "$out/pages-devices/check-val.json" > /dev/null || true
+    # train pages use the train library, validation pages the validation library, so no picture appears in both.
+    # Chunks of 500 pages append to the manifest, so a stopped run resumes where its manifest ends.
+    pg="$out/pages-devices"
+    for part in "train $N_PAGES $out/library/train" "val $N_PAGES_VAL $out/library/val"; do
+      set -- $part
+      export ONEOCR_DEVICE_LIBRARY="$3"
+      done_n=0; [ -f "$pg/$1/manifest.jsonl" ] && done_n=$(wc -l < "$pg/$1/manifest.jsonl")
+      while [ "$done_n" -lt "$2" ]; do
+        c=$(( $2 - done_n < 500 ? $2 - done_n : 500 ))
+        uv run python -m pages --config configs/pages-devices.yaml --n "$c" --start "$done_n" --seed 20269401 --split "$1" --out "$pg" --workers "$jobs"
+        done_n=$(( done_n + c ))
+      done
+    done
+    uv run python -m pages.check "$pg" --split train --n 300 --workers "$jobs" --report "$pg/check-train.json" > /dev/null || true
+    uv run python -m pages.check "$pg" --split val --n 200 --workers "$jobs" --report "$pg/check-val.json" > /dev/null || true
     ;;
   cut)
     dev=${DEV_OUT:-$home/dev}
