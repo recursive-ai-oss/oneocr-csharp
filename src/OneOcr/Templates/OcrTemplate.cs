@@ -39,9 +39,6 @@ public sealed class OcrTemplateField
 
     /// <summary>Languages for the field (see <see cref="OcrOptions.Languages"/>); null to use the call's options.</summary>
     public IReadOnlyList<string>? Languages { get; init; }
-
-    /// <summary>Overrides <see cref="OcrOptions.ReadDisplays"/> for the field; null to use the call's options.</summary>
-    public bool? ReadDisplays { get; init; }
 }
 
 /// <summary>

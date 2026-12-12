@@ -15,7 +15,7 @@ UTF-8 JSON, one object.
       "anchors": [ { "text": "IDENTITY CARD", "box": [0.30, 0.05, 0.70, 0.12], "weight": 3 },
                    { "text": "Surname", "box": [0.06, 0.24, 0.20, 0.29] } ],
       "fields":  [ { "name": "surname", "box": [0.05, 0.28, 0.65, 0.40], "singleLine": true, "margin": 0.5 },
-                   { "name": "number",  "box": [0.55, 0.62, 0.95, 0.74], "languages": ["en"], "readDisplays": false } ] } ] }
+                   { "name": "number",  "box": [0.55, 0.62, 0.95, 0.74], "languages": ["en"] } ] } ] }
 ```
 
 | member | type | meaning |
@@ -29,7 +29,7 @@ UTF-8 JSON, one object.
 | template `aspectRatio` | number | page width over height as drawn; positive. It also sets the frame the boxes are drawn in (see Frame). Optional |
 | template `aspectTolerance` | number | relative tolerance of the aspect ratio, above 0, at most 10. Default 0.1 |
 | template `anchors` | array | optional; objects with `text` (required, at least one letter or digit), `box` (optional, `[left, top, right, bottom]`) and `weight` (positive, default 1) |
-| template `fields` | array | required, at least one; objects with `name` (unique in the template), `box`, and optionally `singleLine` (bool), `margin` (0 to 4, default 0.5), `readDisplays` (bool), `languages` (BCP 47 tags, at most 64) |
+| template `fields` | array | required, at least one; objects with `name` (unique in the template), `box`, and optionally `singleLine` (bool), `margin` (0 to 4, default 0.5), `languages` (BCP 47 tags, at most 64) |
 
 All boxes are `[left, top, right, bottom]` in **page-relative coordinates**: 0 to 1 of the page's width across and of its height down,
 top-left origin, `0 <= left < right <= 1` and `0 <= top < bottom <= 1`. Numbers are finite JSON numbers. Strings are at most
@@ -84,7 +84,6 @@ template is picked, no field is read and the result carries `OCR503`; the librar
 ## Reading the fields
 
 The picked template's placement maps each field box to a parallelogram in image pixels (corners 0, 1 and 3 are those of the box mapped; a
-placement with no turn gives an upright rectangle). Each becomes an `OcrReadRegion` with the field's `singleLine`, `languages` and
-`readDisplays`, with `DropSpecks` set, and with a blank margin of `margin` times the field's height in pixels, and all are read through
+placement with no turn gives an upright rectangle). Each becomes an `OcrReadRegion` with the field's `singleLine` and `languages`, with `DropSpecks` set, and with a blank margin of `margin` times the field's height in pixels, and all are read through
 `OcrEngine.OcrRegions` with the call's options. The result's `Alignment` is the placement composed with the frame scaling: the map from
 page-relative coordinates to image pixels.

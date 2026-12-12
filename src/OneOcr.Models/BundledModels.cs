@@ -25,9 +25,6 @@ public static class BundledModels
     private static readonly Lazy<BundledModel> s_languageModel = new(() => ReadPin("language-model"));
     private static readonly Lazy<BundledModel> s_wordFrequencies = new(() => ReadPin("word-frequencies"));
     private static readonly Lazy<BundledModel> s_scriptIdentifier = new(() => ReadPin("script-identifier"));
-    private static readonly Lazy<BundledModel?> s_displayIdentifier = new(() => TryReadPin("display-identifier"));
-    private static readonly Lazy<BundledModel?> s_displayRecognizer = new(() => TryReadPin("display-recognizer"));
-    private static readonly Lazy<BundledModel?> s_displayDetector = new(() => TryReadPin("display-detector"));
 
     /// <summary>The recognizer this release pins.</summary>
     public static BundledModel Recognizer => s_recognizer.Value;
@@ -43,81 +40,6 @@ public static class BundledModels
 
     /// <summary>The script identifier this release pins; an engine that has recognizers for other scripts asks it which script each line is in.</summary>
     public static BundledModel ScriptIdentifier => s_scriptIdentifier.Value;
-
-    /// <summary>
-    /// The script identifier of the display look this release pins, or null when the release pins none. It has a class for segmented displays, which the identifier that
-    /// routes ordinary pages (<see cref="ScriptIdentifier"/>) does not have, and it is used only to confirm display lines.
-    /// </summary>
-    public static BundledModel? DisplayIdentifier => s_displayIdentifier.Value;
-
-    /// <summary>Whether the display identifier file is embedded in this build of the package.</summary>
-    public static bool HasDisplayIdentifier => DisplayIdentifier is { } pin && typeof(BundledModels).Assembly.GetManifestResourceInfo(pin.Asset) is not null;
-
-    /// <summary>Reads the embedded display identifier and checks it against the pin.</summary>
-    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
-    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
-    /// <returns>True when <paramref name="data"/> holds the model.</returns>
-    public static bool TryReadDisplayIdentifier(out byte[] data, out string? reason)
-    {
-        if (DisplayIdentifier is not { } pin)
-        {
-            data = [];
-            reason = "The models manifest pins no display identifier.";
-            return false;
-        }
-
-        return TryRead(pin, out data, out reason);
-    }
-
-    /// <summary>
-    /// The recognizer for segmented displays this release pins, or null when the release pins none. It is optional: a build without the file reads
-    /// displays like any other line.
-    /// </summary>
-    public static BundledModel? DisplayRecognizer => s_displayRecognizer.Value;
-
-    /// <summary>
-    /// The page detector tuned for segmented displays this release pins, or null when the release pins none. The engine runs it only to look for display
-    /// lines the ordinary detector did not find, and only when the display recognizer is installed.
-    /// </summary>
-    public static BundledModel? DisplayDetector => s_displayDetector.Value;
-
-    /// <summary>Whether the display detector file is embedded in this build of the package.</summary>
-    public static bool HasDisplayDetector => DisplayDetector is { } pin && typeof(BundledModels).Assembly.GetManifestResourceInfo(pin.Asset) is not null;
-
-    /// <summary>Reads the embedded display detector and checks it against the pin.</summary>
-    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
-    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
-    /// <returns>True when <paramref name="data"/> holds the model.</returns>
-    public static bool TryReadDisplayDetector(out byte[] data, out string? reason)
-    {
-        if (DisplayDetector is not { } pin)
-        {
-            data = [];
-            reason = "The models manifest pins no display detector.";
-            return false;
-        }
-
-        return TryRead(pin, out data, out reason);
-    }
-
-    /// <summary>Whether the display recognizer file is embedded in this build of the package.</summary>
-    public static bool HasDisplayRecognizer => DisplayRecognizer is { } pin && typeof(BundledModels).Assembly.GetManifestResourceInfo(pin.Asset) is not null;
-
-    /// <summary>Reads the embedded display recognizer and checks it against the pin.</summary>
-    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
-    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
-    /// <returns>True when <paramref name="data"/> holds the model.</returns>
-    public static bool TryReadDisplayRecognizer(out byte[] data, out string? reason)
-    {
-        if (DisplayRecognizer is not { } pin)
-        {
-            data = [];
-            reason = "The models manifest pins no display recognizer.";
-            return false;
-        }
-
-        return TryRead(pin, out data, out reason);
-    }
 
     /// <summary>Whether the recognizer file is embedded in this build of the package.</summary>
     public static bool HasRecognizer => typeof(BundledModels).Assembly.GetManifestResourceInfo(Recognizer.Asset) is not null;
@@ -215,10 +137,7 @@ public static class BundledModels
         return true;
     }
 
-    private static BundledModel ReadPin(string role) =>
-        TryReadPin(role) ?? throw new InvalidOperationException($"The models manifest pins no {role}.");
-
-    private static BundledModel? TryReadPin(string role)
+    private static BundledModel ReadPin(string role)
     {
         using Stream stream = typeof(BundledModels).Assembly.GetManifestResourceStream("models.json")
             ?? throw new InvalidOperationException("The models manifest is missing from the package.");
@@ -233,6 +152,6 @@ public static class BundledModels
             }
         }
 
-        return null;
+        throw new InvalidOperationException($"The models manifest pins no {role}.");
     }
 }

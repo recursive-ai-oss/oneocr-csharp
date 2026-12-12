@@ -705,11 +705,10 @@ confidence (at least 0.9 of its characters in words of calibrated confidence 0.9
 that reading, with no identifier run, no extra time and the same bytes as before. For a weaker reading the page vote above is taken (one
 identification-only pass; the detector's look at the page is reused). If lines named in other scripts with probability 0.9 or more hold at least 60% of the weight
 (`MissingShare`; lines the identifier is only half sure of do not count here, because on short or odd Latin lines it names Arabic or Hebrew with moderate probability: pages of
-Arabic, Hebrew, Japanese, Korean and Persian text measured 0.83 to 1.0, poorly read Latin pictures 0 to 0.37), the page is read again as a
+Arabic, Hebrew, Japanese, Korean and Persian text measured 0.83 to 1.0, poorly read Latin pictures 0 to 0.37); from 15% to 60% (`MissingFloor`) the page is first given the angle search and is read again with its lines unread only if the search finds no better angle, the page is read again as a
 page of other scripts with the rule above, so its lines in scripts nobody reads are left unread with `OCR114` (a column of vertical text:
-`OCR115`) instead of coming out of the Latin recognizer as noise, and the angle search, which could only turn that noise, does not run. If those
-lines hold from 15% (`MissingFloor`) up to 60%, the page is first given the angle search, and is read again with its lines unread only if the
-search finds no better angle. Otherwise the reading stands and the angle search runs as it always did. A call with `Languages` keeps the rule for languages (above).
+`OCR115`) instead of coming out of the Latin recognizer as noise, and the angle search, which could only turn that noise, does not run. Otherwise
+the reading stands and the angle search runs as it always did. A call with `Languages` keeps the rule for languages (above).
 
 The same check runs on an engine that has some other recognizers and the identifier, for the scripts it still lacks, but only on a weak page whose reading
 holds nothing outside Latin, Greek and Cyrillic (a page that a family already read in its scripts is left as it was). On any weak page the orientation decision
@@ -775,51 +774,6 @@ read by such a recognizer read as before.
 **Latin-only steps.** The word segmenter's joins and splits by frequency, separators from pixels, digit look-alikes, stray accents, the lone-digit and
 sign recovery and the noise filter's rules are defined for Latin, Greek and Cyrillic text and are not applied to lines a family recognizer read.
 Confidence reported for such a line uses the model's own curves.
-
-## Segmented displays
-
-A seven-segment or similar segmented display (an LCD or LED readout of digits, a few capitals, a decimal point, minus, colon and degree sign) is
-read by its own recognizer, the **display recognizer**: a `crnn-v0` container whose `scripts` member is `["Qseg"]`. `Qseg` is a private-use code, not an ISO 15924
-script: the characters a display shows are ordinary digits, Latin capitals and symbols, but its glyphs (separate segments, often with gaps inside a
-digit) look nothing like print, so a line of it needs a model of its own. The script identifier names such a line with a class whose script label is `Qseg`.
-
-- **Installed.** Three optional members of the models package: the display recognizer, a display detector (the page detector fine-tuned on displays) and a display
-  identifier, a script identifier with a class labelled `Qseg`. `OcrEngine.LoadBundled` gives them to the engine when all three are embedded; `WithRecognizer` with a container
-  that declares `Qseg` fills the recognizer slot and `WithDisplayDetector` the detector slot. The identifier that routes ordinary pages is not the display identifier and does
-  not know the class. None of the three takes part in the ordinary reading of a page: a page the display look does not run on is read exactly as by an engine without them.
-- **The display look.** Only a page that holds at most 40 words (a panel shows a few values; the columns of figures on a poor scan of a document look like a display to
-  the identifier) and whose ordinary reading is either unsure (the weak-page test of the unread rule) or holds at most 12 words is given a look, and only when `ReadDisplays` is on and the
-  engine has the display pieces. The second test is for a panel whose printed labels (`Date:`, `Temp:`) the ordinary reading is sure of while it finds none of the digits; a look on a page that
-  empty can only add lines the identifier and the display recognizer both confirm. The look:
-  1. detects lines with the display detector on the page and on the page centred in a canvas twice its size (the network always scales a page to the same long side, so
-     the large digits of a display that fills a photograph are found only at the second scale); lines of the canvas pass that overlap a line found on the page by a third
-     or more are dropped;
-  2. joins the boxes of one reading: the digits of a large panel are far taller than the text the detector learned, and a readout comes back in parts (a box for each pair of
-     digits, a box with only the top half of a digit, a lone point). Boxes at least 24 pixels tall, of which the shorter is at least 0.35 of the taller, that overlap on a row by at
-     least half of the shorter box and lie at most 0.6 of the taller box's height apart are grouped left to right, a box joining the first group it fits (tested against the group's union)
-     unless the union would be more than 1.3 times as tall as its tallest member. The union of a group of two or more boxes is added as a further candidate line when it is at
-     least 1.25 times the area of the largest member; the parts stay. After reading, a union read with confidence 0.85 or more replaces the lines of which 60 % or more lies inside it;
-     a union read less surely is dropped, and the parts stand as they were read;
-  3. takes the quarter turn from the detector's orientation head when it is at least 0.5 sure, and tries the page as it is, that turn and its opposite (the head is trained on text and
-     is right about the axis of a display but not about its direction, and takes a large display on a plain panel for a page lying on its side); with no turn it tries the page as it is;
-  4. cuts a printed legend off the end (or start) of each detected line, since the detector boxes `12:00 AM` as one line: in the box, ink is split into runs wherever the
-     columns are empty for at least 0.08 of the box height, and the first or last run is a legend when its ink height is between 0.3 and 0.75 of the tallest run and its
-     width is at least 0.5 of the box height (a minus sign, a decimal point or a colon are lower still and stay with the digits). The legend is read as its own line by the
-     ordinary recognizer and kept only at confidence 0.9 or more, else dropped; it is added to the page as a separate block after the display lines;
-  5. reads each turn with the display recognizer alone, a detected box being the whole strip (no narrowing to the ink band, which cuts the digits of a display in
-     halves), and names a line a display line when the identifier gives the `Qseg` class a probability of 0.5 or more;
-  6. keeps the blocks of which every line has confidence 0.5 or more and a reading with at least one digit or two letters;
-  7. picks the turn whose kept lines have the larger score: for each line of two or more characters (a turned-over display reads as stray single characters; all lines count only
-     when there is no longer one), its characters counted as 1 for a digit or symbol, 0.25 for a letter and 0 for a space, times the square of its confidence (a display shows digits, and
-     turned half way a 7 reads as an L; a line the recognizer was unsure of is as likely a speck as a reading), summed over lines. The page as it stands is tried first and a turn replaces it
-     only by a larger score.
-  The kept blocks are put among the ordinary blocks by their top edge; ordinary lines that were read with less than 0.5 confidence, or lie under a display line (it covers a third of their box) and were read less
-  surely, are dropped, which is what becomes of the marks the ordinary reading made of the segments (not on pages with tables or key-value pairs). When the look
-  finds a display, the angle search and the unread rule are skipped for the page; otherwise the page keeps the ordinary reading.
-- **Reading.** Words carry `script: "Qseg"` when they have no letters (digits, point, minus, colon) and the script of their letters otherwise, by the rule in
-  `model-container-v1.md`. The Latin-only steps (word joins, separators, digit look-alikes, stray accents, the noise filter) are not applied to display lines, so a
-  decimal point or colon stays attached to its digits as the recognizer read it. Display words are never put in right-to-left order.
-- **Options.** `OcrOptions.ReadDisplays` (default true) switches the look off for a call.
 
 ## Indented JSON
 
