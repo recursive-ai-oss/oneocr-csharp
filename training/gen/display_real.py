@@ -138,14 +138,62 @@ def convert_yuva(data: Path, split_path: Path | None, out: Path) -> None:
     print(f"yuva: {n_out} photos -> {out}")
 
 
+def convert_zenodo(data: Path, out: Path, n_lines: int, seed: int) -> None:
+    """Single-digit LCD crops (folder name = the digit) -> recognizer lines of 3-8 digits.
+
+    The dataset supplies one labelled digit per image, so a line is built by placing crops side by side with a small random gap on a
+    background of the crops' own median grey; its text is the folders' digits, exact by construction. These lines carry no decimal point,
+    colon or minus. Lines are tagged `src: lcd-digit-crops`.
+    """
+    import random
+
+    import numpy as np
+
+    from gen.seg7 import OUT_H
+
+    rng = random.Random(seed)
+    files = sorted((data / "files").rglob("*.png"))
+    by_digit: dict[str, list[Path]] = {}
+    for f in files:
+        if f.parent.name.isdigit() and len(f.parent.name) == 1:
+            by_digit.setdefault(f.parent.name, []).append(f)
+    (out / "images").mkdir(parents=True, exist_ok=True)
+    rows = []
+    for i in range(n_lines):
+        k = rng.randint(3, 8)
+        digits = [rng.choice("0123456789") for _ in range(k)]
+        tiles = [Image.open(rng.choice(by_digit[d])).convert("L") for d in digits]
+        h = tiles[0].height
+        gap = rng.randint(0, max(1, h // 6))
+        bg = int(np.median(np.asarray(tiles[0])))
+        canvas = Image.new("L", (sum(t.width for t in tiles) + gap * (k + 1), h), bg)
+        x = gap
+        for t in tiles:
+            canvas.paste(t, (x, 0))
+            x += t.width + gap
+        canvas = canvas.resize((max(8, round(canvas.width * OUT_H / canvas.height)), OUT_H), Image.BICUBIC)
+        lid = f"zen-{i:06d}"
+        canvas.save(out / "images" / f"{lid}.png")
+        rows.append(
+            {"id": lid, "text": "".join(digits), "src": "lcd-digit-crops", "w": canvas.width, "h": OUT_H, "lang": "seg7", "wheel": False}
+        )
+    (out / "labels.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    print(f"zenodo: {len(rows)} lines from {len(files)} digit crops -> {out}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("source", choices=["yuva"])
+    ap.add_argument("source", choices=["yuva", "zenodo"])
     ap.add_argument("--data", required=True, help="the source's fetched directory (…/display/v1/<source>)")
     ap.add_argument("--split", default=str(Path(__file__).resolve().parents[1] / "data" / "display_real_split.json"))
     ap.add_argument("--out", required=True)
+    ap.add_argument("--lines", type=int, default=60000)
+    ap.add_argument("--seed", type=int, default=191)
     a = ap.parse_args()
-    {"yuva": convert_yuva}[a.source](Path(a.data), Path(a.split), Path(a.out))
+    if a.source == "zenodo":
+        convert_zenodo(Path(a.data), Path(a.out), a.lines, a.seed)
+    else:
+        convert_yuva(Path(a.data), Path(a.split), Path(a.out))
 
 
 if __name__ == "__main__":

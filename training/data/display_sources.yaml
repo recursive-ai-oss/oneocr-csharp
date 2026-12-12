@@ -32,45 +32,48 @@ sources:
     role: train (owner decision, no further permission to be sought) minus the held-out photos
 
   - name: zenodo_meter_digits
-    what: meter digit images, University of Novi Sad (Future Internet 2024, 16(11):402)
+    what: 22,286 single-digit crops (80x100, folders 0-9) of meter-display digits, University of Novi Sad (Future Internet 2024, 16(11):402)
     url: https://zenodo.org/records/24287729
-    licence_as_found: "Creative Commons Attribution 4.0 International"
-    labels: "to be read from the archive once fetched"
-    status: "script written, not yet fetched"
-    role: train for digit reading if the content is cropped digits
+    licence_as_found: "Creative Commons Attribution 4.0 International (record licence field cc-by-4.0)"
+    labels: "one digit per image, given by the folder name; no readouts, decimal points, colons or minus signs"
+    display_kind: dim LCD meter digits with neighbouring-digit fragments at the crop edges (not verified whether segment or dot-matrix)
+    status: fetched (script: datasets/fetch_display.py --only zenodo_meter_digits; md5 pinned)
+    counts: {digit_crops: 22286}
+    role: train for the recognizer only, as lines built by gen/display_real.py zenodo (3-8 random crops side by side; the text is the folders' digits)
+    recognizer_lines: "built on demand, 60,000 by default, tagged src lcd-digit-crops; small share of the mix"
 
   - name: ufpr_amr
     what: 2,000 photos of electricity meters (mechanical and digital counters), per-digit boxes
     url: https://github.com/raysonlaroca/ufpr-amr-dataset
     licence_as_found: "released for academic research only, free to researchers from educational or research institutes for non-commercial purposes"
-    status: "not fetched: access needs a signed agreement sent to the authors"
+    status: "dropped for now: access needs a signed agreement sent to the authors"
     role: would be train (digit boxes; mechanical wheels tagged)
 
   - name: yandex_water_meters
     what: 1,244 water-meter photos with a mask of the counter and the reading in the file name; mechanical wheel counters
     url: https://www.kaggle.com/datasets/tapakah68/yandextoloka-water-meters-dataset
     licence_as_found: "CC BY-NC-ND 4.0 (as listed on the Dataset Ninja mirror page)"
-    status: "not fetched: the download needs a Kaggle account"
+    status: "dropped for now: the download needs a Kaggle account"
     role: would be train for the detector and for wheel-digit reading, tagged wheel
 
   - name: datacluster_thermometer
     what: open sample of a crowd-collected set of home digital thermometer photos with boxes and readings
     url: https://universe.roboflow.com/datacluster-labs-agryi/digital-thermometer-reading
     licence_as_found: "CC BY 4.0; the page also says the larger set is sold"
-    status: "not fetched: the Roboflow download needs an account and API key"
+    status: "dropped for now: the download needs a Roboflow account and API key"
     role: would be train / eval (best device variety)
 
   - name: roboflow_digit_sets
     what: labmonitor 7-segment digit number and display (698), seven-segment-tmnsi, RoboScale scale digital numbers 3 (450), others
     url: https://universe.roboflow.com/
     licence_as_found: "CC BY 4.0 as declared by the uploaders; provenance of the images not stated"
-    status: "not fetched: Roboflow account and API key needed"
+    status: "dropped for now: the download needs a Roboflow account and API key"
     role: would be train for the detector
 
   - name: kaggle_seven_segment_sets
     what: cramatsu/7-segment-display-yolov8, loclaurote/seven-segment-display-dataset-yolov5, thearshiya/7-segment-industrial-digits-dataset
     licence_as_found: "not read (Kaggle page needs a login)"
-    status: "not fetched: Kaggle account needed"
+    status: "dropped for now: the download needs a Kaggle account"
 
   - name: ai_generated_device_photos
     what: >-
@@ -84,3 +87,10 @@ sources:
     counts: "see the pilot figures in the unit report; checked decisions in data/display_ai_checked.json"
     role: train (kept cells only)
     commit_note: sheets and cells are never committed; the generator prompts are reproducible from the seed in gen/display_ai_prompts.py
+
+# Open-weight model used only to keep or drop generated cells and to propose boxes (never to write a label).
+keep_check_model:
+  name: Qwen/Qwen3-VL-4B-Instruct
+  revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+  licence_as_found: "Apache-2.0: the model card's licence field (license: apache-2.0) and the Apache License 2.0 text in the model family's repository; the model repo itself carries no separate LICENSE file"
+  use: "a cell is kept only if the model's reading equals the prompt's string after keeping only the characters 0-9 . : - (label/seg7_keepcheck.py); box proposals are accepted only if a re-read of the crop equals the same string (label/seg7_aiboxes.py)"
