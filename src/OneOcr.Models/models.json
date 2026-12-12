@@ -58,11 +58,11 @@
     {
       "name": "crnn-v0",
       "role": "display-recognizer",
-      "version": "0.1.0",
+      "version": "0.1.1-full",
       "container": 1,
-      "bytes": 2196432,
-      "sha256": "0148462d7267afa383a2b1c0082390a31e482d71bf68b73f23560f3366892dc7",
-      "asset": "seg7-v1-0.1.0.onm"
+      "bytes": 2197328,
+      "sha256": "0c09b76a09214b6c8d7060ea7855b19ffc06df8116ca81d0d4a50db88019e0e5",
+      "asset": "seg7-v1-0.1.1-full.onm"
     },
     {
       "name": "dbnet-lite-v1",
