@@ -114,7 +114,7 @@ def thumbs(cand: Path, out: Path, width: int, ids: list[str], pause: float) -> N
         if dest.exists():
             continue
         # the standard thumbnail path is built from the original's path, so small originals get a thumbnail too instead of a full download
-        m = re.match(r"(https://upload.wikimedia.org/wikipedia/commons)/(\w/\w\w/)([^/]+)$", r["url"])
+        m = re.match(r"(https://upload.wikimedia.org/wikipedia/commons)/(\w/\w\w/)([^/]+)$", r["url"].split("?")[0])
         url = f"{m[1]}/thumb/{m[2]}{m[3]}/{width}px-{m[3]}" if m else r["url"]
         for k in range(6):
             try:
