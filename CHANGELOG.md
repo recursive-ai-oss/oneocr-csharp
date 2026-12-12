@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-12
+
+Regions and templates: read chosen parts of an image, and pages against templates per document type. Page reading is unchanged from 1.2.2 and the ten weight files are the same as in 1.2.1 and 1.2.2.
+
 ### Added
 
 - **Regions and templates.** `OcrEngine.OcrRegions` (and `image.OcrRegions`, with `Async` twins) reads parts of an image, each on its own: an upright rectangle reads as `Ocr` reads that crop, a parallelogram is resampled upright first, and words, lines and boxes come back in the pixels of the whole image. `OcrReadRegion`, `OcrRegionResult`; regions beyond the image are clipped or skipped with `OCR501`/`OCR502`. On top of it, `OcrEngine.ReadTemplate` (and `image.ReadTemplate`) reads a page against an `OcrTemplateSet`, several templates per document type, each with named fields in page-relative coordinates and printed anchor texts: the page is read once, the template whose anchors fit best is picked above a minimum score (`OCR503` and no fields read when none is; `OCR504` when two types are close), the fields are placed by the anchors that were found (shift, scale and a small turn) and read as regions. Templates are `oneocr.template` v1 JSON (`OcrTemplateSet.Load/Parse/ToJson`, [spec](docs/spec/template-v1.md), [guide](docs/regions-and-templates.md)), read as untrusted input with new `OcrLimits` (`MaxRegionsPerCall`, `MaxTemplateJsonBytes`, `MaxTemplatesPerSet`, `MaxTemplateFields`, `MaxTemplateAnchors`, `MaxTemplateTextLength`) and a fuzz target. Existing calls read byte for byte as before. Limit: very short fields (two characters) read less reliably on their own than inside a page.
