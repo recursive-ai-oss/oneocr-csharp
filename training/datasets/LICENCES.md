@@ -34,3 +34,9 @@ Checked 2026-10-23 from each dataset's own licence text and the source collectio
 - What it is: receipt photographs generated with Google Gemini 3.1 Flash Image from short free-text prompts (store, occasion, setting, camera conditions; fictional receipts), and transcribed line by line by Anthropic Claude Sonnet. The transcription is the truth; photos it cannot read confidently are dropped, and lines it marks unsure are never used as labels.
 - Use: the images and the transcriptions train and evaluate our own recognizer. The images, the transcriptions and the prompts stay on the training machine and are not redistributed or published.
 - Everything that reads these files (`gen/receipt_photos.py`) takes a local directory of images and a directory of label JSON; neither is tracked here. Splits are by image hash (`dev`, `calib`, `train`); `dev` is never trained on and `calib` fits the confidence map only.
+
+## SmartDoc 2015 challenge 1, v2.0.0 (document outlines in phone video frames) — usable (CC BY 4.0)
+
+- Source: https://github.com/jchazalon/smartdoc15-ch1-dataset (README): "The associated dataset, like this new version, are licensed under a Creative Commons Attribution 4.0 International License <http://creativecommons.org/licenses/by/4.0/>." The original record, https://zenodo.org/records/1230218, states the same. Attribution: Burie et al., "ICDAR2015 Competition on Smartphone Document Capture and OCR (SmartDoc)", ICDAR 2015.
+- What it is: 150 tablet video clips (about 25,000 frames) of 30 printed A4 pages on 5 backgrounds, with the document quadrilateral annotated in every frame by the dataset authors. Those quadrilaterals are the training and evaluation labels; nothing is labelled by us.
+- Use: training and development of the document outline model, split by background (one whole background is held out). Frames stay on the training machine and are not redistributed. Checked 2026-12-13.
