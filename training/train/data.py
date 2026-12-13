@@ -125,7 +125,8 @@ class ShardedPackSet(PackSet):
     """Several packs (`clean.u8` + `labels.jsonl` each, one directory per shard) read as one set. The lines are already at the model's input
     height and already photographed or degraded when they were made, so batches are used as they are (no GPU degradation)."""
 
-    def __init__(self, roots: list[str | Path], charset: list[str], limit: int | None = None):
+    def __init__(self, roots: list[str | Path], charset: list[str], limit: int | None = None, height: int | None = None):
+        self.height = height  # lines at another height are resized when a batch is read
         index = {c: i for i, c in enumerate(charset)}
         self.mms, self.shard, self.texts, self.ids, self.fonts, self.widths, self.heights, self.offsets = [], [], [], [], [], [], [], []
         for si, root in enumerate(sorted(Path(r) for r in roots)):
@@ -146,12 +147,16 @@ class ShardedPackSet(PackSet):
         self.targets = [[index[c] for c in t] for t in self.texts]
 
     def batch(self, idx: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
-        wmax = max(self.widths[i] for i in idx)
-        x = np.full((len(idx), 1, self.heights[idx[0]], wmax), 255, dtype=np.uint8)
-        for k, i in enumerate(idx):
+        ims = []
+        for i in idx:
             h, w = self.heights[i], self.widths[i]
-            x[k, 0, :, :w] = self.mms[self.shard[i]][self.offsets[i] : self.offsets[i] + h * w].reshape(h, w)
-        return torch.from_numpy(x), torch.tensor([self.widths[i] for i in idx])
+            im = self.mms[self.shard[i]][self.offsets[i] : self.offsets[i] + h * w].reshape(h, w)
+            ims.append(_resize_h(im, self.height) if self.height and h != self.height else im)
+        wmax = max(im.shape[1] for im in ims)
+        x = np.full((len(idx), 1, ims[0].shape[0], wmax), 255, dtype=np.uint8)
+        for k, im in enumerate(ims):
+            x[k, 0, :, : im.shape[1]] = im
+        return torch.from_numpy(x), torch.tensor([im.shape[1] for im in ims])
 
 
 def edit_distance(a: str | list, b: str | list) -> int:

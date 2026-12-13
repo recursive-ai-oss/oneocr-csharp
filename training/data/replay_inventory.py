@@ -27,8 +27,6 @@ ENTRIES = [
     # ---- detector chain (dbnet-lite-v1 0.3.0 and the joint run)
     {"name": "doclaynet", "stage": "detector", "kind": "datasets", "path": "datasets/doclaynet/1.0.0", "split_file": "datasets/splits/doclaynet-1.0.0.json",
      "regen": "python3 datasets/fetch_doclaynet.py && python3 datasets/fetch_doclaynet_extra.py"},
-    {"name": "publaynet", "stage": "detector", "kind": "datasets", "path": "datasets/publaynet/1.0.0", "split_file": "datasets/splits/publaynet-1.0.0.json",
-     "regen": "python3 datasets/fetch_publaynet.py && python3 datasets/filter_publaynet_licence.py"},
     {"name": "cord", "stage": "both", "kind": "datasets", "path": "datasets/cord/v2", "split_file": "datasets/splits/cord-v2.json", "regen": "python3 datasets/fetch_cord.py"},
     {"name": "pages-light", "stage": "detector", "kind": "pages", "path": "data/pages/light", "regen": "pages/make_set.sh OUT 20260101 2000 250 8  (configs/pages-v0.yaml)"},
     {"name": "pages-dark", "stage": "detector", "kind": "pages", "path": "data/pages/dark", "regen": "uv run python -m pages --config configs/pages-dark.yaml ..."},
@@ -74,6 +72,8 @@ def check(e: dict, home: Path, recorded: dict, repo: Path) -> dict:
             return r
         want = json.loads((repo / e["split_file"]).read_text())
         got = json.loads(done.read_text())
+        for d in (want, got):  # the sample of duplicate groups is a diagnostic: an older fetch wrote it without the group sizes
+            d.get("dedup", {}).pop("examples", None)
         same = want == got
         r["status"], r["detail"] = ("ok", "split digests equal the committed ones") if same else ("differs", "splits.json differs from the committed digests")
     elif k == "pages":

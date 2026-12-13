@@ -31,13 +31,12 @@ sources:
   - { name: web-lines, kind: crops, dir: "${ONEOCR_WEB}/train", per_batch: 32, provenance: "exact truth: DOM text of public-domain web pages rendered by Chromium (gen/web_lines.py, data/font_allowlist.yaml)" }
   - { name: cord-train, kind: crops, dir: "${ONEOCR_CORD}/train/finder", per_batch: 9, provenance: "CORD v2 train annotations, CC BY 4.0" }
   - { name: gen-receipt-engine, kind: crops, dir: "${ONEOCR_GEN}/crops/train/finder", per_batch: 9, provenance: "receipt photos generated with Google Gemini 3.1 Flash Image, transcribed by Anthropic Claude Sonnet; engine line crops (gen/receipt_photos.py)" }
-  # photographs of device displays and meter digit crops from the pool built beside this run (already at the model height); `enabled: false` leaves it out
-  - { name: display-pool, enabled: true, kind: crops, dir: "${ONEOCR_DISPLAY_POOL}/recognizer/train", per_batch: 12, balance: { cap: 400, other_cap: 1500 }, height: 32, provenance: "generated device photos checked against their intended readout, and CC0 meter-digit crops with their published labels" }
+  # photographs of device displays and meter digit crops from the pool built beside this run (48 px, resized to the input height); `enabled: false` leaves it out
+  - { name: display-pool, enabled: true, kind: crops, dir: "${ONEOCR_DISPLAY_POOL}/recognizer/train", per_batch: 12, balance: { cap: 400, other_cap: 1500 }, provenance: "generated device photos checked against their intended readout, and CC0 meter-digit crops with their published labels" }
   - { name: display-scene-lines, kind: packed, dir: "${ONEOCR_DISPLAY}/scenes/train", glob: "lines-s*", augment: false, per_batch: 14, provenance: "exact-truth synthetic device scenes (gen/seg7_scene.py), engine-style crops (gen/seg7_joint.py)" }
   - { name: display-lines, kind: packed, dir: "${ONEOCR_DISPLAY}/lines", glob: "disp_train-s*", augment: false, per_batch: 8, provenance: "exact-truth procedural segment-display renderer (gen/seg7.py)" }
   - { name: display-dp, kind: packed, dir: "${ONEOCR_DISPLAY}/lines", glob: "disp_dp-s*", augment: false, per_batch: 8, provenance: "exact-truth procedural segment-display renderer, decimal-point lines (gen/seg7.py)" }
   - { name: display-ep, kind: packed, dir: "${ONEOCR_DISPLAY}/lines", glob: "disp_ep-s*", augment: false, per_batch: 7, provenance: "exact-truth procedural segment-display renderer, big-readout lines (gen/seg7.py)" }
-extra_val_height: { display_pool: 32 }  # the pool crops are 48 px, the model reads 32
 extra_val:
   web: ${ONEOCR_WEB}/heldout
   gaps: ${ONEOCR_JOINT}/gaps_val

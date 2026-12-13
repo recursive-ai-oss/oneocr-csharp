@@ -145,16 +145,23 @@ def main() -> None:
         torch.backends.cudnn.benchmark = False
     model_cfg = cfg.get("model") or default_config(cfg["arch"], len(charset))
     assert model_cfg["classes"] == len(charset)
+    # `input_height: 48` reads every source at 48 px: the model takes taller crops (the conv stack still ends at height 1), the GPU degradation writes 48 px
+    # crops, and crops cut at another height are resized to it. Pack and packed sources keep their rendered height until resized here.
+    H = int(cfg.get("input_height", 32))
+    if H != 32:
+        model_cfg = {**model_cfg, "input_height": H}
     model = build(model_cfg).to(dev)
     params = sum(p.numel() for p in model.parameters())
 
-    sets = {"train": PackSet(data_root / "clean" / "train", charset), "val": LineSet(data_root / "val", charset),
-            "eval": LineSet(data_root / "eval", charset)}  # fmt: skip
+    sets = {"train": PackSet(data_root / "clean" / "train", charset), "val": LineSet(data_root / "val", charset, height=H),
+            "eval": LineSet(data_root / "eval", charset, height=H)}  # fmt: skip
     side = yaml.safe_load((BASE / cfg["line_set"]).read_text(encoding="utf-8"))["gpu_degrade"]["train"]
     for k, v in cfg.get(
         "main_override", {}
     ).items():  # e.g. the reader's resampling on the production mix: {p: {resample: 0.3}, ranges: {...}}
         side = {**side, k: {**side.get(k, {}), **v}}
+    if H != 32:
+        side = {**side, "out_h": H}
     # extra training sources mixed into every batch (fine-tune stages): a clean pack degraded on the GPU with its own side of a line-set
     # config (kind pack), or real crops already at model height (kind crops); extra validation sets are scored next to `val`
     sources = []
@@ -165,10 +172,12 @@ def main() -> None:
             sd = yaml.safe_load((BASE / sc["line_set"]).read_text(encoding="utf-8"))["gpu_degrade"][sc["side"]]
             for k, v in sc.get("degrade_override", {}).items():  # e.g. {jitter: {p: 0.5, dy: 6}} on top of the line set's side
                 sd = {**sd, k: {**sd.get(k, {}), **v}}
+            if H != 32:
+                sd = {**sd, "out_h": H}
         elif sc["kind"] == "packed":  # lines already at the input height and already photographed (display scenes): shards read as they are
-            ds, sd = ShardedPackSet(sorted(Path(sc["dir"]).glob(sc.get("glob", "*"))), charset), None
+            ds, sd = ShardedPackSet(sorted(Path(sc["dir"]).glob(sc.get("glob", "*"))), charset, height=H), None
         else:
-            ds, sd = LineSet(Path(sc["dir"]), charset, height=sc.get("height")), None
+            ds, sd = LineSet(Path(sc["dir"]), charset, height=sc.get("height", H)), None
         sources.append((sc, ds, sd))
     adaptive = None
     for sc, ds, sd in sources:
@@ -179,7 +188,7 @@ def main() -> None:
     def shards(v: str) -> list[Path]:  # "dir/lines-s*" names packed shards (display scene lines), a plain path is a PNG line set
         return sorted(Path(v).parent.glob(Path(v).name)) if "*" in v else []
 
-    extra_val = {k: ShardedPackSet(shards(v), charset) if "*" in v else LineSet(Path(v), charset, height=cfg.get("extra_val_height", {}).get(k)) for k, v in cfg.get("extra_val", {}).items()}
+    extra_val = {k: ShardedPackSet(shards(v), charset, height=H) if "*" in v else LineSet(Path(v), charset, height=cfg.get("extra_val_height", {}).get(k, H)) for k, v in cfg.get("extra_val", {}).items()}
     n_extra = sum(sc["per_batch"] for sc, _, _ in sources)
     main_batch = tc["batch"] - n_extra
     gen = torch.Generator(device=dev)

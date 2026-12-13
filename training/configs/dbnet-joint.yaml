@@ -20,7 +20,6 @@ init_from: ${ONEOCR_DET_BASE}
 model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
 sources:
   - {name: doclaynet, weight: 0.20, label_source: "DocLayNet 1.0.0 layout boxes + extra-archive text cells (CDLA-Permissive-1.0)"}
-  - {name: publaynet, weight: 0.064, label_source: "PubLayNet 1.0.0 layout boxes, CC0/CC BY articles only (annotations CDLA-Permissive-1.0)"}
   - {name: pages, weight: 0.136, display_flag: 1, dir: "${ONEOCR_PAGES}", cache: "${ONEOCR_HOME}/cache/pages-{split}.json", label_source: "exact-truth synthetic pages (browser layout geometry)"}
   - {name: pages_dark, weight: 0.096, display_flag: 1, marks_p: 0.2, dir: "${ONEOCR_PAGES_DARK}", cache: "${ONEOCR_HOME}/cache/pages-dark-{split}.json", label_source: "exact-truth synthetic light-on-dark pages (browser layout geometry)"}
   - {name: cord, weight: 0.08, label_source: "CORD v2 train word quads (CC BY 4.0), grouped into lines; annotated rows only"}

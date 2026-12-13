@@ -31,6 +31,10 @@
   "rows": 19000,
   "sha256": "e36fe9957e16bd9036502ea45f789361b9de8e2d3f634a448b772661c61431b9"
  },
+ "notes": {
+  "display-pool-zenodo": "meter-digit lines are built from crops split by crop file (sha256 of the path, 5% validation), train and validation lines share no crop; generated-photo cells are split by sheet",
+  "pages-devices": "the page check re-renders each page and compares truth bytes: Chromium and JPEG output is not byte-stable on regeneration, so 288 of 300 sampled pages report reproduce-truth while the DOM-text and ink checks pass (5 bad invoice words in 52k); accepted as regeneration noise"
+ },
  "phone-lines": {
   "rows": 34887,
   "sha256": "0c03b01503ca0980d565f8511d67d64af602576b85158c564669ef80ccb4be49"

@@ -1,0 +1,73 @@
+# Joint recognizer run: display readouts and printed legends read by the main recognizer next to everything it already reads. Warm start from the
+# bundled recognizer's weights (crnn-v0 0.7.1, made from the released container by export/container_to_checkpoint.py, so batch norm is frozen), the
+# charset is unchanged (every display symbol is already a class). The production mix of the earlier stages is replayed at about 72 % of its former
+# share per batch and display lines take about 20 %: engine-style crops of device scenes (already photographed), and plain display lines from the
+# line renderer (decimal points, big wide cells, dates and times, words). Selection is on validation sets only and relative to the starting model,
+# with a guard on every document set; the result is blended with the starting weights (export/blend_checkpoints.py) at weights picked on the
+# dev tables, then recalibrated.
+#   ONEOCR_JOINT      gen/make_lines_r1.sh output of configs/lines-joint.yaml (main stream, replay packs, validation sets)
+#   ONEOCR_DISPLAY    gen.seg7_joint output: scenes/{train,val}/lines-s*, lines/{train,dp,ep}-*, and the validation line packs
+#   ONEOCR_DISPLAY_POOL  photograph pool (detector/ and recognizer/), shared, not copied
+#   ONEOCR_WEB        gen/web_lines.py output (train/, heldout/);  ONEOCR_CORD  gen/make_cord_lines.sh output
+#   ONEOCR_GEN        engine crops of the generated receipt photos (train/finder, dev/finder)
+#   ONEOCR_START      the starting checkpoint;  ONEOCR_PHONE  phone-style validation crops
+name: crnn-joint-h48
+seed: 191
+# The 48 px arm of the input-height probe: same data, schedule and weights as crnn-joint, every source read at 48 px (see train.run, input_height).
+input_height: 48
+init_from: ${ONEOCR_START}
+arch: crnn-v0
+charset: data/charset-v1.txt
+line_set: configs/lines-v4.yaml
+data_dir: ${ONEOCR_JOINT}
+run_dir: ${ONEOCR_HOME}/runs/crnn-joint-h48
+main_override:
+  p: { resample: 0.5, resample2: 0.25 }
+  ranges: { tilt_deg: [0.0, 0.3] }
+sources:
+  - { name: replay-figures, kind: pack, dir: "${ONEOCR_JOINT}/clean/rep_train", line_set: configs/lines-v6.yaml, side: adapt, per_batch: 9, provenance: "exact-truth synthetic (configs/lines-joint.yaml, text recipes of configs/lines-v6.yaml)" }
+  - { name: mask-qty, kind: pack, dir: "${ONEOCR_JOINT}/clean/mq_train", line_set: configs/lines-masks.yaml, side: rcpt, per_batch: 3, provenance: "exact-truth synthetic (configs/lines-joint.yaml)" }
+  - { name: gap-lines, kind: pack, dir: "${ONEOCR_JOINT}/clean/gaps_train", line_set: configs/lines-v5.yaml, side: page, per_batch: 3, provenance: "exact-truth synthetic (configs/lines-joint.yaml)" }
+  - { name: ui-lines, kind: pack, dir: "${ONEOCR_JOINT}/clean/ui_train", line_set: configs/lines-v5.yaml, side: ui, per_batch: 14, provenance: "exact-truth synthetic (configs/lines-joint.yaml)" }
+  - { name: tight-lines, kind: pack, dir: "${ONEOCR_JOINT}/clean/tight_train", line_set: configs/lines-v5.yaml, side: page, per_batch: 14, provenance: "exact-truth synthetic (configs/lines-joint.yaml)" }
+  - { name: web-lines, kind: crops, dir: "${ONEOCR_WEB}/train", per_batch: 32, provenance: "exact truth: DOM text of public-domain web pages rendered by Chromium (gen/web_lines.py, data/font_allowlist.yaml)" }
+  - { name: cord-train, kind: crops, dir: "${ONEOCR_CORD}/train/finder", per_batch: 9, provenance: "CORD v2 train annotations, CC BY 4.0" }
+  - { name: gen-receipt-engine, kind: crops, dir: "${ONEOCR_GEN}/crops/train/finder", per_batch: 9, provenance: "receipt photos generated with Google Gemini 3.1 Flash Image, transcribed by Anthropic Claude Sonnet; engine line crops (gen/receipt_photos.py)" }
+  # photographs of device displays and meter digit crops from the pool built beside this run (48 px, resized to the input height); `enabled: false` leaves it out
+  - { name: display-pool, enabled: true, kind: crops, dir: "${ONEOCR_DISPLAY_POOL}/recognizer/train", per_batch: 12, balance: { cap: 400, other_cap: 1500 }, provenance: "generated device photos checked against their intended readout, and CC0 meter-digit crops with their published labels" }
+  - { name: display-scene-lines, kind: packed, dir: "${ONEOCR_DISPLAY}/scenes/train", glob: "lines-s*", augment: false, per_batch: 14, provenance: "exact-truth synthetic device scenes (gen/seg7_scene.py), engine-style crops (gen/seg7_joint.py)" }
+  - { name: display-lines, kind: packed, dir: "${ONEOCR_DISPLAY}/lines", glob: "disp_train-s*", augment: false, per_batch: 8, provenance: "exact-truth procedural segment-display renderer (gen/seg7.py)" }
+  - { name: display-dp, kind: packed, dir: "${ONEOCR_DISPLAY}/lines", glob: "disp_dp-s*", augment: false, per_batch: 8, provenance: "exact-truth procedural segment-display renderer, decimal-point lines (gen/seg7.py)" }
+  - { name: display-ep, kind: packed, dir: "${ONEOCR_DISPLAY}/lines", glob: "disp_ep-s*", augment: false, per_batch: 7, provenance: "exact-truth procedural segment-display renderer, big-readout lines (gen/seg7.py)" }
+extra_val:
+  web: ${ONEOCR_WEB}/heldout
+  gaps: ${ONEOCR_JOINT}/gaps_val
+  ui: ${ONEOCR_JOINT}/ui_val
+  tight: ${ONEOCR_JOINT}/tight_val
+  mask: ${ONEOCR_JOINT}/mask_val
+  qty: ${ONEOCR_JOINT}/qty_val
+  figures: ${ONEOCR_JOINT}/figures_val
+  shot: ${ONEOCR_JOINT}/shot_val
+  phone: ${ONEOCR_PHONE}
+  cord_dev: ${ONEOCR_CORD}/val/finder
+  gen_dev: ${ONEOCR_GEN}/crops/dev/finder
+  display_pool: ${ONEOCR_DISPLAY_POOL}/recognizer/val
+  display_scene: ${ONEOCR_DISPLAY}/scenes/val/lines-s*
+  display_lines: ${ONEOCR_DISPLAY}/lines_val/disp_train-s*
+  display_dp: ${ONEOCR_DISPLAY}/lines_val/disp_dp-s*
+  display_ep: ${ONEOCR_DISPLAY}/lines_val/disp_ep-s*
+train:
+  steps: 80000
+  batch: 184
+  accum: 2
+  lr: 0.0001
+  warmup: 500
+  weight_decay: 0.01
+  freeze_bn: true
+  log_every: 200
+  eval_every: 2000
+  ckpt_every: 2000
+  val_penalty: 3.0
+  val_weights: { display_pool: 3.0, display_scene: 3.0, display_lines: 2.0, display_dp: 2.0, display_ep: 2.0 }
+  guard: { val: 0.02, ui: 0.02, tight: 0.02, shot: 0.01, web: 0.01, phone: 0.0, cord_dev: 0.03, gen_dev: 0.03, gaps: 0.03, figures: 0.03, mask: 0.05, qty: 0.05 }
+  guard_wer: { shot: 0.0, ui: 0.01, tight: 0.02, phone: 0.0, web: 0.0, gaps: 0.02 }
