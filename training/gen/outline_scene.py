@@ -226,6 +226,57 @@ def flat_document(kind: str, rng: random.Random, fonts: list[str], paper_tint: t
 
 
 # ------------------------------------------------------------------------------------------------------------------ scene
+# Real backgrounds and the hard mix are switched on by environment variables so worker processes inherit them: OUTLINE_BG_DIR is a prepared
+# set (images.npy + meta.jsonl, as written by this module) of pictures with no document in them, used as scene backgrounds; OUTLINE_HARD=1
+# turns on the harder mix (more pale-on-pale, receipts, hidden edges, curled paper).
+_REAL_BG: list | None = None
+
+
+def real_backgrounds() -> list:
+    global _REAL_BG
+    if _REAL_BG is None:
+        d = os.environ.get("OUTLINE_BG_DIR")
+        _REAL_BG = []
+        if d:
+            imgs = np.load(Path(d) / "images.npy", mmap_mode="r")
+            for i, line in enumerate(open(Path(d) / "meta.jsonl")):
+                w, h = json.loads(line)["size"]
+                _REAL_BG.append(np.array(imgs[i][:h, :w]))
+    return _REAL_BG
+
+
+def real_background(W: int, H: int, nrng: np.random.Generator, rng: random.Random) -> np.ndarray:
+    """A random crop of a real picture, mirrored and turned by quarter turns, resampled to W x H."""
+    src = rng.choice(real_backgrounds())
+    sh, sw = src.shape[:2]
+    k = rng.choice([1.0, 1.0, 0.7, 0.5])
+    cw, ch = max(16, int(sw * k)), max(16, int(sh * k))
+    x0, y0 = rng.randint(0, sw - cw), rng.randint(0, sh - ch)
+    crop = src[y0 : y0 + ch, x0 : x0 + cw]
+    if rng.random() < 0.5:
+        crop = crop[:, ::-1]
+    if rng.random() < 0.5:
+        crop = np.rot90(crop, rng.choice([1, 2, 3]))
+    return np.asarray(Image.fromarray(np.ascontiguousarray(crop)).resize((W, H), Image.BICUBIC), dtype=np.float32)
+
+
+def curl(arr: np.ndarray, alpha: np.ndarray, corners_px: np.ndarray, nrng: np.random.Generator, strength: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Bend and crumple a placed document: a smooth random displacement field moves the pixels, the alpha and the corners together."""
+    from scipy.ndimage import map_coordinates
+
+    H, W = alpha.shape
+    dx, dy = (sum(gaussian_filter(nrng.standard_normal((H, W)), sg) * (sg * strength * wt) for sg, wt in ((24.0, 1.0), (9.0, 0.3))) for _ in range(2))
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    coords = [yy + dy, xx + dx]
+    out = np.stack([map_coordinates(arr[..., c], coords, order=1, mode="nearest") for c in range(3)], -1)
+    al = map_coordinates(alpha, coords, order=1, mode="constant")
+    moved = corners_px.copy()
+    for i, (x, y) in enumerate(corners_px):  # a pixel at output p came from p + d(p), so a source point q appears near q - d(q)
+        xi, yi = int(np.clip(x, 0, W - 1)), int(np.clip(y, 0, H - 1))
+        moved[i] = (x - dx[yi, xi], y - dy[yi, xi])
+    return out, al, moved
+
+
 def _skin(rng: random.Random) -> np.ndarray:
     return np.array(rng.choice([(236, 188, 160), (198, 134, 100), (141, 85, 56), (255, 219, 172), (92, 56, 38)])) * rng.uniform(0.85, 1.1)
 
@@ -274,17 +325,23 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
     W, H = int(ar[0] * s), int(ar[1] * s)
     from gen.seg7_scene import procedural_background
 
-    bg = procedural_background(W, H, nrng, rng)
-    if rng.random() < 0.7:  # most tables, desks and cloths are not saturated
+    hard = os.environ.get("OUTLINE_HARD") == "1"
+    if real_backgrounds() and rng.random() < 0.7:
+        bg = real_background(W, H, nrng, rng)
+        meta_bg = "real"
+    else:
+        bg = procedural_background(W, H, nrng, rng)
+        meta_bg = "procedural"
+    if meta_bg == "procedural" and rng.random() < 0.7:  # most tables, desks and cloths are not saturated
         grey = bg.mean(2, keepdims=True)
         bg = grey + (bg - grey) * rng.uniform(0.0, 0.45)
     kind = force or rng.choices(["doc", "empty", "fullframe", "distractor", "lookalike"], [0.66, 0.06, 0.06, 0.08, 0.14])[0]
-    doc_kind = rng.choices(KINDS, [0.26, 0.30, 0.24, 0.20])[0]
+    doc_kind = rng.choices(KINDS, [0.15, 0.40, 0.25, 0.20] if hard else [0.26, 0.30, 0.24, 0.20])[0]
     if sleeve:
         kind, doc_kind = "doc", "card"
     if kind == "lookalike":
         doc_kind = rng.choice(["keyboard", "keyboard", "screen", "book"])
-    meta: dict = {"scene": kind, "doc_kind": doc_kind if kind != "empty" else None, "size": [W, H], "split": split}
+    meta: dict = {"scene": kind, "doc_kind": doc_kind if kind != "empty" else None, "size": [W, H], "split": split, "bg": meta_bg}
     paper = tuple(int(c) for c in np.clip(nrng.uniform(225, 255, 3) * np.array([1, 1, rng.uniform(0.9, 1)]), 0, 255))
     corners = np.zeros((4, 2), dtype=np.float32)
     presence = 0.0
@@ -329,7 +386,7 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
             a = math.radians(rng.uniform(-25, 25) if rng.random() < 0.65 else rng.uniform(-180, 180))
             r = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
             ctr = np.array([rng.uniform(0.2, 0.8) * W, rng.uniform(0.2, 0.8) * H])
-            leaves = rng.random() < 0.15  # a document cropped by the frame; otherwise it lies fully inside, with a small margin
+            leaves = rng.random() < (0.3 if hard else 0.15)  # a document cropped by the frame; otherwise it lies fully inside, with a small margin
             if leaves:
                 ctr = np.array([rng.choice([rng.uniform(-0.05, 0.1), rng.uniform(0.9, 1.05)]) * W, rng.uniform(0.2, 0.8) * H]) if rng.random() < 0.5 else \
                     np.array([rng.uniform(0.2, 0.8) * W, rng.choice([rng.uniform(-0.05, 0.1), rng.uniform(0.9, 1.05)]) * H])
@@ -346,9 +403,13 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
             warped = sp.warp(arr[..., :3], hm, (W, H), np.zeros(3, np.float32))
             alpha = np.clip(sp.warp(np.repeat(arr[..., 3:4], 3, 2), hm, (W, H), np.zeros(3, np.float32))[..., 0] / 255.0, 0, 1)
             corners = _quad_from_rect(dw, dh, hm).astype(np.float32)
+            if (hard and doc_kind in ("receipt", "letter", "invoice") and rng.random() < 0.5) or rng.random() < 0.08:
+                warped, alpha, moved = curl(warped, alpha, corners, nrng, rng.uniform(0.15, 0.5))
+                corners = moved.astype(np.float32)
+                meta["curled"] = True
             # background close to the paper: pale on pale
-            if rng.random() < 0.4:
-                k = rng.uniform(0.65, 0.95)
+            if rng.random() < (0.65 if hard else 0.4):
+                k = rng.uniform(0.8, 0.98) if hard else rng.uniform(0.65, 0.95)
                 tint = np.array(paper, np.float32) * rng.uniform(0.85, 1.0)
                 img = img * (1 - k) + tint[None, None, :] * k + gaussian_filter(nrng.standard_normal((H, W, 1)).astype(np.float32), 1.5) * 3
                 meta["pale_bg"] = round(float(k), 2)
@@ -388,15 +449,15 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
                 g = np.exp(-(((xx - rng.uniform(0, W)) * math.cos(a) + (yy - rng.uniform(0, H)) * math.sin(a)) / rng.uniform(10, 40)) ** 2)
                 img = img + (g * alpha * rng.uniform(40, 130))[..., None]
             # occluders: fingers and objects over edges and corners, truth stays at the real corners
-            if rng.random() < 0.3:
+            if rng.random() < (0.55 if hard else 0.3):
                 for _ in range(rng.randint(1, 3)):
-                    c = corners[rng.randrange(4)] * np.array([W, H]) if rng.random() < 0.6 else (corners[rng.randrange(4)] + corners[rng.randrange(4)]) / 2 * np.array([W, H])
+                    c = corners[rng.randrange(4)] if rng.random() < 0.6 else (corners[rng.randrange(4)] + corners[rng.randrange(4)]) / 2
                     c = np.clip(c, 0, [W, H])
                     m, col = _finger(W, H, rng, c, 0.4 * min(W, H))
                     img = img * (1 - m[..., None]) + col * m[..., None]
                 meta["hand"] = True
-            if rng.random() < 0.15:
-                c = corners[rng.randrange(4)] * np.array([W, H])
+            if rng.random() < (0.35 if hard else 0.15):  # an object over a corner or along an edge: a pen, coin, phone or cup
+                c = corners[rng.randrange(4)] if rng.random() < 0.6 else (corners[rng.randrange(4)] + corners[rng.randrange(4)]) / 2
                 rad = rng.uniform(0.03, 0.09) * min(W, H)
                 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
                 m = np.clip(rad - np.hypot(xx - c[0], yy - c[1]), 0, 1)
@@ -424,6 +485,10 @@ def _work(args):
 
 
 def cmd_make(a) -> None:
+    if a.hard:
+        os.environ["OUTLINE_HARD"] = "1"
+    if a.bg_dir:
+        os.environ["OUTLINE_BG_DIR"] = a.bg_dir
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     seed = a.seed + (0 if a.split == "train" else 7_000_000)  # disjoint seed ranges per split
@@ -482,6 +547,8 @@ def main() -> None:
     m.add_argument("--seed", type=int, default=1)
     m.add_argument("--split", choices=["train", "val"], default="train")
     m.add_argument("--workers", type=int, default=8)
+    m.add_argument("--hard", action="store_true", help="harder mix: more receipts, pale-on-pale, curled paper, hidden edges")
+    m.add_argument("--bg-dir", help="a prepared set of no-document pictures to use as real scene backgrounds")
     m.add_argument("--sleeve", action="store_true", help="every picture is a card in a plastic sleeve (the held-out sleeve slice)")
     s = sub.add_parser("sheet")
     s.add_argument("--data", required=True)
