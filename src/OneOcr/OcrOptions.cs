@@ -125,6 +125,13 @@ public sealed class OcrOptions
     /// </summary>
     public IReadOnlyList<string>? Languages { get; init; }
 
+    /// <summary>
+    /// Whether <see cref="OcrEngine.ReadTemplate(OneImage.Image, OcrTemplateSet, OcrOptions?, CancellationToken)"/> looks for a document lying in a larger photo and
+    /// straightens it before matching templates. Default <see cref="OcrDocumentRectification.Auto"/>. It changes nothing for <c>Ocr</c> and <c>OcrRegions</c>, and nothing
+    /// for an image without a confident outline.
+    /// </summary>
+    public OcrDocumentRectification Rectification { get; init; } = OcrDocumentRectification.Auto;
+
     /// <summary>Replaces the noise filter's thresholds; used to tune them. Null uses the defaults.</summary>
     internal global::OneOcr.Layout.JunkParameters? JunkTuning { get; init; }
 
@@ -137,6 +144,7 @@ public sealed class OcrOptions
                 Dpi = declared.Value.X, VerticalDpi = VerticalDpi ?? (declared.Value.Y == declared.Value.X ? null : declared.Value.Y), MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
                 Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
                 FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, JunkTuning = JunkTuning,
+                Rectification = Rectification,
             };
 
     // The same options with the language hint of one region.
@@ -145,7 +153,7 @@ public sealed class OcrOptions
         {
             Dpi = Dpi, VerticalDpi = VerticalDpi, MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
             Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
-            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages,
+            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages, Rectification = Rectification,
             // One confident line is reference enough for a field cut from a form.
             JunkTuning = dropSpecks ? (JunkTuning ?? new global::OneOcr.Layout.JunkParameters()) with { MinAnchorLines = 1 } : JunkTuning,
         };
