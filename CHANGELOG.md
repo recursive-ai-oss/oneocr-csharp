@@ -4,7 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-Documents lying in a photo: find a card or receipt in a larger picture, straighten it, and read templates on the straightened document. Additive; `Ocr` and `OcrRegions` read exactly as in 1.3.0.
+## [1.4.0] - 2026-12-12
+
+Documents lying in a photo: find a card or receipt in a larger picture, straighten it, and read templates on the straightened document. Page reading is unchanged and the ten weight files are the same as in 1.3.0. Additive; `Ocr` and `OcrRegions` read exactly as in 1.3.0.
 
 ### Added
 
