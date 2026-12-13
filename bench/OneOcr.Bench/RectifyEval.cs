@@ -622,7 +622,27 @@ internal static class RectifyEval
             cases.Add(MakeCase(font, rng, id, layout, cw, ch, maxTilt, clutterRects: true));
         }
 
+        int fullCount = int.Parse(o.GetValueOrDefault("full", "0"), CultureInfo.InvariantCulture);
+        for (int i = 0; i < fullCount; i++)
+        {
+            // The document is the whole picture (a flat scan or a close-up): no outline should be found or used.
+            Layout layout = Layouts[rng.Int(Layouts.Length)];
+            var values = layout.Items.ToDictionary(it => it.Key, it => Value(layout, it.Key, rng));
+            Rgb24 paper = rng.U() < 0.7 ? new Rgb24(255, 255, 255) : new Rgb24((byte)rng.Range(190, 255), (byte)rng.Range(190, 255), (byte)rng.Range(170, 255));
+            Rgb24[] px = RenderDoc(font, layout, values, paper);
+            var nrng = new Rng(rng.Next());
+            float sigma = (float)rng.Range(1, 6);
+            for (int k = 0; k < px.Length; k++)
+            {
+                px[k] = new Rgb24(To8(px[k].R + Gauss(nrng, sigma)), To8(px[k].G + Gauss(nrng, sigma)), To8(px[k].B + Gauss(nrng, sigma)));
+            }
+
+            cases.Add(new Case { Id = $"full-{seed}-{i:000}", Kind = "full", Image = Image.FromPixels<Rgb24>(px, layout.W, layout.H), Truth = null, Layout = layout, Values = values, Note = "full" });
+        }
+
         var clock = new Stopwatch();
+        double fullOffMs = 0, fullAutoMs = 0;
+        int fullOutlines = 0, harmPick = 0, harmFields = 0, fullCases = 0;
         var cornerPx = new List<double>();
         var cornerPct = new List<double>();
         var findMs = new List<double>();
@@ -641,7 +661,15 @@ internal static class RectifyEval
             OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6 });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
-            if (c.Truth is null)
+            if (c.Kind == "full")
+            {
+                fullCases++;
+                if (q is not null)
+                {
+                    fullOutlines++;
+                }
+            }
+            else if (c.Truth is null)
             {
                 noDocs++;
                 tally[2]++;
@@ -695,8 +723,17 @@ internal static class RectifyEval
             {
                 templCases++;
                 string want = $"{c.Layout.Name}-{c.Layout.Face}";
+                clock.Restart();
                 OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off });
+                double tOff = clock.Elapsed.TotalMilliseconds;
+                clock.Restart();
                 OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!);
+                double tAuto = clock.Elapsed.TotalMilliseconds;
+                if (c.Kind == "full")
+                {
+                    fullOffMs += tOff;
+                    fullAutoMs += tAuto;
+                }
                 if (auto.Document is not null)
                 {
                     autoUsed++;
@@ -716,6 +753,7 @@ internal static class RectifyEval
                     pickAuto++;
                 }
 
+                int caseOff = 0, caseAuto = 0;
                 foreach (Item item in c.Layout.Items)
                 {
                     fieldsTotal++;
@@ -723,12 +761,26 @@ internal static class RectifyEval
                     if (off.TemplateName == want && Norm(off.Text(item.Key) ?? "") == expect)
                     {
                         fieldsOff++;
+                        caseOff++;
                     }
 
                     if (auto.TemplateName == want && Norm(auto.Text(item.Key) ?? "") == expect)
                     {
                         fieldsAuto++;
+                        caseAuto++;
                     }
+                }
+
+                if (off.TemplateName == want && auto.TemplateName != want)
+                {
+                    harmPick++;
+                    report.AppendLine($"HARM-PICK {c.Id}");
+                }
+
+                if (caseAuto < caseOff)
+                {
+                    harmFields++;
+                    report.AppendLine($"HARM-FIELDS {c.Id} off {caseOff} auto {caseAuto}");
                 }
             }
         }
@@ -742,6 +794,16 @@ internal static class RectifyEval
         if (ocr)
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"templates on {templCases} documents: right template off {pickOff} / auto {pickAuto}; fields exact off {fieldsOff}/{fieldsTotal} ({100.0 * fieldsOff / Math.Max(1, fieldsTotal):0.0}%) / auto {fieldsAuto}/{fieldsTotal} ({100.0 * fieldsAuto / Math.Max(1, fieldsTotal):0.0}%); auto read on the outline {autoUsed}, outline found but no template matched {autoNoMatchFallback}");
+        }
+
+        if (fullCases > 0)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"full-frame documents: {fullCases}; outlines found {fullOutlines}; ReadTemplate time per page off {fullOffMs / fullCases:0} ms, auto {fullAutoMs / fullCases:0} ms (indicative, one degree)");
+        }
+
+        if (ocr)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"auto worse than off: wrong template where off was right {harmPick}, fewer exact fields {harmFields} (of {templCases} documents)");
         }
 
         foreach ((string bg, int[] t) in byBg)

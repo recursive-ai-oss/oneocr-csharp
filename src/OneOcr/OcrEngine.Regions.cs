@@ -141,17 +141,27 @@ public sealed partial class OcrEngine
         if (options.Rectification == OcrDocumentRectification.Auto)
         {
             OcrTemplateResult? onDocument = ReadTemplateOnDocument(image, templates, options, cancellationToken, out OcrDiagnostic? notUsed);
-            if (onDocument is not null)
+            OcrTemplateResult asIs = ReadTemplateIn(image, templates, options, cancellationToken);
+            if (onDocument is null)
             {
-                return onDocument;
+                return notUsed is null ? asIs : asIs.WithNote(notUsed);
             }
 
-            OcrTemplateResult asIs = ReadTemplateIn(image, templates, options, cancellationToken);
-            return notUsed is null ? asIs : asIs.WithNote(notUsed);
+            // A false outline (a part of a document that already fills the frame) must never cost anything: both reads are scored by their anchors
+            // and the straightened one is kept only when it fits the template at least a little better than the image as it is.
+            if (asIs.IsMatch && asIs.Score > onDocument.Score - RectifiedScoreMargin)
+            {
+                return asIs.WithNote(Diag.Info(OcrDiagnosticCodes.DocumentNotUsed, "A document outline was found in the image, but the image as it is fits the template as well as the straightened document, so it was read as it is."));
+            }
+
+            return onDocument;
         }
 
         return ReadTemplateIn(image, templates, options, cancellationToken);
     }
+
+    // How much better (anchor score) the straightened read must be than the image as it is.
+    private const double RectifiedScoreMargin = 0.02;
 
     // The template read on an image as it is: the page is read once, the best template is placed by its anchors and its fields are read.
     private OcrTemplateResult ReadTemplateIn(Image image, OcrTemplateSet templates, OcrOptions options, CancellationToken cancellationToken)

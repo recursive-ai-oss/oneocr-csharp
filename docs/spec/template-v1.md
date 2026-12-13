@@ -95,4 +95,4 @@ The format does not change. When `ReadTemplate` finds a confident document outli
 own size and shape. Frame placement, anchor matching and field reading run on it unchanged, and `OcrTemplateResult.Alignment` maps
 page-relative coordinates to pixels of that picture. The fields' words and boxes, and `Page`, are then carried back through the plane
 projection into pixels of the original image (a word's quad holds its projected corners, its box their upright bounds). If no template
-reaches the minimum score on the straightened document, the original image is read as it is.
+reaches the minimum score on the straightened document, the original image is read as it is. The image is also read as it is when an outline is found, and that read is kept when its best template score is not at least 0.02 below the straightened read's.
