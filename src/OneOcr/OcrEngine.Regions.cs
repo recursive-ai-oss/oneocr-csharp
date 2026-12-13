@@ -138,6 +138,24 @@ public sealed partial class OcrEngine
         options.Validate();
         RequireOneFrame(image);
         CheckTemplateLimits(templates);
+        if (options.Rectification == OcrDocumentRectification.Auto)
+        {
+            OcrTemplateResult? onDocument = ReadTemplateOnDocument(image, templates, options, cancellationToken, out OcrDiagnostic? notUsed);
+            if (onDocument is not null)
+            {
+                return onDocument;
+            }
+
+            OcrTemplateResult asIs = ReadTemplateIn(image, templates, options, cancellationToken);
+            return notUsed is null ? asIs : asIs.WithNote(notUsed);
+        }
+
+        return ReadTemplateIn(image, templates, options, cancellationToken);
+    }
+
+    // The template read on an image as it is: the page is read once, the best template is placed by its anchors and its fields are read.
+    private OcrTemplateResult ReadTemplateIn(Image image, OcrTemplateSet templates, OcrOptions options, CancellationToken cancellationToken)
+    {
         OcrPage page = Ocr(image, options, cancellationToken);
         TemplateMatch match = TemplateMatcher.Match(page, templates, page.Width, page.Height);
         var ordered = match.Fits.OrderByDescending(f => f.Score).ThenBy(f => f.Index).ToList();

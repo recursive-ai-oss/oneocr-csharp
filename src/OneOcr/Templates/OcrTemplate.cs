@@ -258,8 +258,10 @@ public sealed record OcrTemplateScore(string DocumentType, string Name, double S
 public sealed class OcrTemplateResult
 {
     internal OcrTemplateResult(
-        OcrTemplate? template, double score, IReadOnlyList<OcrTemplateScore> scores, OcrMatrix? alignment, IReadOnlyList<OcrRegionResult> fields, OcrPage page, IReadOnlyList<OcrDiagnostic> diagnostics)
+        OcrTemplate? template, double score, IReadOnlyList<OcrTemplateScore> scores, OcrMatrix? alignment, IReadOnlyList<OcrRegionResult> fields, OcrPage page, IReadOnlyList<OcrDiagnostic> diagnostics,
+        OcrDocumentQuad? document = null)
     {
+        Document = document;
         Template = template;
         Score = score;
         Scores = scores;
@@ -302,6 +304,15 @@ public sealed class OcrTemplateResult
 
     /// <summary>Notes about the match: no template reached the minimum, two came close, a field reached beyond the image.</summary>
     public IReadOnlyList<OcrDiagnostic> Diagnostics { get; }
+
+    /// <summary>
+    /// The document outline the template was read on, or null when the image was read as it is. When it is set, <see cref="Alignment"/> maps to pixels of the
+    /// straightened document (<see cref="OcrDocumentQuad.ToImage(OcrPoint)"/> moves them to the image), while <see cref="Fields"/> and <see cref="Page"/> are in image pixels.
+    /// </summary>
+    public OcrDocumentQuad? Document { get; }
+
+    internal OcrTemplateResult WithNote(OcrDiagnostic note) =>
+        new(Template, Score, Scores, Alignment, Fields, Page, [.. Diagnostics, note], Document);
 
     /// <summary>One field's result by name.</summary>
     /// <param name="name">The field's name.</param>

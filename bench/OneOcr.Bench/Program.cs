@@ -53,7 +53,7 @@ internal static class Program
         }
 
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (int i = 1; i + 1 < args.Length; i += 2)
+        for (int i = args[0] == "rectify" ? 2 : 1; i + 1 < args.Length; i += 2)
         {
             options[args[i].TrimStart('-')] = args[i + 1];
         }
@@ -83,6 +83,7 @@ internal static class Program
             "truthcrop" => TruthCrop.Run(options),
             "profile" => Profile(options),
             "ms" => MsRun.Run(options),
+            "rectify" => RectifyEval.Run(options, args),
             "scriptid-parity" => ScriptIdParity(options),
             "randomfamily" => RandomFamily(options),
             _ => 2,

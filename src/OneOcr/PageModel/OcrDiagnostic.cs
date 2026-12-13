@@ -118,6 +118,15 @@ public static class OcrDiagnosticCodes
     /// <summary>The anchor search stopped at its work bound; anchors it had not reached count as not found.</summary>
     public const string AnchorSearchTruncated = "OCR505";
 
+    /// <summary>A document outline was found in the image and the page was read from the straightened document; boxes are mapped back to the image.</summary>
+    public const string DocumentRectified = "OCR506";
+
+    /// <summary>A document outline was found, but no template matched the straightened document, so the image was read as it is.</summary>
+    public const string DocumentNotUsed = "OCR507";
+
+    /// <summary>No confident document outline was found in the image, so it was read as it is.</summary>
+    public const string DocumentNotFound = "OCR508";
+
     /// <summary>The extraction model reads the page as another document type than the one asked for.</summary>
     public const string DocumentTypeDiffers = "OCR201";
 
