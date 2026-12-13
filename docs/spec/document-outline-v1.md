@@ -1,0 +1,72 @@
+# Document outline model `docoutline-v1`
+
+Status: draft 1. A small fully convolutional network that finds the outline of one card, receipt or sheet lying in a photo: a region map, a corner map with offsets and a presence score. It uses only layer types the page detector already runs ([detector-v0.md](detector-v0.md)), so it needs no new kernels. The container envelope is [model-container-v1.md](model-container-v1.md); the operation order is [numerics.md](numerics.md). The corners it returns feed the same rectification as the classical finder (`OcrDocuments`), so everything after the four corners is unchanged.
+
+The idea follows the segmentation-plus-corner-heatmap approach of keypoint and corner detectors (a per-pixel region mask for the document, a peak map for its corners with a sub-cell offset) with the lightweight encoder and the top-down merge of the page detector (Liao et al., "Real-time Scene Text Detection with Differentiable Binarization", AAAI 2020, for the backbone shape). No outputs of any other document scanner are used as targets.
+
+## Outputs
+
+For a canvas of `S x S` pixels (`S` = `config.canvas`, a multiple of 32; 320 in the first model) and stride 4 (`G = S / 4` cells per side):
+
+| output | shape | meaning |
+|---|---|---|
+| `seg` | [1, G, G] | logit that the cell is inside the document |
+| `corner` | [1, G, G] | logit that a document corner lies in the cell (any of the four) |
+| `offset` | [2, G, G] | where the corner lies inside the cell, `(dx, dy)` in cells from the cell's centre; valid where `corner` is high |
+| `present` | [1] | logit that the picture holds a document that the outline describes (0 for a picture with no document) |
+
+Targets, for the trainer (the exporter and the loader do not use them): `seg` is the filled truth quadrilateral rasterised on the cell grid (a cell is inside when its centre is); `corner` is 1 in the cell that contains each truth corner (a Gaussian of sigma 1 cell is allowed as the soft target) and 0 elsewhere; `offset` is the truth corner minus the cell centre, in cells, trained only at corner cells; `present` is 1 when the picture has a document. A corner outside the picture but inside the canvas margin (below) is a valid corner. Corners beyond the margin are clipped to the canvas border cell for `corner` and `offset` and the quadrilateral is clipped for `seg`.
+
+## Pre-processing
+
+1. Keep the three colour channels (the model is trained on 8-bit RGB; a grayscale picture is replicated; alpha is dropped by compositing over white).
+2. Scale so the long side is `canvas - 2 * margin` pixels, `s = (canvas - 2 * margin) / max(w, h)`, each side `max(1, round_half_even(side * s))`, resampled with the imaging library's automatic filter in gamma-encoded values (as the detector). `margin` is `config.margin` (16 in the first model).
+3. Place the scaled picture at the canvas centre, `x0 = (canvas - w') / 2`, `y0 = (canvas - h') / 2` (integer division). The rest of the canvas is the neutral value `0.5` before normalisation (so exactly 0 after it). The margin lets a corner lie a little outside the picture.
+4. Each channel of a pixel `p` becomes `(p / 255 - mean) / std` in fp32 with the manifest's `input.mean` and `input.std` (0.5 and 0.5), channel order R, G, B. Tensor layout `[3, canvas, canvas]`.
+
+Mapping a canvas point `(u, v)` (pixels, may be fractional) back to the picture: `x = (u - x0) / s`, `y = (v - y0) / s`.
+
+## Layer graph
+
+Notation, folding and ReLU placement exactly as in `dbnet-lite-v0` (`conv(k, s, g)` is a *k* x *k* convolution with stride *s*, *g* groups, zero padding `k / 2`, bias, batch norm folded in, ReLU unless noted; `DW(cin, cout, s)` is `dw` = `conv(3, s, g = cin)` then `pw` = `conv(1, 1, 1)`). Tensor names `<path>.weight`, `<path>.bias`, weights `[cout, cin / g, kh, kw]`. The first model: `widths = [24, 48, 96, 192]`, `depths = [1, 2, 2, 2]`, `fpn = 64`, `head = 48`.
+
+| step | operation | tensors |
+|---|---|---|
+| `stem` | `conv(3, 2)`, 3 to `stem` channels (`stem` = 16) | `stem` |
+| `stage<i>.<j>` (i = 0..3, j < depths[i]) | `DW(cin, widths[i], 2 if j = 0 else 1)`; stage outputs are at strides 4, 8, 16, 32 | `stage<i>.<j>.dw`, `.pw` |
+| `lat<i>` | `conv(1, 1)`, `widths[i]` to `fpn`, no ReLU, on the stage-*i* output | `lat<i>` |
+| top-down | `p16 = lat2 + up2(lat3)`; `p8 = DW(fpn, fpn)(lat1 + up2(p16))`; `p4 = DW(fpn, fpn)(lat0 + up2(p8))`. `up2` repeats each value in a 2 x 2 block | `smooth8`, `smooth4` |
+| trunk | `DW(fpn, head)(p4)` | `trunk` |
+| heads | `seg = conv(1, 1)` `head` to 1, `corner = conv(1, 1)` `head` to 1, `offset = conv(1, 1)` `head` to 2, all no ReLU | `seg_out`, `corner_out`, `offset_out` |
+| `present` | global average of the stage-3 output over its cells, then linear `widths[3]` to 1 | `present.weight`, `present.bias` |
+
+The global average is a left-to-right float32 sum per channel divided by the cell count, as in `script-id-v0`. Every layer type (conv with any group count, 1 x 1, nearest `up2`, add, ReLU, global average, linear) exists in the detector kernels; nothing else may be used. The model is meant to cost at most about 0.2 GMACs and 1 MB at fp16 at 320 x 320 (the first model: well under that).
+
+## Container members
+
+`architecture` `docoutline-v1`, `name` `document-outline`. `input` is `{"height": S, "channels": 3, "mean": 0.5, "std": 0.5, "invert": false}` (the canvas is square, so `height` is also the width). No `charset` member (as `docextract-v0` it carries none; a reader of this architecture accepts it absent or empty). `config`, all integers: `canvas`, `margin`, `stem`, `widths` (4), `depths` (4), `fpn`, `head`. Optional `config.postprocess`: `seg_threshold` (default 0.5), `corner_threshold` (default 0.3), `present_threshold` (default 0.5), `min_area` (default 0.01), all probabilities or fractions in (0, 1). `calibration` is optional: the same shape as the recognizers' with the single script key `doc` (knots over raw confidence in [0, 1]); absent means raw confidence is reported.
+
+A reader rejects, before allocating anything sized by the file: a canvas that is not a multiple of 32, below 64 or above `MaxOutlineCanvas` (1024); a margin that is negative or at least `canvas / 4`; widths or `fpn` or `head` above `MaxLayerWidth`; depths above 8; any missing or extra tensor, or a tensor whose shape differs from the graph above. Activations at the stem are `stem x (S/2)^2` values and are checked against `MaxActivationElements`.
+
+## Post-processing (corner extraction)
+
+All arithmetic is float32 with the library's own `exp` (sigmoid `1 / (1 + exp(-x))`) and fixed evaluation order; the polygon steps use integers or double precision in a fixed loop order, so the result is identical on every path and degree.
+
+1. **Presence.** `pPresent = sigmoid(present)`. Below `present_threshold` the answer is "no document".
+2. **Region.** Cells whose `seg` logit exceeds `ln(t / (1 - t))` (compared as logits, `t = seg_threshold`) are on. Label 4-connected components in row-major order of their first cell. A component's mass is the sum of `sigmoid(seg)` over its cells. The winner is the component of greatest mass (first on a tie); a mass below `min_area * G * G` is no document. Only the winner is used. (The model describes one document per picture.)
+3. **Hull.** Take the four corner points of every cell of the winner in canvas pixels (`4 * col`, `4 * row`, with the +4 sides) and build the convex hull with Andrew's monotone chain in integer arithmetic (collinear points dropped).
+4. **Four vertices.** While the hull has more than 4 vertices, remove the vertex whose removal adds the least area to the polygon (the triangle formed with its two neighbours; first vertex in hull order on a tie), as in Visvalingam and Whyatt (1993). A hull with fewer than 4 vertices is no document. The four remaining vertices are the *region quad*.
+5. **Corner peaks.** A cell is a peak when its `corner` logit exceeds `ln(c / (1 - c))` (`c = corner_threshold`) and is greater than or equal to its eight neighbours (strictly greater than the neighbours before it in row-major order, so plateaus give one peak). The peak's position is the cell centre plus its `offset`, clamped to within one cell of the cell; its weight is `sigmoid(corner)`.
+6. **Snap.** Each region-quad vertex takes the position of the heaviest peak within `0.06 * canvas` of it (nearest on a tie in weight, then row-major); a peak serves only one vertex (vertices claim peaks in descending order of the best available weight). A vertex with no peak within that radius keeps its region position and counts as unsupported.
+7. **Order and map back.** The four points are mapped back to picture pixels and ordered by the library's quad ordering (clockwise from the top-left of the document as it stands in the picture, the first side the one closest to horizontal). A quad that is not convex, or whose area is below `min_area` of the canvas, is no document.
+8. **Confidence.** `raw = pPresent * meanSeg * (0.5 + 0.5 * meanSupport)`, where `meanSeg` is the mean `sigmoid(seg)` over the winner's cells and `meanSupport` is the mean over the four vertices of the snapped peak's weight (0 for an unsupported vertex). The reported confidence is `raw` through the calibration curve when the manifest has one.
+
+The finder reports `OcrDocumentQuad.Confidence` from this value; the caller's `MinConfidence` applies as for the classical finder.
+
+## Use in the library
+
+With the model installed, `OcrDocuments.Find` and the template reader's outline step ask the model first. The classical finder stays as the fallback and as a cross-check: the rule for choosing between the two is the library's, set by measurement on real photos, and may change without a format change. A picture that is already a full-frame document (the outline would cover the whole picture) gives no outline, as before.
+
+## Tolerances
+
+Per-layer PyTorch parity as for the detector (`numerics.md`): the C# fp32 error against a float64 reference stays within 2x PyTorch's own fp32 error plus an absolute floor of `8e-6`. Corner extraction is deterministic code, tested bit-equal across paths and degrees, and against a plain reference implementation on random maps.

@@ -16,6 +16,9 @@ using OneOcr.Rectify;
 // OneOcr.Bench rectify real   --dir DIR [--ocr 1]
 //   <id>.jpg|png with <id>.json {"corners":[[x,y] x4 clockwise from top-left], "words":["truth","words"], "kind":"card|receipt|none"}: the same
 //   numbers on real photos, plus the share of the truth words read exactly on the image as it is and on the straightened document.
+// OneOcr.Bench rectify outline --dir DIR --out DIR [--min-conf 0.6] [--repeat K]
+//   DIR holds index.json (the outline-real-eval layout: id, corners or null, kind, source). Writes <id>.json = {"quad": [[x,y] x4] | null, "confidence": c}
+//   per picture for bench/oneocr_bench/outline_score.py, with the mean time per call in timing.json.
 // OneOcr.Bench rectify scan   --dir DIR [--repeat K]
 //   Runs the outline finder over every picture of a directory (nothing else) and prints how many have a confident outline, with timing.
 internal static class RectifyEval
@@ -584,6 +587,7 @@ internal static class RectifyEval
             "synth" => Synth(o),
             "real" => Real(o),
             "scan" => Scan(o),
+            "outline" => OutlineRun(o),
             _ => 2,
         };
     }
@@ -925,6 +929,39 @@ internal static class RectifyEval
 
         Console.Write(sb.ToString());
         Console.Write(report.ToString());
+        return 0;
+    }
+
+    private sealed record OutlineEntry(string Id);
+
+    private static int OutlineRun(Dictionary<string, string> o)
+    {
+        string dir = Need(o, "dir"), outDir = Need(o, "out");
+        double minConf = double.Parse(o.GetValueOrDefault("min-conf", "0.6"), CultureInfo.InvariantCulture);
+        int repeat = int.Parse(o.GetValueOrDefault("repeat", "1"), CultureInfo.InvariantCulture);
+        Directory.CreateDirectory(outDir);
+        OutlineEntry[] entries = JsonSerializer.Deserialize<OutlineEntry[]>(File.ReadAllText(Path.Combine(dir, "index.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        double totalMs = 0;
+        foreach (OutlineEntry e in entries)
+        {
+            Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf };
+            OcrDocumentQuad? q = null;
+            var sw = Stopwatch.StartNew();
+            for (int k = 0; k < repeat; k++)
+            {
+                q = OcrDocuments.Find(image, options);
+            }
+
+            totalMs += sw.Elapsed.TotalMilliseconds / repeat;
+            string json = q is null
+                ? "{\"quad\":null,\"confidence\":0}"
+                : string.Create(CultureInfo.InvariantCulture, $"{{\"quad\":[[{q.Corners.P0.X:0.###},{q.Corners.P0.Y:0.###}],[{q.Corners.P1.X:0.###},{q.Corners.P1.Y:0.###}],[{q.Corners.P2.X:0.###},{q.Corners.P2.Y:0.###}],[{q.Corners.P3.X:0.###},{q.Corners.P3.Y:0.###}]],\"confidence\":{q.Confidence:0.####}}}");
+            File.WriteAllText(Path.Combine(outDir, e.Id + ".json"), json);
+        }
+
+        File.WriteAllText(Path.Combine(outDir, "timing.json"), string.Create(CultureInfo.InvariantCulture, $"{{\"meanMsPerCall\":{totalMs / entries.Length:0.00},\"pictures\":{entries.Length}}}"));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{entries.Length} pictures, {totalMs / entries.Length:0.0} ms per call"));
         return 0;
     }
 
