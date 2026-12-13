@@ -45,6 +45,7 @@ internal static class DocumentOutlineFinder
 
         Quad? best = null;
         double bestRank = 0;
+        var candidates = new List<Quad>();
         double areaTotal = (double)w * h;
         double minSide = Math.Max(16, 0.06 * Math.Min(w, h));
         for (int a = 0; a < topCount; a++)
@@ -73,6 +74,12 @@ internal static class DocumentOutlineFinder
                                 continue;
                             }
 
+                            q.Quality = quality;
+                            if (quality >= 0.5)
+                            {
+                                candidates.Add(q);
+                            }
+
                             double rank = quality * (0.9 + (0.1 * Math.Sqrt(q.Area / areaTotal)));
                             if (rank > bestRank)
                             {
@@ -91,9 +98,9 @@ internal static class DocumentOutlineFinder
             return null;
         }
 
-        // The best-supported quadrilateral may be the body of a card without its border or header (the step there is the strongest). A side is moved outward onto
-        // a parallel line farther out when that keeps the support almost as good: the outline of a sheet is its outermost supported edge.
-        // Outward growth (Grow) is not applied: on cards with a border or header band it did not find the outer edge, and on synthetic pictures it widened outlines onto shadows.
+        // The best-supported quadrilateral may be the body of a card without its border or header band (the step there is the strongest); the outline of a sheet
+        // is its outermost supported edge.
+        best = Outermost(candidates, best);
         Quad refined = Refine(edges, lines, best, w, h);
         double refinedQuality = Score(work, refined, 0);
         Quad chosen = refinedQuality >= best.Quality - 0.02 ? refined : best;
@@ -101,97 +108,51 @@ internal static class DocumentOutlineFinder
         return Order(chosen, work.Factor, confidence);
     }
 
-    private const double GrowKeep = 0.8, GrowMinQuality = 0.6, GrowMinOffset = 0.06, GrowMaxOffset = 0.35;
+    private const double OuterKeep = 0.9;
 
-    // Each side is tried at every offset outward (one working pixel apart) up to a third of the sheet's extent across it, keeping its direction; the best-supported
-    // shifted side wins if the quadrilateral's support stays within 8% of what it was. The outermost edge of a sheet is a colour step like any other, found directly on
-    // the picture rather than among the Hough peaks, whose edge threshold a weak border may not reach.
-    private static Quad Grow(WorkImage work, List<Line> given, Quad start, int w, int h, double areaTotal, double minSide, CancellationToken cancellationToken)
+    // A card's header or border band often has a weaker colour step than the body's own edge, so the best-supported quadrilateral can be the body alone. Among the
+    // quadrilaterals that enclose it (every corner of the best one inside, with a little slack) and are supported nearly as well, the largest is the sheet's outline.
+    private static Quad Outermost(List<Quad> candidates, Quad best)
     {
-        var lines = new List<Line>(given);
-        int scratch = lines.Count;
-        lines.Add(default);
-        Quad current = start;
-        for (int round = 0; round < 3; round++)
+        Quad chosen = best;
+        double slack = 2;
+        foreach (Quad c in candidates)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            Quad? bestNext = null;
-            double bestQuality = 0;
-            OcrPoint[] corners = [current.P0, current.P1, current.P2, current.P3];
-            double cx = (corners[0].X + corners[1].X + corners[2].X + corners[3].X) / 4, cy = (corners[0].Y + corners[1].Y + corners[2].Y + corners[3].Y) / 4;
-            int[] ids = [current.A, current.D, current.B, current.C];
-            for (int side = 0; side < 4; side++)
+            if (c.Area <= chosen.Area || c.Quality < OuterKeep * best.Quality)
             {
-                Line own = lines[ids[side]];
-                OcrPoint a = corners[side], b = corners[(side + 1) & 3];
-                double mx = ((a.X + b.X) / 2) - (w / 2.0), my = ((a.Y + b.Y) / 2) - (h / 2.0);
-                double centreOffset = (((cx - (w / 2.0)) * own.Cos) + ((cy - (h / 2.0)) * own.Sin)) - own.Rho;
-                double sideOffset = ((mx * own.Cos) + (my * own.Sin)) - own.Rho;
-                // +1 when moving the line towards larger offsets moves it away from the centre.
-                double sign = centreOffset < sideOffset ? 1 : -1;
-                double span = 2 * Math.Abs(centreOffset - sideOffset);
-                for (double t = Math.Max(4, GrowMinOffset * span); t <= GrowMaxOffset * span; t += 1)
-                {
-                    lines[scratch] = new Line(own.Theta, own.Rho + (sign * t), own.Cos, own.Sin, 0);
-                    int a0 = current.A, b0 = current.B, c0 = current.C, d0 = current.D;
-                    switch (side)
-                    {
-                        case 0: a0 = scratch; break;
-                        case 1: d0 = scratch; break;
-                        case 2: b0 = scratch; break;
-                        default: c0 = scratch; break;
-                    }
-
-                    Quad? q = Build(lines, a0, b0, c0, d0, w, h, areaTotal, minSide, MaxAreaFraction);
-                    if (q is null)
-                    {
-                        continue;
-                    }
-
-                    double quality = Score(work, q, 0.3);
-                    if (quality >= GrowMinQuality && quality >= GrowKeep * current.Quality && quality > bestQuality + 1e-9)
-                    {
-                        bestQuality = quality;
-                        q.Quality = quality;
-                        bestNext = q;
-                        // The line itself must outlive the scratch slot: keep it as a line of its own.
-                        lines.Add(lines[scratch]);
-                        int added = lines.Count - 1;
-                        switch (side)
-                        {
-                            case 0: q.A = added; break;
-                            case 1: q.D = added; break;
-                            case 2: q.B = added; break;
-                            default: q.C = added; break;
-                        }
-                    }
-                }
+                continue;
             }
 
-            if (bestNext is null)
+            if (Inside(c, best.P0, slack) && Inside(c, best.P1, slack) && Inside(c, best.P2, slack) && Inside(c, best.P3, slack))
             {
-                break;
-            }
-
-            current = bestNext;
-        }
-
-        // The refinement that follows reads the lines of the quadrilateral from the caller's list: hand the shifted ones over.
-        for (int k = given.Count; k < lines.Count; k++)
-        {
-            if (k != scratch)
-            {
-                given.Add(lines[k]);
+                chosen = c;
             }
         }
 
-        // Indices above the scratch slot moved down by one in the caller's list.
-        int Fix(int index) => index > scratch ? index - 1 : index;
-        current.A = Fix(current.A);
-        current.B = Fix(current.B);
-        current.C = Fix(current.C);
-        current.D = Fix(current.D);
-        return current;
+        return chosen;
+    }
+
+    private static bool Inside(Quad c, OcrPoint p, double slack)
+    {
+        OcrPoint[] v = [c.P0, c.P1, c.P2, c.P3];
+        double sign = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            OcrPoint a = v[i], b = v[(i + 1) & 3];
+            double ex = b.X - a.X, ey = b.Y - a.Y, len = Math.Sqrt((ex * ex) + (ey * ey));
+            double side = (((p.X - a.X) * ey) - ((p.Y - a.Y) * ex)) / len;
+            if (sign == 0)
+            {
+                sign = (((((v[0].X + v[2].X) / 2) - a.X) * ey) - ((((v[0].Y + v[2].Y) / 2) - a.Y) * ex)) >= 0 ? 1 : -1;
+            }
+
+            if (side * sign < -slack)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The corners clockwise from the one that starts the edge closest to horizontal, in source pixels.

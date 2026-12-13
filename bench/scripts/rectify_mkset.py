@@ -27,6 +27,6 @@ for stem, q in marks.items():
             dst = os.path.join(out, stem + ext)
             if not os.path.exists(dst):
                 shutil.copy(p, dst)
-            json.dump({"corners": [[x * im.width, y * im.height] for x, y in q], "words": meta.get("words"), "kind": meta.get("kind")}, open(os.path.join(out, stem + ".json"), "w"))
+            json.dump({"corners": None if q is None else [[x * im.width, y * im.height] for x, y in q], "words": meta.get("words"), "kind": meta.get("kind")}, open(os.path.join(out, stem + ".json"), "w"))
             n += 1
 print(n, "photos")

@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Documents lying in a photo: find a card or receipt in a larger picture, straighten it, and read templates on the straightened document. Additive; `Ocr` and `OcrRegions` read exactly as in 1.3.0.
+
+### Added
+
+- **Document outline and rectification.** `OcrDocuments.Find` / `image.FindDocument()` find the outline of a sheet or card (four corners and a confidence); `OcrDocuments.Quad` takes corners you know; `OcrDocuments.Rectify` / `image.RectifyDocument()` give the straightened picture with the sheet's shape recovered from the perspective (or a ratio you pass); `OcrEngine.OcrDocument` / `image.OcrDocument()` (with `Async`) read it and return every box and quad in pixels of the original image. Types: `OcrDocumentQuad`, `OcrRectifiedDocument`, `OcrDocumentResult`, `OcrDocumentFindOptions`.
+- **`ReadTemplate` straightens first.** New `OcrOptions.Rectification` (`Auto` by default, `Off` to disable) and `OcrTemplateResult.Document`. With a confident outline that leaves a margin, the template is matched and read on the straightened document; when no template matches there, the image is read as before (`OCR507`). Images without a confident outline read as in 1.3.0. New diagnostics `OCR506` (straightened), `OCR507` (outline found, no template matched), `OCR508` (no outline). See `docs/regions-and-templates.md`.
+
 ## [1.3.0] - 2026-12-12
 
 Regions and templates: read chosen parts of an image, and pages against templates per document type. Page reading is unchanged from 1.2.2 and the ten weight files are the same as in 1.2.1 and 1.2.2.

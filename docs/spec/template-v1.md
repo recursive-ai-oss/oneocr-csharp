@@ -87,3 +87,12 @@ The picked template's placement maps each field box to a parallelogram in image 
 placement with no turn gives an upright rectangle). Each becomes an `OcrReadRegion` with the field's `singleLine` and `languages`, with `DropSpecks` set, and with a blank margin of `margin` times the field's height in pixels, and all are read through
 `OcrEngine.OcrRegions` with the call's options. The result's `Alignment` is the placement composed with the frame scaling: the map from
 page-relative coordinates to image pixels.
+
+## Straightened documents
+
+The format does not change. When `ReadTemplate` finds a confident document outline (`OcrOptions.Rectification` `Auto`, see
+`docs/regions-and-templates.md`), "the image" in the sections above is the straightened document: an upright picture of the outline's
+own size and shape. Frame placement, anchor matching and field reading run on it unchanged, and `OcrTemplateResult.Alignment` maps
+page-relative coordinates to pixels of that picture. The fields' words and boxes, and `Page`, are then carried back through the plane
+projection into pixels of the original image (a word's quad holds its projected corners, its box their upright bounds). If no template
+reaches the minimum score on the straightened document, the original image is read as it is.
