@@ -169,7 +169,9 @@ def main() -> None:
     run.mkdir(parents=True, exist_ok=True)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg["seed"])
-    sets = [load_set(d) for d in [cfg["train_data"], *cfg.get("extra_data", [])]]
+    sets = [load_set(d) for d in [cfg["train_data"], *cfg.get("extra_data", []), *cfg.get("real_data", [])]]
+    # real_data (real photos and generated negatives) is a small pool: it is drawn at `real_share` of each batch, not at its size share
+    n_syn = sum(len(s[0]) for s in sets[: 1 + len(cfg.get("extra_data", []))])
     train_imgs = np.concatenate([np.array(s[0]) for s in sets])
     train_c = np.concatenate([s[1] for s in sets])
     train_p = np.concatenate([s[2] for s in sets])
@@ -206,7 +208,8 @@ def main() -> None:
     t0, done = time.time(), 0
     model.train()
     while step < steps:
-        idx = np.sort(rng.integers(0, len(train_imgs), B))
+        is_real = rng.random(B) < cfg.get("real_share", 0.0) if len(train_imgs) > n_syn else np.zeros(B, bool)
+        idx = np.sort(np.where(is_real, rng.integers(n_syn, max(n_syn + 1, len(train_imgs)), B), rng.integers(0, n_syn, B)))
         C = model.cfg["canvas"]
         x, org = canvas_of(torch.from_numpy(train_imgs[idx]).to(dev), train_wh[idx], C)
         wh = torch.from_numpy(train_wh[idx]).float().to(dev)
@@ -235,9 +238,10 @@ def main() -> None:
             log.write(json.dumps({"step": step, "val": r, "extra": extra}) + "\n")
             log.flush()
             s = r["all"]["success2"]
-            if "real_dev" in extra:
+            devs = [extra[k]["all"]["success2"] for k in ("real_dev", "midv_dev") if k in extra]
+            if devs:
                 w = cfg.get("real_weight", 0.3)
-                s = (1 - w) * s + w * extra["real_dev"]["all"]["success2"]
+                s = (1 - w) * s + w * sum(devs) / len(devs)
             print(f"step {step} val success@2% {s:.3f} mean err {r['all']['mean_err'] or 0:.4f} fp {r['negatives']['false_positive']:.3f}", flush=True)
             if s > best:
                 best = s
