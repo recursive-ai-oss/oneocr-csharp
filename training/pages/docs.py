@@ -13,7 +13,7 @@ from __future__ import annotations
 import random
 from datetime import timedelta
 
-from . import corpus
+from . import corpus, devices
 from .corpus import LOCALES, money
 from .fontpool import SCRIPT_SAMPLES, pick
 from .htmlkit import Look, esc, frame, inline
@@ -300,7 +300,12 @@ def invoice_page(ctx: Ctx, seed: int, n_items: int, contract: bool = False) -> P
     if tpl["bank"] == "footer":
         foot_bank = bank.replace('class="bank"', 'class="bank fb"')
     # the footer bank block precedes the footer strip in reading order
-    content = f"{top}{mid}{table}{totals}{terms}{bank_body}{thanks}"
+    devfig = (
+        devices.figure_html(ctx, w * 0.45, "invoice", lambda t: tblk("body", "text", "Caption", "cap", inline(t)))
+        if ctx.devices is not None and rng.random() < ctx.device_p
+        else ""
+    )
+    content = f"{top}{mid}{table}{totals}{devfig}{terms}{bank_body}{thanks}"
     t_rule = {"grid": "border:1px solid", "box": "border:1px solid", "hlines": "border-bottom:1px solid", "header": "", "none": ""}[
         tpl["rules"]
     ]
@@ -442,6 +447,11 @@ def receipt_page(ctx: Ctx, seed: int) -> PageSpec:
     tots += kv2(R_LAB["paid"][li], rfld("paymentMethod", pay, paid_txt))
     totals = tblk("body", "text", "Text", "tot", tots)
     thanks = tblk("body", "text", "Text", "th", inline(R_LAB["thanks"][li]))
+    devfig = (
+        devices.figure_html(ctx, cw - 40, "receipt", lambda t: tblk("body", "text", "Caption", "cap", inline(t)))
+        if ctx.devices is not None and rng.random() < ctx.device_p
+        else ""
+    )
     bars = ""
     if tpl["barcode"]:
         stripes = ",".join(f"#000 {x}px,#000 {x + w}px,transparent {x + w}px,transparent {x + w + g}px" for x, w, g in _bar(rng, cw - 60))
@@ -464,7 +474,7 @@ html,body{{background:#fff}}
     ff = body.css(ctx.root)
     html = (
         f'<!doctype html><html lang="{loc}"><head><meta charset="utf-8"><style>{ff}{css}</style></head><body><div id="page"><div class="canvas">'
-        f'<div class="rc">{head}{sep}{dt}{sep}{items_blk}{sep}{totals}{sep}{thanks}{bars}</div></div></div></body></html>'
+        f'<div class="rc">{head}{sep}{dt}{sep}{items_blk}{sep}{totals}{sep}{thanks}{devfig}{bars}</div></div></div></body></html>'
     )
     return PageSpec(html, "receipt", loc, tpl, [body.name], 0, 0, "none", {"currency": cur})
 

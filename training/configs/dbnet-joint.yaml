@@ -1,0 +1,49 @@
+# Joint detector run: text lines of document pages and of device displays together, from the first step, so display readouts become ordinary text
+# lines for the main detector and a `display` region class (layout channel 9) marks the glass window. Continues from our own 0.3.0 weights
+# (init pads the new layout channel with a negative bias); every earlier source stays in the mix at about 80 % of its former weight, and
+# the light-on-dark small-text pages, the real web windows and CORD, whose absence made the earlier display-only fine-tune regress the document
+# rows, are part of it. The result is blended with the starting weights (export/blend_checkpoints.py) at weights picked on the dev tables.
+# Box labels: exact-truth synthetic geometry (pages, device scenes), CORD word quads, DocLayNet/PubLayNet boxes, DOM line boxes of public-domain
+# web pages; nothing else. Real display photographs are not in this mix (see the display eval notes); add them as a `display_real` source once
+# their licence and truth are settled.
+#   ONEOCR_DISPLAY_SCENES  gen.seg7_joint scenes output with train/ and val/ (images, truth)
+#   ONEOCR_DISPLAY_POOL    photograph pool (detector/ and recognizer/), shared, not copied
+#   ONEOCR_DEVICE_PAGES    pages generated with configs/pages-devices.yaml (device photos inside documents), train/ and val/
+name: dbnet-joint
+seed: 190
+size: 1024
+scale: [0.7, 1.15]
+rot_p: 0.25
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/dbnet-joint
+init_from: ${ONEOCR_DET_BASE}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: doclaynet, weight: 0.20, label_source: "DocLayNet 1.0.0 layout boxes + extra-archive text cells (CDLA-Permissive-1.0)"}
+  - {name: pages, weight: 0.136, display_flag: 1, dir: "${ONEOCR_PAGES}", cache: "${ONEOCR_HOME}/cache/pages-{split}.json", label_source: "exact-truth synthetic pages (browser layout geometry)"}
+  - {name: pages_dark, weight: 0.096, display_flag: 1, marks_p: 0.2, dir: "${ONEOCR_PAGES_DARK}", cache: "${ONEOCR_HOME}/cache/pages-dark-{split}.json", label_source: "exact-truth synthetic light-on-dark pages (browser layout geometry)"}
+  - {name: cord, weight: 0.08, label_source: "CORD v2 train word quads (CC BY 4.0), grouped into lines; annotated rows only"}
+  - {name: web, weight: 0.224, dark_repeat: 3, rot_p: 0.1, val_publishers: [nrc], dir: "${ONEOCR_WEB_WINDOWS}",
+     label_source: "DOM line boxes of public-domain US federal web pages rendered in Chromium (train sites only); unverified DOM lines ignored"}
+  - {name: display_scene, weight: 0.15, rot_p: 0.4, marks_p: 0.1, dir: "${ONEOCR_DISPLAY_SCENES}",
+     label_source: "exact-truth synthetic device scenes (gen.seg7_scene: displayed and printed text, window and icons are the generator's inputs)"}
+  # photographs of device displays (AI-generated device photos with their intended readouts, CC0 meter photos) from the pool built beside this run:
+  # a directory with train/ and val/ (images, truth) in the layout of the scene source. Set `enabled: false` to leave it out.
+  - {name: display_pool, enabled: true, weight: 0.04, rot_p: 0.4, marks_p: 0.1, dir: "${ONEOCR_DISPLAY_POOL}/detector",
+     label_source: "device photos: generated images checked against the readout they were asked to show (box labels from the generator's own text placement where known), and CC0 photographs with box labels"}
+  - {name: pages_devices, weight: 0.05, display_flag: 1, dir: "${ONEOCR_DEVICE_PAGES}", cache: "${ONEOCR_HOME}/cache/pages-devices-{split}.json",
+     label_source: "exact-truth synthetic pages with device photos placed in figures (pages/devices.py; browser layout geometry plus the scene truth)"}
+loss: {prob: 1.0, binary: 1.0, thresh: 10.0, layout_bce: 1.0, layout_dice: 2.0, orient: 0.3}
+train:
+  steps: 30000
+  batch: 12
+  lr: 0.00015
+  warmup: 300
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 3000
+  ckpt_every: 500
+  val_pages: 150
+  max_minutes: 100
+  freeze_bn: true

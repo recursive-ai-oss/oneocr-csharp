@@ -30,8 +30,15 @@ def load_gray(path: str | Path) -> np.ndarray:
         return np.asarray(im, dtype=np.uint8)
 
 
+def _resize_h(im: np.ndarray, height: int) -> np.ndarray:
+    from PIL import Image
+
+    w = max(8, round(im.shape[1] * height / im.shape[0]))
+    return np.asarray(Image.fromarray(im).resize((w, height), Image.BICUBIC), dtype=np.uint8)
+
+
 class LineSet:
-    def __init__(self, root: str | Path, charset: list[str], limit: int | None = None):
+    def __init__(self, root: str | Path, charset: list[str], limit: int | None = None, height: int | None = None):
         root = Path(root)
         rows = [json.loads(line) for line in (root / "labels.jsonl").read_text(encoding="utf-8").splitlines() if line]
         if limit:
@@ -39,13 +46,24 @@ class LineSet:
         index = {c: i for i, c in enumerate(charset)}
         with ThreadPoolExecutor(16) as ex:
             self.images = list(ex.map(lambda r: load_gray(root / "images" / (r["id"] + ".png")), rows))
+        if height:  # crops cut at another height (the photograph pool is 48 px) come down to the model's input height, as the page reader scales a line
+            self.images = [im if im.shape[0] == height else _resize_h(im, height) for im in self.images]
         self.texts = [r["text"] for r in rows]
         self.ids = [r["id"] for r in rows]
+        self.device = [r.get("device") for r in rows]  # device class of photographed displays, None for sources without one
         self.targets = [[index[c] for c in t] for t in self.texts]
         self.widths = [im.shape[1] for im in self.images]
 
     def __len__(self) -> int:
         return len(self.images)
+
+    def balanced_weights(self, cap: int, other_cap: int) -> list[float]:
+        """Draw weights that cap each device class at `cap` rows' worth of probability mass (rows without a class share `other_cap`), so
+        the classes photographed most often do not dominate and the rarer ones (electric meters, multimeters) keep their whole share."""
+        n: dict = {}
+        for d in self.device:
+            n[d] = n.get(d, 0) + 1
+        return [min(1.0, (other_cap if d is None else cap) / n[d]) for d in self.device]
 
     def batch(self, idx: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
         """uint8 [B, 1, H, Wmax] padded by replicating each image's last column (paper colour); true widths. Use `to_input`."""
@@ -101,6 +119,44 @@ class PackSet:
             h, w = self.heights[i], self.widths[i]
             x[k, 0, :, :w] = self.mm[self.offsets[i] : self.offsets[i] + h * w].reshape(h, w)
         return torch.from_numpy(x), torch.tensor([self.widths[i] for i in idx])
+
+
+class ShardedPackSet(PackSet):
+    """Several packs (`clean.u8` + `labels.jsonl` each, one directory per shard) read as one set. The lines are already at the model's input
+    height and already photographed or degraded when they were made, so batches are used as they are (no GPU degradation)."""
+
+    def __init__(self, roots: list[str | Path], charset: list[str], limit: int | None = None, height: int | None = None):
+        self.height = height  # lines at another height are resized when a batch is read
+        index = {c: i for i, c in enumerate(charset)}
+        self.mms, self.shard, self.texts, self.ids, self.fonts, self.widths, self.heights, self.offsets = [], [], [], [], [], [], [], []
+        for si, root in enumerate(sorted(Path(r) for r in roots)):
+            rows = [json.loads(line) for line in (root / "labels.jsonl").read_text(encoding="utf-8").splitlines() if line]
+            if not rows:
+                continue
+            self.mms.append(np.memmap(root / "clean.u8", dtype=np.uint8, mode="r"))
+            self.shard += [len(self.mms) - 1] * len(rows)
+            self.texts += [r["text"] for r in rows]
+            self.ids += [r["id"] for r in rows]
+            self.fonts += [r["font"] for r in rows]
+            self.widths += [r["w"] for r in rows]
+            self.heights += [r["h"] for r in rows]
+            self.offsets += [r["off"] for r in rows]
+        if limit:
+            for k in ("shard", "texts", "ids", "fonts", "widths", "heights", "offsets"):
+                setattr(self, k, getattr(self, k)[:limit])
+        self.targets = [[index[c] for c in t] for t in self.texts]
+
+    def batch(self, idx: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
+        ims = []
+        for i in idx:
+            h, w = self.heights[i], self.widths[i]
+            im = self.mms[self.shard[i]][self.offsets[i] : self.offsets[i] + h * w].reshape(h, w)
+            ims.append(_resize_h(im, self.height) if self.height and h != self.height else im)
+        wmax = max(im.shape[1] for im in ims)
+        x = np.full((len(idx), 1, ims[0].shape[0], wmax), 255, dtype=np.uint8)
+        for k, im in enumerate(ims):
+            x[k, 0, :, : im.shape[1]] = im
+        return torch.from_numpy(x), torch.tensor([im.shape[1] for im in ims])
 
 
 def edit_distance(a: str | list, b: str | list) -> int:

@@ -28,7 +28,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import corpus, degrade, docs, layouts
+from . import corpus, degrade, devices, docs, layouts
 from .fontpool import assert_disjoint, load_pool
 from .render import DSFS, Overflow, Renderer, build_truth, dumps, sha256
 
@@ -59,7 +59,8 @@ def _init_worker(cfg: dict, split: str, seed: int, out: str, font_cache: str, tm
     pool = load_pool(Path(font_cache))
     assert_disjoint(pool)
     _G.update(cfg=cfg, split=split, seed=seed, out=Path(out), pool=pool, bank=corpus.TextBank(split),
-              renderer=Renderer(Path(tmp) / f"w{os.getpid()}"), root=Path(os.environ["ONEOCR_FONT_ROOT"]))  # fmt: skip
+              renderer=Renderer(Path(tmp) / f"w{os.getpid()}"), root=Path(os.environ["ONEOCR_FONT_ROOT"]),
+              devlib=devices.Library(os.path.expandvars(cfg["device_dir"])) if cfg.get("device_dir") else None)  # fmt: skip
 
 
 def choose_dsf(dpi: float) -> float:
@@ -72,6 +73,8 @@ def build_spec(kind: str, ps: int, attempt: int, n_items: int):
     ctx = layouts.Ctx(random.Random(ps ^ (0x9E37 * (attempt + 1))), g["bank"], g["pool"], g["split"], g["root"], dark_p=g["cfg"].get("dark_p", 0.0))
     if g["cfg"].get("receipt_canvas"):
         ctx.receipt_canvas = tuple(g["cfg"]["receipt_canvas"])
+    if g.get("devlib") is not None:  # device photos in figures, invoices and receipts (config: device_dir, device_p)
+        ctx.devices, ctx.device_p = g["devlib"], float(g["cfg"].get("device_p", 0.0))
     if kind == "prose":
         return layouts.prose_page(ctx)
     if kind == "table":
@@ -130,6 +133,8 @@ def render_page(i: int) -> dict:
     ppi = min(d["dpi"], 96 * dsf)
     doc, flat = build_truth(raw, spec, (W, H), lambda b: degrade.transform_box(Hm, b), {"units_per_inch": ppi, "synthetic": synthetic})
     doc["pages"][0]["width"], doc["pages"][0]["height"] = fw, fh
+    if raw.get("devs") and g.get("devlib") is not None:
+        doc["pages"][0]["displays"] = devices.map_displays(raw["devs"], g["devlib"], tuple(raw["size"]), (W, H), Hm)
     return {"pid": pid, "spec": spec, "raw": raw, "clean": clean, "final": final, "data": data, "ext": ext, "doc": doc, "flat": flat,
             "truth": dumps(doc), "degradation": d, "H": Hm}  # fmt: skip
 

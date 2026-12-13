@@ -1,0 +1,28 @@
+# Replay line sets for the joint display + document recognizer run: the production mix of the earlier recognizer stages (prose and numbers,
+# figures and codes, interface text, tight crops, wide gaps, masked numbers and quantities, screenshot-style validation) at the sizes the
+# last replay used, with a larger main stream. Same text recipes, fonts and degradation sides as lines-v4/v5/v6/masks; every string is the
+# one the renderer drew (exact truth). Render with gen/make_lines_r1.sh:
+#   CFG=configs/lines-joint.yaml gen/make_lines_r1.sh OUT_DIR            (plan + clean packs on the CPU, then the validation sets on the GPU)
+name: lines-joint
+seed: 20269190
+charset: data/charset-v1.txt
+fonts: data/fonts.yaml
+sets:
+  # replay of the production mix (same text recipes and degradation sides as the earlier line sets, smaller)
+  train: { n: 250000, fonts: train, books: train, degrade: train, degrade_from: configs/lines-v4.yaml }
+  val: { n: 3000, fonts: train, books: heldout, degrade: train, degrade_from: configs/lines-v4.yaml }
+  eval: { n: 5000, fonts: heldout, books: heldout, degrade: heldout, degrade_from: configs/lines-v4.yaml }
+  rep_train: { n: 40000, fonts: train, books: train, degrade: adapt, degrade_from: configs/lines-v6.yaml, mix: { figures: 0.30, receipt: 0.12, numbers: 0.08, codes: 0.08, book: 0.25, pseudo: 0.05, rare: 0.04 } }
+  figures_val: { n: 3000, fonts: train, books: heldout, degrade: adapt, degrade_from: configs/lines-v6.yaml, mix: { figures: 1.0 } }
+  ui_train: { n: 30000, fonts: train, books: train, degrade: ui, degrade_from: configs/lines-v5.yaml, mix: { ui: 1.0 }, families: &ui [arimo, roboto, notosans, opensans, inter, lato, ubuntu, ptsans, worksans, manrope, firasans, rubik, jost, istokweb, notoserif, ptserif, cousine] }
+  ui_val: { n: 3000, fonts: train, books: heldout, degrade: ui, degrade_from: configs/lines-v5.yaml, mix: { ui: 1.0 }, families: *ui }
+  tight_train: { n: 20000, fonts: train, books: train, degrade: page, degrade_from: configs/lines-v5.yaml, mix: { tight: 1.0 } }
+  tight_val: { n: 3000, fonts: train, books: heldout, degrade: page, degrade_from: configs/lines-v5.yaml, mix: { tight: 1.0 } }
+  gaps_train: { n: 20000, fonts: train, books: train, degrade: page, degrade_from: configs/lines-v5.yaml, mix: { gap: 1.0 } }
+  gaps_val: { n: 3000, fonts: train, books: heldout, degrade: page, degrade_from: configs/lines-v5.yaml, mix: { gap: 1.0 } }
+  shot_val: { n: 3000, fonts: train, books: heldout, degrade: screen, degrade_from: configs/lines-v6.yaml, mix: { ui: 0.6, tight: 0.4 }, families: *ui }
+  mq_train: { n: 20000, fonts: train, books: train, degrade: rcpt, degrade_from: configs/lines-masks.yaml, families: &rfam [courierprime, cutivemono, sharetechmono, anonymouspro, firamono, inconsolata, notosansmono, ptmono, sourcecodepro, spacemono, cousine, specialelite, robotocondensed, ubuntucondensed, oswald, arimo, roboto, notosans, opensans, inter, lato, ubuntu, ptsans, worksans], mix: { mask: 0.5, qty: 0.5 }, single_script: true }
+  mask_val: { n: 2000, fonts: heldout, books: heldout, degrade: rcpt, degrade_from: configs/lines-masks.yaml, families: &hfam [jetbrainsmono, robotomono, ubuntumono, karla, cabin, alegreyasans, ptsansnarrow], mix: { mask: 1.0 }, single_script: true }
+  qty_val: { n: 2000, fonts: heldout, books: heldout, degrade: rcpt, degrade_from: configs/lines-masks.yaml, families: *hfam, mix: { qty: 1.0 }, single_script: true }
+mix: { book: 0.80, numbers: 0.07, codes: 0.05, rare: 0.03, pseudo: 0.05 }
+gpu_degrade: {}  # the degradation sides come from the configs named by degrade_from

@@ -39,7 +39,7 @@ from degrade.gpu import degrade
 from eval.lines import evaluate
 from models import build, default_config, macs_per_column
 from train.adaptive import Adaptive
-from train.data import LineSet, PackSet, to_input
+from train.data import LineSet, PackSet, ShardedPackSet, to_input
 
 BASE = Path(__file__).resolve().parents[1]
 
@@ -145,27 +145,39 @@ def main() -> None:
         torch.backends.cudnn.benchmark = False
     model_cfg = cfg.get("model") or default_config(cfg["arch"], len(charset))
     assert model_cfg["classes"] == len(charset)
+    # `input_height: 48` reads every source at 48 px: the model takes taller crops (the conv stack still ends at height 1), the GPU degradation writes 48 px
+    # crops, and crops cut at another height are resized to it. Pack and packed sources keep their rendered height until resized here.
+    H = int(cfg.get("input_height", 32))
+    if H != 32:
+        model_cfg = {**model_cfg, "input_height": H}
     model = build(model_cfg).to(dev)
     params = sum(p.numel() for p in model.parameters())
 
-    sets = {"train": PackSet(data_root / "clean" / "train", charset), "val": LineSet(data_root / "val", charset),
-            "eval": LineSet(data_root / "eval", charset)}  # fmt: skip
+    sets = {"train": PackSet(data_root / "clean" / "train", charset), "val": LineSet(data_root / "val", charset, height=H),
+            "eval": LineSet(data_root / "eval", charset, height=H)}  # fmt: skip
     side = yaml.safe_load((BASE / cfg["line_set"]).read_text(encoding="utf-8"))["gpu_degrade"]["train"]
     for k, v in cfg.get(
         "main_override", {}
     ).items():  # e.g. the reader's resampling on the production mix: {p: {resample: 0.3}, ranges: {...}}
         side = {**side, k: {**side.get(k, {}), **v}}
+    if H != 32:
+        side = {**side, "out_h": H}
     # extra training sources mixed into every batch (fine-tune stages): a clean pack degraded on the GPU with its own side of a line-set
     # config (kind pack), or real crops already at model height (kind crops); extra validation sets are scored next to `val`
     sources = []
-    for sc in cfg.get("sources", []):
+    cfg["sources"] = [s for s in cfg.get("sources", []) if s.get("enabled", True)]  # a source can sit in the config switched off
+    for sc in cfg["sources"]:
         if sc["kind"] == "pack":
             ds = PackSet(Path(sc["dir"]), charset)
             sd = yaml.safe_load((BASE / sc["line_set"]).read_text(encoding="utf-8"))["gpu_degrade"][sc["side"]]
             for k, v in sc.get("degrade_override", {}).items():  # e.g. {jitter: {p: 0.5, dy: 6}} on top of the line set's side
                 sd = {**sd, k: {**sd.get(k, {}), **v}}
+            if H != 32:
+                sd = {**sd, "out_h": H}
+        elif sc["kind"] == "packed":  # lines already at the input height and already photographed (display scenes): shards read as they are
+            ds, sd = ShardedPackSet(sorted(Path(sc["dir"]).glob(sc.get("glob", "*"))), charset, height=H), None
         else:
-            ds, sd = LineSet(Path(sc["dir"]), charset), None
+            ds, sd = LineSet(Path(sc["dir"]), charset, height=sc.get("height", H)), None
         sources.append((sc, ds, sd))
     adaptive = None
     for sc, ds, sd in sources:
@@ -173,16 +185,25 @@ def main() -> None:
             stream = PackSet(Path(sc["adaptive"]["stream_dir"]), charset)
             adaptive = Adaptive(ds, stream, charset, sc["adaptive"], sd, seed, run_dir)
             adaptive_src = sc["name"]
-    extra_val = {k: LineSet(Path(v), charset) for k, v in cfg.get("extra_val", {}).items()}
+    def shards(v: str) -> list[Path]:  # "dir/lines-s*" names packed shards (display scene lines), a plain path is a PNG line set
+        return sorted(Path(v).parent.glob(Path(v).name)) if "*" in v else []
+
+    extra_val = {k: ShardedPackSet(shards(v), charset, height=H) if "*" in v else LineSet(Path(v), charset, height=cfg.get("extra_val_height", {}).get(k, H)) for k, v in cfg.get("extra_val", {}).items()}
     n_extra = sum(sc["per_batch"] for sc, _, _ in sources)
     main_batch = tc["batch"] - n_extra
     gen = torch.Generator(device=dev)
     dirs = {"train": data_root / "clean" / "train", "val": data_root / "val", "eval": data_root / "eval"}
     manifest = run_manifest(cfg, dirs, charset_path)
     manifest["parameters"] = params
+    def labels_hash(sc: dict) -> str:  # a sharded source hashes its shards' label files in order
+        if sc["kind"] != "packed":
+            return sha256_file(Path(sc["dir"]) / "labels.jsonl")
+        return hashlib.sha256("".join(sha256_file(d / "labels.jsonl") for d in sorted(Path(sc["dir"]).glob(sc.get("glob", "*")))).encode()).hexdigest()
+
     manifest["sources"] = [{"name": sc["name"], "kind": sc["kind"], "per_batch": sc["per_batch"], "label_provenance": sc["provenance"],
-                            "labels_sha256": sha256_file(Path(sc["dir"]) / "labels.jsonl")} for sc, _, _ in sources]  # fmt: skip
-    manifest["extra_val"] = {k: sha256_file(Path(v) / "labels.jsonl") for k, v in cfg.get("extra_val", {}).items()}
+                            "labels_sha256": labels_hash(sc)} for sc, _, _ in sources]  # fmt: skip
+    manifest["extra_val"] = {k: hashlib.sha256("".join(sha256_file(d / "labels.jsonl") for d in shards(v)).encode()).hexdigest() if "*" in v
+                             else sha256_file(Path(v) / "labels.jsonl") for k, v in cfg.get("extra_val", {}).items()}  # fmt: skip
     manifest["macs_per_column"] = macs_per_column(model.config)
     if not (run_dir / "run_manifest.json").exists():
         (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -227,6 +248,8 @@ def main() -> None:
             first = next(json.loads(ln) for ln in lines if '"baseline"' in ln)
             tc["val_baseline"], tc["val_baseline_wer"] = first["baseline"], first.get("baseline_wer", {})
 
+    balanced = {si: ds.balanced_weights(sc["balance"]["cap"], sc["balance"]["other_cap"]) for si, (sc, ds, _) in enumerate(sources, 1) if sc.get("balance")}
+
     def producer(first: int, q: queue.Queue) -> None:
         """Builds batches on a background thread so the GPU is not waiting for numpy."""
         cached_epoch, batches = -1, []
@@ -241,6 +264,8 @@ def main() -> None:
             for si, (sc, ds, _) in enumerate(sources, 1):
                 if adaptive is not None and sc["name"] == adaptive_src:
                     sidx = adaptive.sample(st, sc["per_batch"])
+                elif si in balanced:
+                    sidx = srng.choices(range(len(ds)), balanced[si], k=sc["per_batch"])
                 else:
                     sidx = [srng.randrange(len(ds)) for _ in range(sc["per_batch"])]
                 sx, sw = ds.batch(sidx)
@@ -281,7 +306,7 @@ def main() -> None:
                 if adaptive is not None and sources[si - 1][0]["name"] == adaptive_src:
                     sd = {**sd, "_bins": adaptive.bins_for(step // adaptive.every)}
                 gx, gw, _ = degrade(gx, gw, sd, gen)
-            else:
+            elif sources[si - 1][0].get("augment", True):
                 gx, gw = augment_real(gx, gw, gen, sources[si - 1][0].get("jitter"))
             gl = gw.tolist()
             for k in range(gx.shape[0]):

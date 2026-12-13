@@ -92,7 +92,7 @@ def raw_maps(model, img: Image.Image, device="cuda", long_side: int = LONG_SIDE)
     }
 
 
-SNAP_SKIP = (CLASSES.index("table"), CLASSES.index("figure"))
+SNAP_SKIP = (CLASSES.index("table"), CLASSES.index("figure"), CLASSES.index("display"))  # a display window is not made of text lines
 SNAP_TOLERANCE = 8.0  # input pixels: how far a snapped box may leave the stride-8 box
 
 
@@ -207,6 +207,12 @@ def prf(tp: int, npred: int, ngt: int) -> dict:
     return {"precision": p, "recall": r, "f1": 2 * p * r / max(p + r, 1e-9), "pred": npred, "gt": ngt}
 
 
+def _cmask(r: dict) -> list:
+    """Class flags of a record for every layout class (the display flag is the source's; absent means not labelled)."""
+    cm = list(r.get("cmask", [1] * 8))
+    return cm + [r.get("display_flag", 0)] * (len(CLASSES) - len(cm))
+
+
 def layout_ap(gt_images: list[dict], gt_anns: list[dict], dets: list[dict], class_names=CLASSES) -> dict:
     """COCO AP (IoU .50:.95) overall and per class. Classes with no ground truth are reported as None and left out of the mean."""
     from pycocotools.coco import COCO
@@ -245,7 +251,7 @@ def coco_layout_gt(records: list[dict]) -> tuple[list[dict], list[dict]]:
     for i, r in enumerate(records):
         images.append({"id": i})
         for c, x0, y0, x1, y1 in r["layout"]:
-            if r.get("cmask", [1] * 8)[int(c)]:
+            if _cmask(r)[int(c)]:
                 anns.append({"id": len(anns) + 1, "image_id": i, "category_id": int(c), "bbox": [x0, y0, x1 - x0, y1 - y0],
                              "area": (x1 - x0) * (y1 - y0), "iscrowd": 0})  # fmt: skip
     return images, anns
@@ -281,7 +287,7 @@ def score_maps(maps: list[dict], recs: list[dict], **post) -> dict:
     ms = np.zeros(4, np.int64)
     for i, (m, r) in enumerate(zip(maps, recs, strict=True)):
         res = decode(m, **post)
-        cm = r.get("cmask", [1] * 8)
+        cm = _cmask(r)
         for c in range(len(cm)):
             if cm[c]:
                 ms += merge_split([b for cc, _, b in res["layout"] if cc == c], [g[1:] for g in r["layout"] if int(g[0]) == c])
