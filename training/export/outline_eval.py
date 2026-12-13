@@ -39,7 +39,7 @@ def main() -> None:
                 out = {k: v.numpy() for k, v in net.forward(normalize(xc)).items()}
             org = org.numpy()
             for j in range(xc.shape[0]):
-                r = extract(out["seg"][j, 0], out["corner"][j, 0], out["offset"][j], float(out["present"][j]), cfg, cfg.get("postprocess"))
+                r = extract(out["seg"][j, 0], out["corner"][j, 0], out["offset"][j], float(out["present"][j, 0]), cfg, cfg.get("postprocess"))
                 rec = {"present": bool(pres[i + j]), "found": r is not None, "p": r["confidence"] if r else 0.0, "m": meta[i + j]}
                 if pres[i + j] and r is not None:
                     truth = np.clip(cors[i + j] * whs[i + j] + org[j], 0, C) - org[j]
