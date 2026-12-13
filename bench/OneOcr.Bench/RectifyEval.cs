@@ -763,7 +763,7 @@ internal static class RectifyEval
         OcrEngine? engine = ocr ? OcrEngine.LoadBundled() : null;
         var cornerPx = new List<double>();
         var cornerPct = new List<double>();
-        int docs = 0, found2 = 0, found1 = 0, missed = 0, wrong = 0, falseQuads = 0, noDocs = 0;
+        int docs = 0, found2 = 0, found1 = 0, found5 = 0, missed = 0, wrong = 0, falseQuads = 0, noDocs = 0;
         int wordsTotal = 0, wordsOff = 0, wordsOn = 0, wordsAuto = 0;
         var report = new StringBuilder();
         var foundDump = new SortedDictionary<string, double[][]?>(StringComparer.Ordinal);
@@ -810,6 +810,11 @@ internal static class RectifyEval
                         found1++;
                     }
 
+                    if (e.Max() <= 0.05 * diag)
+                    {
+                        found5++;
+                    }
+
                     if (e.Max() <= 0.02 * diag)
                     {
                         found2++;
@@ -849,7 +854,7 @@ internal static class RectifyEval
 
         var sb = new StringBuilder();
         sb.AppendLine(CultureInfo.InvariantCulture, $"real photos: {docs} with a document, {noDocs} without");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"found within 1% / 2% of the diagonal: {found1} / {found2} of {docs}; missed {missed}; found but wrong {wrong}; false outlines {falseQuads} of {noDocs}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"found within 1% / 2% / 5% of the diagonal: {found1} / {found2} / {found5} of {docs}; missed {missed}; found but wrong (over 2%) {wrong}; outlines on pictures without a document {falseQuads} of {noDocs}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"corner error: median {Pct(cornerPx, 0.5):0.0} px = {Pct(cornerPct, 0.5):0.00}% of the diagonal; p90 {Pct(cornerPx, 0.9):0.0} px = {Pct(cornerPct, 0.9):0.00}%");
         if (ocr)
         {

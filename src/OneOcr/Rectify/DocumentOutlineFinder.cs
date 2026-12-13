@@ -45,7 +45,6 @@ internal static class DocumentOutlineFinder
 
         Quad? best = null;
         double bestRank = 0;
-        var candidates = new List<Quad>();
         double areaTotal = (double)w * h;
         double minSide = Math.Max(16, 0.06 * Math.Min(w, h));
         for (int a = 0; a < topCount; a++)
@@ -74,13 +73,7 @@ internal static class DocumentOutlineFinder
                                 continue;
                             }
 
-                            q.Quality = quality;
-                            if (quality >= 0.5)
-                            {
-                                candidates.Add(q);
-                            }
-
-                            double rank = quality * (0.9 + (0.1 * Math.Sqrt(q.Area / areaTotal)));
+                            double rank = quality * (0.5 + (0.5 * Math.Sqrt(q.Area / areaTotal)));
                             if (rank > bestRank)
                             {
                                 bestRank = rank;
@@ -98,61 +91,11 @@ internal static class DocumentOutlineFinder
             return null;
         }
 
-        // The best-supported quadrilateral may be the body of a card without its border or header band (the step there is the strongest); the outline of a sheet
-        // is its outermost supported edge.
-        best = Outermost(candidates, best);
         Quad refined = Refine(edges, lines, best, w, h);
         double refinedQuality = Score(work, refined, 0);
         Quad chosen = refinedQuality >= best.Quality - 0.02 ? refined : best;
         double confidence = Math.Max(refinedQuality, best.Quality);
         return Order(chosen, work.Factor, confidence);
-    }
-
-    private const double OuterKeep = 0.9;
-
-    // A card's header or border band often has a weaker colour step than the body's own edge, so the best-supported quadrilateral can be the body alone. Among the
-    // quadrilaterals that enclose it (every corner of the best one inside, with a little slack) and are supported nearly as well, the largest is the sheet's outline.
-    private static Quad Outermost(List<Quad> candidates, Quad best)
-    {
-        Quad chosen = best;
-        double slack = 2;
-        foreach (Quad c in candidates)
-        {
-            if (c.Area <= chosen.Area || c.Quality < OuterKeep * best.Quality)
-            {
-                continue;
-            }
-
-            if (Inside(c, best.P0, slack) && Inside(c, best.P1, slack) && Inside(c, best.P2, slack) && Inside(c, best.P3, slack))
-            {
-                chosen = c;
-            }
-        }
-
-        return chosen;
-    }
-
-    private static bool Inside(Quad c, OcrPoint p, double slack)
-    {
-        OcrPoint[] v = [c.P0, c.P1, c.P2, c.P3];
-        double sign = 0;
-        for (int i = 0; i < 4; i++)
-        {
-            OcrPoint a = v[i], b = v[(i + 1) & 3];
-            double ex = b.X - a.X, ey = b.Y - a.Y, len = Math.Sqrt((ex * ex) + (ey * ey));
-            double side = (((p.X - a.X) * ey) - ((p.Y - a.Y) * ex)) / len;
-            if (sign == 0)
-            {
-                sign = (((((v[0].X + v[2].X) / 2) - a.X) * ey) - ((((v[0].Y + v[2].Y) / 2) - a.Y) * ex)) >= 0 ? 1 : -1;
-            }
-
-            if (side * sign < -slack)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // The corners clockwise from the one that starts the edge closest to horizontal, in source pixels.
