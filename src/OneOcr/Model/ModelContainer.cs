@@ -39,6 +39,8 @@ public sealed class ModelContainer
 
     internal const string DocExtractArchitecture = "docextract-v0";
 
+    internal const string DocOutlineArchitecture = "docoutline-v1";
+
     private const int HeaderSize = 16;
     private const int Alignment = 64;
     private static ReadOnlySpan<byte> Magic => "ONEOCRM\0"u8;
@@ -401,7 +403,15 @@ public sealed class ModelContainer
             throw new OcrModelException("The input height and channel count must be positive.");
         }
 
-        if (input.Height > limits.MaxInputHeight)
+        // The outline model's square canvas is far larger than a text line's height; its own limit applies (the reader checks the config against it too).
+        if (m.Architecture == DocOutlineArchitecture)
+        {
+            if (input.Height > limits.MaxOutlineCanvas)
+            {
+                throw new OcrLimitException(nameof(OcrLimits.MaxOutlineCanvas), limits.MaxOutlineCanvas, input.Height.Value);
+            }
+        }
+        else if (input.Height > limits.MaxInputHeight)
         {
             throw new OcrLimitException(nameof(OcrLimits.MaxInputHeight), limits.MaxInputHeight, input.Height.Value);
         }
@@ -490,7 +500,9 @@ public sealed class ModelContainer
         }
 
         ValidateScripts(m);
-        if (m.Charset.Count == 0)
+
+        // An outline model finds a quadrilateral, not characters: its charset is empty.
+        if (m.Charset.Count == 0 && m.Architecture != DocOutlineArchitecture)
         {
             throw new OcrModelException("The charset is empty.");
         }

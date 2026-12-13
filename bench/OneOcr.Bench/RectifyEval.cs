@@ -941,11 +941,36 @@ internal static class RectifyEval
         int repeat = int.Parse(o.GetValueOrDefault("repeat", "1"), CultureInfo.InvariantCulture);
         Directory.CreateDirectory(outDir);
         OutlineEntry[] entries = JsonSerializer.Deserialize<OutlineEntry[]>(File.ReadAllText(Path.Combine(dir, "index.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        if (o.TryGetValue("ids", out string? idsFile))
+        {
+            // Only the pictures of an older, smaller set that lives inside this one (one id per line).
+            var wanted = new HashSet<string>(File.ReadAllLines(idsFile).Select(l => l.Trim()).Where(l => l.Length > 0), StringComparer.Ordinal);
+            entries = [.. entries.Where(e => wanted.Contains(e.Id))];
+        }
+
+        OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelPath) ? OcrDocumentOutlineModel.Load(modelPath) : null;
+        OutlineSelection.StrategyOverride = o.GetValueOrDefault("strategy", "auto") switch
+        {
+            "classical" => OutlineStrategy.Classical,
+            "learned" => OutlineStrategy.Learned,
+            "learned+classical" => OutlineStrategy.LearnedThenClassical,
+            "guided" => OutlineStrategy.Guided,
+            _ => null,
+        };
+        if (o.TryGetValue("tune", out string? tune))
+        {
+            foreach (string kv in tune.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = kv.Split('=');
+                OutlineTuning.Set(parts[0], double.Parse(parts[1], CultureInfo.InvariantCulture));
+            }
+        }
+
         double totalMs = 0;
         foreach (OutlineEntry e in entries)
         {
             Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
-            var options = new OcrDocumentFindOptions { MinConfidence = minConf };
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model };
             OcrDocumentQuad? q = null;
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < repeat; k++)

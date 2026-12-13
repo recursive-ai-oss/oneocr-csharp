@@ -29,6 +29,12 @@ public sealed record OcrDocumentFindOptions
     /// </summary>
     public double? AspectRatio { get; init; }
 
+    /// <summary>
+    /// A trained outline model to use, or null for the default: the model bundled with <c>RecursiveAI.OneOcr.Models</c> when that package carries one,
+    /// else the classical finder alone.
+    /// </summary>
+    public OcrDocumentOutlineModel? Model { get; init; }
+
     internal void Validate()
     {
         if (!(MinConfidence >= 0 && MinConfidence <= 1))
@@ -175,7 +181,7 @@ public static class OcrDocuments
         }
 
         int width = ImageGuard.Run(() => image.Width), height = ImageGuard.Run(() => image.Height);
-        FoundOutline? found = DocumentOutlineFinder.Find(image, width, height, cancellationToken);
+        FoundOutline? found = OutlineSelection.Find(image, width, height, options.Model?.Engine ?? OutlineSelection.Bundled(), cancellationToken);
         if (found is not { } f || f.Confidence < options.MinConfidence)
         {
             return null;

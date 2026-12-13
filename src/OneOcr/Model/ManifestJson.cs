@@ -131,6 +131,33 @@ internal sealed class DbNetConfigDto
     public PostprocessDto? Postprocess { get; init; }
 }
 
+internal sealed class OutlineConfigDto
+{
+    public required int Canvas { get; init; }
+    public required int Margin { get; init; }
+    public required int Stem { get; init; }
+    public required List<int> Widths { get; init; }
+    public required List<int> Depths { get; init; }
+    public required int Fpn { get; init; }
+    public required int Head { get; init; }
+    public OutlinePostprocessDto? Postprocess { get; init; }
+}
+
+internal sealed class OutlinePostprocessDto
+{
+    [JsonPropertyName("seg_threshold")]
+    public double? SegThreshold { get; init; }
+
+    [JsonPropertyName("corner_threshold")]
+    public double? CornerThreshold { get; init; }
+
+    [JsonPropertyName("present_threshold")]
+    public double? PresentThreshold { get; init; }
+
+    [JsonPropertyName("min_area")]
+    public double? MinArea { get; init; }
+}
+
 internal sealed class PostprocessDto
 {
     [JsonPropertyName("text_threshold")]
@@ -223,6 +250,7 @@ internal sealed class DocExtractConfigDto
 [JsonSerializable(typeof(DocExtractConfigDto))]
 [JsonSerializable(typeof(DbNetConfigDto))]
 [JsonSerializable(typeof(PostprocessDto))]
+[JsonSerializable(typeof(OutlineConfigDto))]
 [JsonSerializable(typeof(ManifestDto))]
 [JsonSerializable(typeof(CrnnConfigDto))]
 [JsonSerializable(typeof(ScriptIdConfigDto))]

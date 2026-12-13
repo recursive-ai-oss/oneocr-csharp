@@ -2,12 +2,13 @@ using OneOcr.Detection;
 using OneOcr.Kernels;
 using OneOcr.Model;
 using OneOcr.Recognition;
+using OneOcr.Rectify;
 
 namespace OneOcr.Fuzz;
 
 /// <summary>
 /// Model container bytes through the parser, then (when they parse) through the recognizer builder and one forward pass on a
-/// small image, or, for the page detector architecture, through its builder, one forward pass on a 32 by 64 tile and the decoding of
+/// small image, or, for the document outline architecture, its builder, one forward pass on a 64 pixel canvas and the corner extraction, or, for the page detector architecture, through its builder, one forward pass on a 32 by 64 tile and the decoding of
 /// its maps, under tight limits so that every size an input can declare is checked rather than allocated.
 /// Only the typed exceptions may come out; anything else is a finding.
 /// </summary>
@@ -27,6 +28,7 @@ internal static class ContainerTarget
         MaxLineWidth = 64,
         MaxActivationElements = 1 << 18,
         MaxDetectorSide = 64,
+        MaxOutlineCanvas = 64,
         MaxLinesPerPage = 64,
         MaxPageElements = 64,
     };
@@ -43,6 +45,12 @@ internal static class ContainerTarget
             if (container.Architecture is "dbnet-lite-v0" or "dbnet-lite-v1")
             {
                 RunDetector(container);
+                return;
+            }
+
+            if (container.Architecture == ModelContainer.DocOutlineArchitecture)
+            {
+                RunOutline(container);
                 return;
             }
 
@@ -64,6 +72,21 @@ internal static class ContainerTarget
         catch (OcrLimitException)
         {
         }
+    }
+
+    private static void RunOutline(ModelContainer container)
+    {
+        OutlineModel model = OutlineModel.FromContainer(container, Limits);
+        Built++;
+        var pixels = new float[model.Canvas * model.Canvas * 3];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = (((i * 37) & 255) / 127.5f) - 1f;
+        }
+
+        OutlineMaps maps = OutlineForward.Run(
+            model, Dispatch.Best, 1, new BufferPool<float>(1 << 20, sizeof(float)), pixels, Limits, null, System.Threading.CancellationToken.None);
+        _ = OutlineExtract.Run(maps, model.Canvas, new OutlineThresholds(0.2, 0.05, 0.01, 0.001));
     }
 
     private static void RunDetector(ModelContainer container)
