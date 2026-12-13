@@ -203,10 +203,11 @@ def main() -> None:
         ds, batch_sampler=sampler, num_workers=tc["workers"], pin_memory=dev == "cuda", prefetch_factor=4, persistent_workers=False
     )
     t0 = time.time()
+    stop = min(int(sys.argv[sys.argv.index("--until") + 1]), tc["steps"]) if "--until" in sys.argv else tc["steps"]  # a chunk ends at this step
     acc: dict[str, float] = {}
     n_acc = 0
     for batch in loader:
-        if step >= tc["steps"] or (time.time() - t0) / 60 > tc["max_minutes"]:
+        if step >= stop or (time.time() - t0) / 60 > tc["max_minutes"]:
             break
         b = {k: v.to(dev, non_blocking=True) for k, v in batch.items()}
         x = to_input_batch(b["image"])

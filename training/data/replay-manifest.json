@@ -1,0 +1,46 @@
+{
+ "cord-lines": {
+  "rows": 20850,
+  "sha256": "f05f120310aaf71e68293ca231827d681c6728dda16658746471fd11ca9c1770"
+ },
+ "display-lines": {
+  "rows": 780350,
+  "sha256": "f786e048a9e5632c187dc91dfbdc96c1f9d30ffa20ee2f1c23328bab4ecf9a80"
+ },
+ "display-scene-lines": {
+  "rows": 224904,
+  "sha256": "82784d3b7756e2ddb70d9154daf05b83f1d767901aa5594fd76f2add8c775993"
+ },
+ "display-scenes": {
+  "rows": 62,
+  "sha256": "26777abd9232908cdb88096181b565d94a12841a19a056eab9c33a3fe0c4f74f"
+ },
+ "gen-receipt-crops": {
+  "rows": 31941,
+  "sha256": "008afbb7d6b62ddc572b0c70bcfc2403001b40462678d49ed0558947472527b5"
+ },
+ "lines-joint-main": {
+  "rows": 250000,
+  "sha256": "5885de9d9f7287b9991e9043385804fd143b48c4048e3d8ab2aff524afe1551f"
+ },
+ "lines-joint-replay": {
+  "rows": 130000,
+  "sha256": "1d67d6289476f5522f9d3208cdbbb321f4b16f82b235bd1db6747964d82b2590"
+ },
+ "lines-joint-val": {
+  "rows": 19000,
+  "sha256": "e36fe9957e16bd9036502ea45f789361b9de8e2d3f634a448b772661c61431b9"
+ },
+ "phone-lines": {
+  "rows": 34887,
+  "sha256": "0c03b01503ca0980d565f8511d67d64af602576b85158c564669ef80ccb4be49"
+ },
+ "web-lines": {
+  "rows": 42462,
+  "sha256": "3926375053beb93faba9ddadd3ad9d97aa37887fed66a366f01e9e13b2a9c7ae"
+ },
+ "web-windows": {
+  "rows": 2202,
+  "sha256": "5a1b84cc63028852979ec85738ad750e0cb2d4c8478b8ef20d89e381cf1c7f65"
+ }
+}
