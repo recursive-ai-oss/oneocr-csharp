@@ -41,7 +41,7 @@ ENTRIES = [
     {"name": "cord-lines", "stage": "recognizer", "kind": "labels", "path": "data/replay/cord-lines", "glob": "*/finder/labels.jsonl", "regen": "gen/make_cord_lines.sh OUT"},
     {"name": "phone-lines", "stage": "recognizer", "kind": "labels", "path": "data/replay/phone-lines", "glob": "*/*/labels.jsonl", "regen": "gen/make_phone_lines.sh OUT"},
     {"name": "gen-receipt-crops", "stage": "recognizer", "kind": "labels", "path": "data/replay/gen-receipts/crops", "glob": "*/finder/labels.jsonl",
-     "regen": "NOT REGENERABLE HERE: needs the Gemini photos and their Sonnet transcriptions (generation closed); see the owner decision in the data notes"},
+     "regen": "NOT REGENERABLE HERE: needs the Gemini photos and their Sonnet transcriptions (generation closed)"},
     {"name": "display-lines", "stage": "recognizer", "kind": "labels", "path": "data/display/lines", "glob": "disp_*/labels.jsonl", "regen": "gen/make_display_joint.sh lines"},
     {"name": "display-scene-lines", "stage": "recognizer", "kind": "labels", "path": "data/display/scenes/train", "glob": "lines-s*/labels.jsonl", "regen": "gen/make_display_joint.sh scenes"},
 ]
