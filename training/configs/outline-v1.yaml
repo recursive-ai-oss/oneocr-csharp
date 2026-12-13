@@ -1,8 +1,13 @@
 # Document outline network, first synthetic run. Data: python -m gen.outline_scene make (train and val splits).
 run_dir: ${ONEOCR_HOME}/runs/outline/v1
 train_data: ${ONEOCR_HOME}/data/outline/train-a
-extra_data: [${ONEOCR_HOME}/data/outline/train-b, ${ONEOCR_HOME}/data/outline/train-c]
-real_data: [${ONEOCR_HOME}/data/outline/smartdoc/train, ${ONEOCR_HOME}/data/outline/midv/train, ${ONEOCR_HOME}/data/outline/ai-neg/train]
+extra_data:
+  - ${ONEOCR_HOME}/data/outline/train-b
+  - ${ONEOCR_HOME}/data/outline/train-c
+real_data:
+  - ${ONEOCR_HOME}/data/outline/smartdoc/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/ai-neg/train
 real_share: 0.25
 extra_val:
   real_dev: ${ONEOCR_HOME}/data/outline/smartdoc/dev

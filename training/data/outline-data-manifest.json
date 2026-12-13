@@ -1,0 +1,9 @@
+{
+  "model": "docoutline-v1",
+  "sources": [
+    {"name": "synthetic scenes", "generator": "gen/outline_scene.py", "train": "train-a 10000 (seed 101), train-b 11000 (seed 102), train-c 11000 (seed 103)", "val": "2000 scenes, held-out fonts", "sleeve slice": 400, "labels": "exact corners from the placement", "fonts": "open families listed in data/fonts*.yaml, each with its licence verdict"},
+    {"name": "SmartDoc 2015 challenge 1 v2.0.0", "licence": "CC BY 4.0", "url": "https://zenodo.org/records/1230218", "use": "4 backgrounds train (3742 frames, every 5th), background03 development (1177)", "labels": "dataset quadrilaterals"},
+    {"name": "MIDV-2020 photos", "licence": "CC BY-SA 2.5", "url": "https://zenodo.org/records/18786808", "sha256_photo_tar": "3ae5a14265ee044713ed15ae06c1be02b6ddecd2438a05275740c684579262c2", "use": "six types train (600 photos), svk_id development (100); alb_id, fin_id, grc_passport never used", "labels": "dataset quadrilaterals"},
+    {"name": "generated no-document photos", "use": "855 train, 90 validation negatives", "labels": "none (no corners); each checked against its prompt, none dropped", "provenance": "generated from text prompts with OpenAI's image model"}
+  ]
+}
