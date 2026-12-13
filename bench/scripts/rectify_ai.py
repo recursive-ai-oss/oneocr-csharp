@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.environ.get("OUT", "ai")
 CAP = float(os.environ.get("CAP", "5"))
-BASE = os.environ.get("IMAGE_API", "http://localhost:4808/alera/images/providers")
+BASE = os.environ["IMAGE_API"]  # base URL of the image generation endpoint
 SETTINGS = {
     "g31-512": ("google/gemini-generate-image", {"model": "gemini-3.1-flash-image", "resolution": "512"}),
     "oa-low-512": ("openai/openai-generate-image", {"model": "gpt-image-2.6-flare", "quality": "low", "size": "512x512"}),
