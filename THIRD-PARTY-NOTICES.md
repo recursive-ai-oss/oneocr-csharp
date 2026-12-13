@@ -147,6 +147,12 @@ and placed in procedurally drawn scenes, with exact corners from the placement),
   Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/). Credit: Burie, Chazalon, Coustaty, Eskenazi, Luqman, Mehri,
   Nayef, Ogier, Prum and Rusinol, "ICDAR2015 Competition on Smartphone Document Capture and OCR (SmartDoc)", ICDAR 2015. The frames are
   not redistributed.
+- **MIDV-2020 photos** (https://zenodo.org/records/18786808): phone photos of printed mock identity documents of seven document types
+  (six for training, one held out for development) with the dataset's own document quadrilaterals. The types alb_id, fin_id and
+  grc_passport are not used. Licensed under Creative Commons Attribution-ShareAlike 2.5 Generic (http://creativecommons.org/licenses/by-sa/2.5/).
+  Credit: Bulatov, Emelyanova, Tropin, Skoryukina, Chernyshova, Sheshkus, Usilin, Ming, Burie, Luqman and Arlazarov, "MIDV-2020: A
+  Comprehensive Benchmark Dataset for Identity Document Analysis", Computer Optics 46(2), 2022, doi:10.18287/2412-6179-CO-1006. The faces in
+  the documents were obtained using Generated Photos (https://generated.photos/). The photos are not redistributed.
 - **Generated no-document photos**: 945 photographs of desks, tables, keyboards, plates, napkins, books and similar objects, generated
   from text prompts with OpenAI's image model, used only as examples of pictures with no document in them (they carry no corners and no
   other labels). Each was checked against its prompt, which asks for no paper, card or printed text; none was dropped. The images are not redistributed.
