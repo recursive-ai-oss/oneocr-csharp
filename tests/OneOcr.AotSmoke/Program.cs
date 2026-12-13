@@ -486,6 +486,25 @@ if (OneOcr.OcrTemplateSet.Parse(templates.ToJson()).ToJson() != templates.ToJson
     return 1;
 }
 
+// Documents lying in a photo: a light sheet on a dark table is found, straightened to its own shape, and read with every box back in the picture's pixels.
+var sheetPixels = new OneImage.Rgb24[400 * 300];
+for (int y = 0; y < 300; y++)
+{
+    for (int x = 0; x < 400; x++)
+    {
+        bool onSheet = x >= 80 && x < 330 && y >= 60 && y < 240;
+        sheetPixels[(y * 400) + x] = onSheet ? new OneImage.Rgb24(235, 230, 222) : new OneImage.Rgb24(70, 62, 55);
+    }
+}
+
+OneImage.Image sheetPicture = OneImage.Image.FromPixels<OneImage.Rgb24>(sheetPixels, 400, 300);
+OneOcr.OcrDocumentQuad? sheet = OneOcr.OcrDocuments.Find(sheetPicture);
+if (sheet is null || OneOcr.OcrDocuments.Rectify(sheetPicture, sheet).Image.Width != sheet.Width || sheet.Confidence < 0.6 || engine.OcrDocument(sheetPicture, sheet).Page.Width != 400)
+{
+    Console.Error.WriteLine("document outline or rectification differs");
+    return 1;
+}
+
 return 0;
 
 internal sealed record SmokeForm(string? Total);
