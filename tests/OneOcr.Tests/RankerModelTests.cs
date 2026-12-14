@@ -219,6 +219,68 @@ public class RankerModelTests
         Assert.Null(OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker, RankerThreshold = 0.9999 }));
     }
 
+    // A light sheet with printed lines on a dark table, enough for the classical search to propose candidates.
+    private static Image SheetPicture()
+    {
+        var px = new Rgb24[400 * 300];
+        for (int y = 0; y < 300; y++)
+        {
+            for (int x = 0; x < 400; x++)
+            {
+                bool onSheet = x >= 80 && x < 330 && y >= 60 && y < 240;
+                bool printed = onSheet && x >= 100 && x < 310 && y >= 80 && y < 220 && (y / 4) % 2 == 0 && (x / 3) % 7 < 5;
+                px[(y * 400) + x] = printed ? new Rgb24(95, 90, 84) : onSheet ? new Rgb24(235, 230, 222) : new Rgb24(70, 62, 55);
+            }
+        }
+
+        return Image.FromPixels<Rgb24>(px, 400, 300);
+    }
+
+    // Strict is the default and uses the file's threshold; Permissive uses the lower fixed one (never above the file's); an explicit RankerThreshold wins over the mode.
+    [Fact]
+    public void PermissiveModeLowersTheThresholdAndStrictIsTheDefault()
+    {
+        var ranker = OcrDocumentRanker.FromContainer(ModelContainer.Parse(Container(1)));
+        Image image = SheetPicture();
+        Assert.Equal(OcrDocumentFindMode.Strict, new OcrDocumentFindOptions().Mode);
+        Assert.Equal(OcrDocumentFindMode.Strict, new OcrOptions().DocumentFindMode);
+        Assert.True(OcrDocumentFindOptions.PermissiveRankerThreshold > 0 && OcrDocumentFindOptions.PermissiveRankerThreshold < 0.1);
+
+        // The best candidate's probability, read with a threshold that lets any candidate through.
+        OcrDocumentQuad? any = OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker, RankerThreshold = 1e-12 });
+        Assert.NotNull(any);
+        double p = any.Confidence;
+        double permissive = Math.Min(ranker.Threshold, OcrDocumentFindOptions.PermissiveRankerThreshold);
+
+        OcrDocumentQuad? strictFound = OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker });
+        OcrDocumentQuad? defaultFound = OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker, Mode = OcrDocumentFindMode.Strict });
+        OcrDocumentQuad? permissiveFound = OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker, Mode = OcrDocumentFindMode.Permissive });
+        Assert.Equal(p >= ranker.Threshold, strictFound is not null);
+        Assert.Equal(p >= permissive, permissiveFound is not null);
+        Assert.Equal(strictFound?.Corners, defaultFound?.Corners);
+        if (strictFound is not null)
+        {
+            // A lower threshold never changes which candidate is the best, only whether it is answered.
+            Assert.Equal(strictFound.Corners, permissiveFound!.Corners);
+            Assert.Equal(strictFound.Confidence, permissiveFound.Confidence);
+        }
+
+        // An explicit threshold wins over the mode.
+        Assert.Null(OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker, Mode = OcrDocumentFindMode.Permissive, RankerThreshold = 0.9999 }));
+        Assert.NotNull(OcrDocuments.Find(image, new OcrDocumentFindOptions { Ranker = ranker, Mode = OcrDocumentFindMode.Strict, RankerThreshold = 1e-12 }));
+    }
+
+    [Fact]
+    public void ModeIsIgnoredWithoutARankerAndMustBeDefined()
+    {
+        Image image = SheetPicture();
+        OcrDocumentQuad? classical = OcrDocuments.Find(image, new OcrDocumentFindOptions { UseBundledModels = false });
+        OcrDocumentQuad? classicalPermissive = OcrDocuments.Find(image, new OcrDocumentFindOptions { UseBundledModels = false, Mode = OcrDocumentFindMode.Permissive });
+        Assert.Equal(classical?.Corners, classicalPermissive?.Corners);
+        Assert.Equal(classical?.Confidence, classicalPermissive?.Confidence);
+        Assert.Throws<ArgumentOutOfRangeException>(() => OcrDocuments.Find(image, new OcrDocumentFindOptions { UseBundledModels = false, Mode = (OcrDocumentFindMode)7 }));
+    }
+
     // A square and a copy shifted by 1%: the geometry features are the ones of a square, and each sees the other as a neighbour.
     [Fact]
     public void FeaturesDescribeTheCandidateAndItsNeighbours()

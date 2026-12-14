@@ -48,6 +48,16 @@ The reader rejects, before allocating anything sized by the file: another archit
 
 `OcrDocumentFindOptions.Ranker` names a ranker; the models it is given (`Model`, then `ExtraModels`) take its model slots in order, and it needs at most as many as it has. Its probability is the outline's confidence, so `MinConfidence` does not apply. With no ranker, no model and no extra models, and `UseBundledModels` true (the default), the search uses the outline models and the ranker that ship in `RecursiveAI.OneOcr.Models` when it carries the whole set; otherwise it is the classical search exactly as before. The shipped set is listed in the package's manifest as the roles `document-outline-1` to `document-outline-4` (slot order) and `document-ranker`; replacing a model or the ranker is a change of the manifest entry and its file, nothing else. `OcrEngine.OcrDocument`, `OcrDocuments.Find` and `OcrEngine.ReadTemplate` all go through this one search, and `Ocr` and `OcrRegions` never run it. The bundled files are read and checked against their SHA-256 pins the first time a search needs them and are shared by every engine in the process.
 
+## Operating points
+
+The answer is always the candidate with the highest probability; only whether it is returned depends on a threshold, so a lower threshold never changes which outline comes back for a picture, only for how many pictures one does.
+
+- **Strict** (`OcrDocumentFindMode.Strict`, the default) uses the file's own threshold (`postprocess.threshold`, 0.84027 for the shipped ranker). A picture without a document almost never gets an outline.
+- **Permissive** (`OcrDocumentFindMode.Permissive`) uses probability `0.0408` (`OcrDocumentFindOptions.PermissiveRankerThreshold`), or the file's threshold when that is lower. It returns an outline for more pictures that hold a document and for some that do not, the way a lower confidence threshold does. The value is fixed for the shipped ranker, a constant of the library rather than a manifest key (the shipped file is pinned): the highest-s2 setting whose false-outline rate on the pooled real-photo pictures stayed within the rate Apple Vision's document request gives at confidence 0.3 and within 7 of 84, picked once and never changed afterwards. With another ranker, set `OcrDocumentFindOptions.RankerThreshold`, which wins over the mode.
+- `OcrOptions.DocumentFindMode` carries the mode into template reads. It is ignored when no ranker is in use (the classical search alone has `MinConfidence`).
+
+On the pictures the value was fixed on (spent real-photo sets, 370 documents and 154 pictures without one, each counted once), Strict answers 206 documents within 2% of the diagonal and 1 of the 154 others; Permissive answers 224 and 12 (7.8%). Expect somewhat worse on new pictures than on the ones the value was picked on.
+
 ## The pale source (files from docrank 0.2.0)
 
 A file may list a tenth source, `pale`: the outlines of `DocumentOutlineFinder.PaleCandidates` (see document-outline-v1.md, Pale-sheet candidates), at most four from each of its two passes. Three manifest keys describe it:

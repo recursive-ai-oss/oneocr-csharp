@@ -678,7 +678,7 @@ internal static class RectifyEval
             }
 
             clock.Restart();
-            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, ExtraModels = synthExtra, Ranker = synthRanker, RankerThreshold = synthRankerThreshold });
+            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, ExtraModels = synthExtra, Ranker = synthRanker, RankerThreshold = synthRankerThreshold, Mode = o.GetValueOrDefault("rmode") == "permissive" ? OcrDocumentFindMode.Permissive : OcrDocumentFindMode.Strict });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
             if (traceIds.Contains(c.Id) && c.Truth is { } traceTruth && OneOcr.Rectify.BundledDocumentModels.Get() is { } traced)
@@ -1093,7 +1093,7 @@ internal static class RectifyEval
         foreach (OutlineEntry e in entries)
         {
             Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
-            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, ExtraModels = extraModels, Ranker = ranker, RankerThreshold = rthreshold };
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, ExtraModels = extraModels, Ranker = ranker, RankerThreshold = rthreshold, Mode = o.GetValueOrDefault("rmode") == "permissive" ? OcrDocumentFindMode.Permissive : OcrDocumentFindMode.Strict };
             OcrDocumentQuad? q = null;
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < repeat; k++)

@@ -519,6 +519,17 @@ if (ranked is null || rankedAgain is null || ranked.Corners != rankedAgain.Corne
     return 1;
 }
 
+// The permissive operating point is a plain option: a lower threshold never changes the answer it gives when strict answers too.
+var permissiveOptions = new OneOcr.OcrDocumentFindOptions { Ranker = rankerModel, Mode = OneOcr.OcrDocumentFindMode.Permissive };
+var strictOptions = new OneOcr.OcrDocumentFindOptions { Ranker = rankerModel };
+OneOcr.OcrDocumentQuad? permissiveFound = OneOcr.OcrDocuments.Find(sheetPicture, permissiveOptions);
+OneOcr.OcrDocumentQuad? strictFound = OneOcr.OcrDocuments.Find(sheetPicture, strictOptions);
+if (strictFound is not null && (permissiveFound is null || permissiveFound.Corners != strictFound.Corners))
+{
+    Console.Error.WriteLine("permissive document outline differs from strict");
+    return 1;
+}
+
 return 0;
 
 internal sealed record SmokeForm(string? Total);

@@ -17,6 +17,19 @@ public enum OcrDocumentRectification
     Off = 1,
 }
 
+/// <summary>How readily the search with the trained candidate ranker returns an outline. It changes nothing for the classical search alone (no models installed, or <see cref="OcrDocumentFindOptions.UseBundledModels"/> false).</summary>
+public enum OcrDocumentFindMode
+{
+    /// <summary>The ranker file's own operating point: an outline only when the best candidate is very likely the document. Almost no picture without a document gets an outline. This is the default.</summary>
+    Strict = 0,
+
+    /// <summary>
+    /// A lower probability threshold (see <see cref="OcrDocumentFindOptions.Mode"/>): outlines for more pictures that hold a document, in exchange for some outlines on pictures that hold none, the way a confidence threshold works.
+    /// The threshold is tuned for the ranker that ships with the models package; with another ranker set <see cref="OcrDocumentFindOptions.RankerThreshold"/> instead.
+    /// </summary>
+    Permissive = 1,
+}
+
 /// <summary>Tunes the search for a document's outline.</summary>
 public sealed record OcrDocumentFindOptions
 {
@@ -54,6 +67,15 @@ public sealed record OcrDocumentFindOptions
     public double? RankerThreshold { get; init; }
 
     /// <summary>
+    /// How readily a ranked search returns an outline: <see cref="OcrDocumentFindMode.Strict"/> (the default) uses the ranker file's own threshold, <see cref="OcrDocumentFindMode.Permissive"/> a lower, fixed one
+    /// (probability <see cref="PermissiveRankerThreshold"/>, never above the file's own). An explicit <see cref="RankerThreshold"/> wins over the mode. Ignored without a ranker.
+    /// </summary>
+    public OcrDocumentFindMode Mode { get; init; } = OcrDocumentFindMode.Strict;
+
+    /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Permissive"/> for the ranker that ships with the models package. Fixed once on the pooled evaluation pictures and never re-picked.</summary>
+    public const double PermissiveRankerThreshold = 0.0408;
+
+    /// <summary>
     /// Whether to use the outline models and ranker that ship with <c>RecursiveAI.OneOcr.Models</c> when <see cref="Model"/>, <see cref="ExtraModels"/> and <see cref="Ranker"/> are all unset. Default true. A build of the models
     /// package without them, and false here, both give the classical search alone, with <see cref="MinConfidence"/> as the least confidence.
     /// </summary>
@@ -69,6 +91,11 @@ public sealed record OcrDocumentFindOptions
         if (RankerThreshold is double rt && !(rt > 0 && rt < 1))
         {
             throw new ArgumentOutOfRangeException(nameof(RankerThreshold), rt, "RankerThreshold must be between 0 and 1.");
+        }
+
+        if (!Enum.IsDefined(Mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(Mode), Mode, "Mode is not a defined OcrDocumentFindMode.");
         }
 
         if (AspectRatio is double a && !(double.IsFinite(a) && a > 0.02 && a < 50))
@@ -234,7 +261,7 @@ public static class OcrDocuments
 
         if (ranker is not null)
         {
-            found = OutlineSelection.FindRanked(image, width, height, engines, ranker.Engine, (float)(options.RankerThreshold ?? ranker.Threshold), cancellationToken);
+            found = OutlineSelection.FindRanked(image, width, height, engines, ranker.Engine, (float)(options.RankerThreshold ?? (options.Mode == OcrDocumentFindMode.Permissive ? Math.Min(ranker.Threshold, OcrDocumentFindOptions.PermissiveRankerThreshold) : ranker.Threshold)), cancellationToken);
             minConfidence = 0;
         }
         else
