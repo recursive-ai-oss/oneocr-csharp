@@ -29,6 +29,8 @@ META = {  # pool set -> the picture set whose meta.jsonl carries its flags (ids 
     "synth-val-hard": "val-hard",
     "midv-dev": "midv/dev",
     "synth-easy": "easy-val",
+    "blank-val": "blank-val",
+    "easy-val": "easy-val",
 }
 
 
@@ -43,6 +45,11 @@ def groups_for(name: str, cs: RankSet, meta: list[dict]) -> dict[int, list[str]]
             tags.append("tilt>10")
         if t > 20:
             tags.append("tilt>20")
+        if m.get("blank"):
+            tags.append("blank")
+            # the case a flat bare sheet on a plain table poses: not a narrow receipt strip, not the pale-table tail, table below the paper by a clear margin
+            if m.get("sheet") != "receipt" and not m.get("pale_tail") and float(m.get("bg_lum", 0)) <= 185:
+                tags.append("blank-core")
         if is_pale_meta(m):
             tags.append("pale")
             if t > 10:

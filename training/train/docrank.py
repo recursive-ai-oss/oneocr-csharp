@@ -71,7 +71,7 @@ class Pool:
     def __init__(self, entries: list[dict], root: Path, device: str, alpha: float, use_crops: bool, use_strips: bool = False, spec: dict | None = None):
         spec = spec or {}
         max_c = spec.get("max_c", 12)
-        strips, crops, feats, worst, lab, mask, taus, slots, pw = [], [], [], [], [], [], [], [], []
+        strips, crops, feats, worst, lab, mask, taus, slots, pw, near = [], [], [], [], [], [], [], [], [], []
         base = 0
         for e in entries:
             cs = RankSet(root / e["set"], **spec)
@@ -93,6 +93,19 @@ class Pool:
                     if t_ is not None and ((t_[:, 0] < -1) | (t_[:, 0] > info["width"] + 1) | (t_[:, 1] < -1) | (t_[:, 1] > info["height"] + 1)).any() and cs.worst[j] > pt:
                         m_[j] = 0.0
             mask.append(m_)
+            # near misses: on exact-truth sets, a candidate 3-8% of the diagonal off in a picture that also offers a correct one. They are the wrong
+            # answers that outrank the exact outline, so they get extra loss weight, a pairwise margin (below) and a larger share of the pictures.
+            nm = np.zeros(len(cs), np.float32)
+            if e.get("near"):
+                lo_n, hi_n = e["near"]
+                has_ok: dict[int, bool] = {}
+                for j in range(len(cs)):
+                    if cs.worst[j] <= pt:
+                        has_ok[int(cs.pic[j])] = True
+                for j in range(len(cs)):
+                    if lo_n < cs.worst[j] <= hi_n and has_ok.get(int(cs.pic[j])):
+                        nm[j] = 1.0
+            near.append(nm)
             taus.append(np.full(len(cs), e.get("tau", 0.01), np.float32))
             by_pic: dict[int, list[int]] = {}
             for j in range(len(cs)):
@@ -117,6 +130,8 @@ class Pool:
                     boost *= e["tilt_boost"]
                 if e.get("pale_boost") and meta and is_pale_meta(meta[int(info["id"])]):
                     boost *= e["pale_boost"]
+                if e.get("near_pic_boost") and any(nm[j - base] > 0 for j in v):
+                    boost *= e["near_pic_boost"]
                 pw.append(boost * e.get("weight", 1.0) * (count[s] ** (1 - alpha) / wsum) / count[s])
             base += len(cs)
             print(f"{cs.name}: {len(by_pic)} pictures, {len(cs)} candidates, {int((cs.worst <= pt).sum())} correct", flush=True)
@@ -127,6 +142,7 @@ class Pool:
         self.worst = torch.from_numpy(np.concatenate(worst)).float().to(device)
         self.label = torch.from_numpy(np.concatenate(lab)).to(device)
         self.mask = torch.from_numpy(np.concatenate(mask)).to(device)
+        self.near = torch.from_numpy(np.concatenate(near)).to(device)
         self.tau = torch.from_numpy(np.concatenate(taus)).to(device)
         self.slots = torch.tensor(slots, dtype=torch.long, device=device)
         self.pw = torch.tensor(pw, dtype=torch.float, device=device)
@@ -163,13 +179,27 @@ def listwise(logit: torch.Tensor, worst: torch.Tensor, mask: torch.Tensor, valid
     return (loss * has).sum() / has.sum().clamp(min=1)
 
 
-def table(model: DocRank, dev: RankSet, neg: RankSet, easy: RankSet | None = None) -> dict:
+def near_margin(logit: torch.Tensor, worst: torch.Tensor, near: torch.Tensor, valid: torch.Tensor, margin: float) -> torch.Tensor:
+    """Hinge on the logit gap: the best correct candidate of a picture must beat each of its near-miss candidates by `margin`."""
+    neg_inf = torch.finfo(logit.dtype).min
+    ok = valid & (worst <= 0.02)
+    best_ok = torch.where(ok, logit, torch.full_like(logit, neg_inf)).max(1).values
+    nm = valid & (near > 0)
+    pairs = nm & ok.any(1, keepdim=True)
+    gap = F.relu(margin - (best_ok[:, None] - logit))
+    return (gap * pairs).sum() / pairs.sum().clamp(min=1)
+
+
+def table(model: DocRank, dev: RankSet, neg: RankSet, easy: RankSet | None = None, extra: dict[str, RankSet] | None = None) -> dict:
     pn = predict(model, neg)
     res = evaluate(dev, neg, predict(model, dev), pn)
     if easy is not None:  # the easy pictures are answered at the thresholds the document-free dev pictures set
         for k, v in evaluate(easy, neg, predict(model, easy), pn).items():
             res[k]["easy_s2"] = v["s2"]
             res[k]["easy_s5"] = v["s5"]
+    for name, cs in (extra or {}).items():  # more dev slices (blank sheets, pale tables), answered at the same thresholds
+        for k, v in evaluate(cs, neg, predict(model, cs), pn).items():
+            res[k][name + "_s2"] = v["s2"]
     return res
 
 
@@ -183,7 +213,8 @@ def main() -> None:
         spec = rank_spec(cfg)
         dev, neg = RankSet(root / cfg["data"]["dev"], **spec), RankSet(root / cfg["data"]["dev_neg"], **spec)
         easy = RankSet(root / cfg["data"]["dev_easy"], **spec) if cfg["data"].get("dev_easy") else None
-        res = table(model, dev, neg, easy)
+        extra = {k: RankSet(root / v, **spec) for k, v in (cfg["data"].get("dev_extra") or {}).items()}
+        res = table(model, dev, neg, easy, extra)
         res["ceiling"] = ceiling(dev)
         print(json.dumps(res, indent=1))
         if "--json" in sys.argv:
@@ -203,7 +234,10 @@ def main() -> None:
     pool = Pool(d["train"], root, dv, d.get("source_alpha", 0.5), mcfg.get("use_crops", True), mcfg.get("use_strips", False), spec)
     dev, neg = RankSet(root / d["dev"], **spec), RankSet(root / d["dev_neg"], **spec)
     easy = RankSet(root / d["dev_easy"], **spec) if d.get("dev_easy") else None
+    extra = {k: RankSet(root / v, **spec) for k, v in (d.get("dev_extra") or {}).items()}
     print(f"dev {len(dev)} cands / {len(dev.doc_pics)} pics; dev_neg {len(neg)} / {len(neg.neg_pics)}; ceiling {ceiling(dev)}", flush=True)
+    if tc.get("init_from") and not (run_dir / "last.pt").exists():  # a warm restart: start from another run's averaged weights, with a fresh schedule
+        model.load_state_dict(torch.load(pth(tc["init_from"]), map_location=dv, weights_only=False)["ema"])
     ema = copy.deepcopy(model).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=tc["lr"], weight_decay=tc["weight_decay"])
     g = torch.Generator(device=dv)
@@ -222,7 +256,7 @@ def main() -> None:
     manifest["data"] = {}
     for e in d["train"]:
         digest = hashlib.sha256((root / e["set"] / "cands.jsonl").read_bytes()).hexdigest()
-        manifest["data"][e["set"]] = {"cands_sha256": digest, "label_provenance": "dataset-provided quads and synthetic truth"}
+        manifest["data"][e["set"]] = {"cands_sha256": digest, "label_provenance": e.get("provenance", "dataset-provided quads and synthetic truth")}
     manifest["parameters"] = sum(p.numel() for p in model.parameters())
     (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     log = (run_dir / "metrics.jsonl").open("a")
@@ -258,13 +292,15 @@ def main() -> None:
             st = sx
         # forward on valid candidates only
         logits_v = model(x, f[valid], st)
-        mk = pool.mask[idx[valid]]
+        mk = pool.mask[idx[valid]] * (1.0 + tc.get("near_weight", 0.0) * pool.near[idx[valid]])
         loss = (F.cross_entropy(logits_v, pool.label[idx[valid]], reduction="none") * mk).sum() / mk.sum().clamp(min=1)
         if tc.get("listwise", 0) > 0:
             sc = torch.zeros(sl.shape, device=dv)
             sc[valid] = logits_v[:, 1] - logits_v[:, 0]
             wr = torch.where(valid, pool.worst[idx], torch.full(sl.shape, 9.0, device=dv))
             loss = loss + tc["listwise"] * listwise(sc, wr, pool.mask[idx], valid, torch.tensor(tc.get("tau", 0.01), device=dv))
+            if tc.get("margin", 0) > 0:
+                loss = loss + tc.get("margin_weight", 1.0) * near_margin(sc, wr, pool.near[idx], valid, tc["margin"])
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
@@ -285,7 +321,7 @@ def main() -> None:
             print(f"step {step} loss {run_loss / tc['log_every']:.4f} {time.time() - t0:.0f}s", flush=True)
             run_loss = 0.0
         if step % tc["eval_every"] == 0 or step == end:
-            res = table(ema, dev, neg, easy)
+            res = table(ema, dev, neg, easy, extra)
             a, b = res["fp1"], res["fp2"]
             print(
                 f"  dev s1/s2/s5 fp1 {a['s1']:.1f}/{a['s2']:.1f}/{a['s5']:.1f}  fp2 {b['s1']:.1f}/{b['s2']:.1f}/{b['s5']:.1f}  easy s2 {a.get('easy_s2', 0):.1f}/{b.get('easy_s2', 0):.1f}", flush=True
@@ -294,8 +330,8 @@ def main() -> None:
                 json.dumps(
                     {
                         "step": step,
-                        "fp1": {k: a[k] for k in ("s1", "s2", "s5", "false", "threshold", "easy_s2") if k in a},
-                        "fp2": {k: b[k] for k in ("s1", "s2", "s5", "false", "threshold", "easy_s2") if k in b},
+                        "fp1": {k: a[k] for k in ("s1", "s2", "s5", "false", "threshold", "easy_s2", "blank_s2", "pale_s2") if k in a},
+                        "fp2": {k: b[k] for k in ("s1", "s2", "s5", "false", "threshold", "easy_s2", "blank_s2", "pale_s2") if k in b},
                     }
                 )
                 + "\n"
@@ -304,6 +340,8 @@ def main() -> None:
             crit = b["s2"] + b["s5"] * 0.5 + a["s2"]  # selection on dev only: fp2 s2, fp2 s5, fp1 s2
             if easy is not None:  # the easy pictures must be kept (>= 98% within 2%) at the fp2 threshold: a shortfall costs three times its size
                 crit -= 3.0 * max(0.0, 98.0 - b["easy_s2"])
+            if "blank_s2" in b:  # bare sheets must be accepted at the fp2 threshold: a shortfall under 95% costs three times its size
+                crit -= 3.0 * max(0.0, 95.0 - b["blank_s2"])
             if best is None or crit > best["crit"]:
                 best = {"step": step, "crit": crit}
                 torch.save({"model": ema.state_dict(), "config": mcfg, "step": step, "manifest": manifest}, run_dir / "best.pt")
