@@ -1,0 +1,25 @@
+# Document-candidate verifier: 96 x 96 candidate crops (the quad straightened with a 15% margin), two classes. Positives are candidates within
+# 2% of the picture diagonal of the dataset's own quad. Data: candidate directories made by the library's own rectify code.
+# Run: uv run python -m train.docverify configs/docverify-v1.yaml
+name: docverify-v1
+seed: 2101
+run_dir: ${ONEOCR_HOME}/runs/docverify/v1
+data:
+  root: ${ONEOCR_HOME}/u198/cands
+  train:
+    - {set: rf4-train, weight: 3}
+    - {set: rf4-train_neg, weight: 1}
+    - {set: midv-train, weight: 1}
+    - {set: synth-train, weight: 1}
+    - {set: synth-train-pale, weight: 1}
+  dev: rf4-dev
+  dev_neg: rf4-dev_neg
+  augment: {gamma: 1.4, contrast: 0.35, brightness: 0.12, noise: 0.03}
+train:
+  steps: 12000
+  batch: 384
+  lr: 0.002
+  warmup: 300
+  weight_decay: 0.01
+  log_every: 200
+  eval_every: 1000
