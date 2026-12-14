@@ -30,6 +30,9 @@ internal static class OutlineCandidates
     /// <summary>A candidate is correct when its worst corner is within this share of the picture's diagonal of the truth.</summary>
     public const double CorrectWithin = 0.02;
 
+    /// <summary>Margin of the second, wider crop (same size, more surroundings) written to crops-wide.u8.</summary>
+    public const double WideMargin = 0.6;
+
     private sealed record Pic(string Id, Image Image, int Width, int Height, double[]? Truth, string Source, string Kind);
 
     public static int Run(Dictionary<string, string> o)
@@ -56,12 +59,16 @@ internal static class OutlineCandidates
             }
         }
 
+        // --ranker FILE: also run the library's own search with the ranker (the models above, in order, as its model slots) and write its answer per picture.
+        OcrDocumentRanker? ranker = o.TryGetValue("ranker", out string? rankerFile) ? OcrDocumentRanker.Load(rankerFile) : null;
         int threads = int.Parse(o.GetValueOrDefault("threads", "8"), CultureInfo.InvariantCulture);
         bool guided = o.ContainsKey("guided");
 
         OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierFile) ? OcrDocumentVerifier.Load(verifierFile) : null;
         IEnumerable<Pic> pics = o.ContainsKey("folder") ? FolderPics(o["set"]) : NpyPics(o["set"], stride, limit);
         using var crops = new FileStream(Path.Combine(outDir, "crops.u8"), FileMode.Create, FileAccess.Write);
+        using var wides = new FileStream(Path.Combine(outDir, "crops-wide.u8"), FileMode.Create, FileAccess.Write);
+        using var strips = new FileStream(Path.Combine(outDir, "strips.u8"), FileMode.Create, FileAccess.Write);
         using var cw = new StreamWriter(Path.Combine(outDir, "cands.jsonl"), false, new UTF8Encoding(false));
         using var pw = new StreamWriter(Path.Combine(outDir, "pics.jsonl"), false, new UTF8Encoding(false));
         int picNo = 0, cropIndex = 0, pngDone = 0, candTotal = 0;
@@ -92,18 +99,18 @@ internal static class OutlineCandidates
                 return;
             }
 
-            var done = new (Pic, List<Cand>, double)[batch.Count];
+            var done = new (Pic, List<Cand>, double, string)[batch.Count];
             Parallel.For(0, batch.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 List<Cand> c = Candidates(batch[i], models, guided, verifier, k, times);
-                done[i] = (batch[i], c, sw.Elapsed.TotalMilliseconds);
+                done[i] = (batch[i], c, sw.Elapsed.TotalMilliseconds, ranker is null ? "" : RankedAnswer(batch[i], models, ranker));
             });
-            foreach ((Pic pic, List<Cand> cands, double ms) in done)
+            foreach ((Pic pic, List<Cand> cands, double ms, string rankedJson) in done)
             {
                 int n = picNo++;
                 string truth = pic.Truth is null ? "null" : "[" + string.Join(",", pic.Truth.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture))) + "]";
-                pw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"id\":{JsonSerializer.Serialize(pic.Id)},\"width\":{pic.Width},\"height\":{pic.Height},\"source\":{JsonSerializer.Serialize(pic.Source)},\"kind\":{JsonSerializer.Serialize(pic.Kind)},\"truth\":{truth},\"candidates\":{cands.Count},\"ms\":{ms:0.0}}}\n"));
+                pw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"id\":{JsonSerializer.Serialize(pic.Id)},\"width\":{pic.Width},\"height\":{pic.Height},\"source\":{JsonSerializer.Serialize(pic.Source)},\"kind\":{JsonSerializer.Serialize(pic.Kind)},\"truth\":{truth},\"candidates\":{cands.Count},\"ms\":{ms:0.0}{rankedJson}}}\n"));
                 for (int ci = 0; ci < cands.Count; ci++)
                 {
                     Cand c = cands[ci];
@@ -112,6 +119,8 @@ internal static class OutlineCandidates
                     {
                         slot = cropIndex++;
                         crops.Write(crop);
+                        wides.Write(c.Wide ?? new byte[crop.Length]);
+                        strips.Write(c.Strips ?? new byte[4 * DocumentStrips.Rows * DocumentStrips.Length]);
                         if (pngDone < pngs)
                         {
                             pngDone++;
@@ -129,7 +138,7 @@ internal static class OutlineCandidates
                     string worst = c.Error is { } err ? err.ToString("0.#####", CultureInfo.InvariantCulture) : "null";
                     string score = c.Score is { } sc ? sc.ToString("0.####", CultureInfo.InvariantCulture) : "null";
                     string quality = c.Quality is { } qu ? qu.ToString("0.####", CultureInfo.InvariantCulture) : "null";
-                    cw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"cand\":{ci},\"source\":\"{c.Source}\",\"corners\":{corners},\"hough_score\":{(c.Source == "hough" ? score : "null")},\"hough_quality\":{quality},\"model_conf\":{(c.Source.StartsWith("model", StringComparison.Ordinal) ? score : "null")},\"parent\":{c.Parent},\"worst_corner\":{worst},\"label\":{(c.Label is { } l ? (l ? "1" : "0") : "null")},\"aspect\":{c.Aspect:0.####},\"crop\":{slot},\"p\":{(c.P is { } pv ? pv.ToString("0.########", CultureInfo.InvariantCulture) : "null")}}}\n"));
+                    cw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"cand\":{ci},\"source\":\"{c.Source}\",\"corners\":{corners},\"hough_score\":{(c.Source == "hough" ? score : "null")},\"hough_quality\":{quality},\"model_conf\":{(c.Source.StartsWith("model", StringComparison.Ordinal) ? score : "null")},\"score\":{score},\"parent\":{c.Parent},\"worst_corner\":{worst},\"label\":{(c.Label is { } l ? (l ? "1" : "0") : "null")},\"aspect\":{c.Aspect:0.####},\"crop\":{slot},\"p\":{(c.P is { } pv ? pv.ToString("0.########", CultureInfo.InvariantCulture) : "null")}}}\n"));
                     candTotal++;
                 }
             }
@@ -138,7 +147,26 @@ internal static class OutlineCandidates
         }
     }
 
-    private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop, float? P, int Parent);
+    // The library's own search with the ranker at a threshold so low that every picture with a scored candidate answers; the caller picks thresholds from the probabilities.
+    private static string RankedAnswer(Pic pic, List<(string Name, OcrDocumentOutlineModel Model)> models, OcrDocumentRanker ranker)
+    {
+        var options = new OcrDocumentFindOptions
+        {
+            MinConfidence = 0, Model = models.Count > 0 ? models[0].Model : null, ExtraModels = [.. models.Skip(1).Select(m => m.Model)], Ranker = ranker, RankerThreshold = 1e-9,
+        };
+        OcrDocumentQuad? q = OcrDocuments.Find(pic.Image, options);
+        if (q is null)
+        {
+            return ",\"rank_p\":null";
+        }
+
+        double[] corners = [q.Corners.P0.X, q.Corners.P0.Y, q.Corners.P1.X, q.Corners.P1.Y, q.Corners.P2.X, q.Corners.P2.Y, q.Corners.P3.X, q.Corners.P3.Y];
+        double diagonal = Math.Sqrt(((double)pic.Width * pic.Width) + ((double)pic.Height * pic.Height));
+        string worst = pic.Truth is null ? "null" : (WorstCorner(pic.Truth, corners) / diagonal).ToString("0.#####", CultureInfo.InvariantCulture);
+        return string.Create(CultureInfo.InvariantCulture, $",\"rank_p\":{q.Confidence:0.########},\"rank_worst\":{worst},\"rank_corners\":[{string.Join(",", corners.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))}]");
+    }
+
+    private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop, float? P, int Parent, byte[]? Wide = null, byte[]? Strips = null);
 
     private static List<Cand> Candidates(Pic pic, List<(string Name, OcrDocumentOutlineModel Model)> models, bool guided, OcrDocumentVerifier? verifier, int k, System.Collections.Concurrent.ConcurrentDictionary<string, (double Ms, int N)> times)
     {
@@ -192,12 +220,14 @@ internal static class OutlineCandidates
                 label = error <= CorrectWithin;
             }
 
-            byte[]? crop = null;
+            byte[]? crop = null, wideCrop = null, stripBytes = null;
             double aspect = 0;
             float? p = null;
             try
             {
                 crop = DocumentCrop.Make(pic.Image, pic.Width, pic.Height, outline, CancellationToken.None, out aspect);
+                stripBytes = crop is null || work is null ? null : DocumentStrips.Make(work, outline, pic.Width, pic.Height);
+                wideCrop = crop is null ? null : DocumentCrop.Make(pic.Image, pic.Width, pic.Height, outline, null, WideMargin, CancellationToken.None, out _);
                 if (crop is not null && verifier is not null)
                 {
                     p = verifier.Engine.Probability(crop, aspect, 1, CancellationToken.None);
@@ -208,7 +238,7 @@ internal static class OutlineCandidates
                 crop = null;
             }
 
-            result.Add(new Cand(source, corners, rank, quality, error, label, aspect, crop, p, parent));
+            result.Add(new Cand(source, corners, rank, quality, error, label, aspect, crop, p, parent, wideCrop, stripBytes));
         }
 
         return result;

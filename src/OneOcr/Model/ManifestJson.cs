@@ -155,6 +155,36 @@ internal sealed class VerifyConfigDto
     public VerifyPostprocessDto? Postprocess { get; init; }
 }
 
+internal sealed class RankConfigDto
+{
+    public required List<ConvDto> Conv { get; init; }
+
+    [JsonPropertyName("strip_conv")]
+    public List<ConvDto>? StripConv { get; init; }
+
+    [JsonPropertyName("use_strips")]
+    public bool UseStrips { get; init; }
+
+    [JsonPropertyName("use_crops")]
+    public bool UseCrops { get; init; } = true;
+
+    [JsonPropertyName("col_pool")]
+    public string? ColPool { get; init; }
+
+    [JsonPropertyName("side_pool")]
+    public string? SidePool { get; init; }
+
+    public required int Hidden { get; init; }
+    public required int Classes { get; init; }
+
+    [JsonPropertyName("n_features")]
+    public required int NFeatures { get; init; }
+
+    public double Temperature { get; init; } = 1.0;
+    public List<string>? Sources { get; init; }
+    public VerifyPostprocessDto? Postprocess { get; init; }
+}
+
 internal sealed class VerifyPostprocessDto
 {
     public double? Threshold { get; init; }
@@ -273,6 +303,7 @@ internal sealed class DocExtractConfigDto
 [JsonSerializable(typeof(PostprocessDto))]
 [JsonSerializable(typeof(OutlineConfigDto))]
 [JsonSerializable(typeof(VerifyConfigDto))]
+[JsonSerializable(typeof(RankConfigDto))]
 [JsonSerializable(typeof(ManifestDto))]
 [JsonSerializable(typeof(CrnnConfigDto))]
 [JsonSerializable(typeof(ScriptIdConfigDto))]

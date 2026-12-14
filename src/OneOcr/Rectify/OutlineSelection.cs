@@ -19,7 +19,7 @@ internal enum OutlineStrategy
 }
 
 /// <summary>Chooses between the trained model and the classical finder for one picture.</summary>
-internal static class OutlineSelection
+internal static partial class OutlineSelection
 {
     /// <summary>Overrides the strategy and the refinement for measurements (the bench); null in normal use.</summary>
     internal static OutlineStrategy? StrategyOverride;

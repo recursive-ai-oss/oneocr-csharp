@@ -45,13 +45,25 @@ public sealed record OcrDocumentFindOptions
 
     /// <summary>
     /// Further outline models whose outlines join the verifier's candidates (<see cref="Model"/>, or the bundled one, comes first). Each model adds its own outline and the classical
-    /// search seeded with it. Used only with a <see cref="Verifier"/>. Null or empty (the default) adds none. With several models the verifier chooses among more candidates,
+    /// search seeded with it. Used only with a <see cref="Verifier"/> or a <see cref="Ranker"/>. Null or empty (the default) adds none. With several models the verifier chooses among more candidates,
     /// so a probability threshold picked for one model (<see cref="OcrDocumentVerifier.Threshold"/>) is too low: set <see cref="VerifierThreshold"/> for the combination.
     /// </summary>
     public IReadOnlyList<OcrDocumentOutlineModel>? ExtraModels { get; init; }
 
     /// <summary>The verifier's probability threshold, 0 to 1, or null for the file's own (<see cref="OcrDocumentVerifier.Threshold"/>). Ignored without a <see cref="Verifier"/>.</summary>
     public double? VerifierThreshold { get; init; }
+
+    /// <summary>
+    /// A trained candidate ranker, or null (the default) for the search without one; an alternative to <see cref="Verifier"/> (set at most one). With a ranker the search proposes the classical
+    /// finder's four best quadrilaterals and, for <see cref="Model"/> (or the bundled model) and each of <see cref="ExtraModels"/> in that order, the model's outline whatever its confidence and the
+    /// classical search seeded with it; the i-th model takes the ranker's i-th model slot (so give the models in the order the ranker was trained with, at most as many as it has slots). The ranker scores
+    /// every candidate and the best one is returned, provided its probability reaches <see cref="RankerThreshold"/> (else no outline). The outline's <see cref="OcrDocumentQuad.Confidence"/> is then that
+    /// probability, and <see cref="MinConfidence"/> and the gate that <see cref="Model"/> applies without a ranker are not used.
+    /// </summary>
+    public OcrDocumentRanker? Ranker { get; init; }
+
+    /// <summary>The ranker's probability threshold, 0 to 1, or null for the file's own (<see cref="OcrDocumentRanker.Threshold"/>; <see cref="OcrDocumentRanker.StrictThreshold"/> is the stricter point). Ignored without a <see cref="Ranker"/>.</summary>
+    public double? RankerThreshold { get; init; }
 
     internal void Validate()
     {
@@ -63,6 +75,16 @@ public sealed record OcrDocumentFindOptions
         if (VerifierThreshold is double t && !(t > 0 && t < 1))
         {
             throw new ArgumentOutOfRangeException(nameof(VerifierThreshold), t, "VerifierThreshold must be between 0 and 1.");
+        }
+
+        if (RankerThreshold is double rt && !(rt > 0 && rt < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(RankerThreshold), rt, "RankerThreshold must be between 0 and 1.");
+        }
+
+        if (Ranker is not null && Verifier is not null)
+        {
+            throw new ArgumentException("Set a Verifier or a Ranker, not both.");
         }
 
         if (AspectRatio is double a && !(double.IsFinite(a) && a > 0.02 && a < 50))
@@ -206,7 +228,23 @@ public static class OcrDocuments
         int width = ImageGuard.Run(() => image.Width), height = ImageGuard.Run(() => image.Height);
         FoundOutline? found;
         double minConfidence = options.MinConfidence;
-        if (options.Verifier is { } verifier)
+        if (options.Ranker is { } ranker)
+        {
+            var engines = new List<OutlineEngine>();
+            if ((options.Model?.Engine ?? OutlineSelection.Bundled()) is { } first)
+            {
+                engines.Add(first);
+            }
+
+            if (options.ExtraModels is { } extra)
+            {
+                engines.AddRange(extra.Select(m => m.Engine));
+            }
+
+            found = OutlineSelection.FindRanked(image, width, height, engines, ranker.Engine, (float)(options.RankerThreshold ?? ranker.Threshold), cancellationToken);
+            minConfidence = 0;
+        }
+        else if (options.Verifier is { } verifier)
         {
             var engines = new List<OutlineEngine>();
             if ((options.Model?.Engine ?? OutlineSelection.Bundled()) is { } first)

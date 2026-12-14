@@ -615,6 +615,8 @@ internal static class RectifyEval
         OcrDocumentVerifier? synthVerifier = o.TryGetValue("verifier", out string? synthVerifierFile) ? OcrDocumentVerifier.Load(synthVerifierFile) : null;
         OcrDocumentOutlineModel[]? synthExtra = o.TryGetValue("extra", out string? synthExtraText) ? [.. synthExtraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
         double? synthThreshold = o.TryGetValue("vthreshold", out string? synthVt) ? double.Parse(synthVt, CultureInfo.InvariantCulture) : null;
+        OcrDocumentRanker? synthRanker = o.TryGetValue("ranker", out string? synthRankerFile) ? OcrDocumentRanker.Load(synthRankerFile) : null;
+        double? synthRankerThreshold = o.TryGetValue("rthreshold", out string? synthRt) ? double.Parse(synthRt, CultureInfo.InvariantCulture) : o.ContainsKey("rstrict") ? synthRanker?.StrictThreshold : null;
         string font = o.GetValueOrDefault("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
         string? dump = o.GetValueOrDefault("dump");
         if (dump is not null)
@@ -677,7 +679,7 @@ internal static class RectifyEval
             }
 
             clock.Restart();
-            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, Verifier = synthVerifier, VerifierThreshold = synthThreshold, ExtraModels = synthExtra });
+            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, Verifier = synthVerifier, VerifierThreshold = synthThreshold, ExtraModels = synthExtra, Ranker = synthRanker, RankerThreshold = synthRankerThreshold });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
             if (c.Kind == "full")
@@ -1071,12 +1073,20 @@ internal static class RectifyEval
         // --extra a.onm,b.onm: further outline models whose candidates join the verifier's.
         OcrDocumentOutlineModel[]? extraModels = o.TryGetValue("extra", out string? extraText) ? [.. extraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
         double? vthreshold = o.TryGetValue("vthreshold", out string? vt) ? double.Parse(vt, CultureInfo.InvariantCulture) : null;
+        // --ranker FILE [--rthreshold P | --rstrict] [--rsources hough,model-f,...]: the candidate ranker instead of the verifier; --rsources limits the candidate sources (measurement only).
+        OcrDocumentRanker? ranker = o.TryGetValue("ranker", out string? rankerPath) ? OcrDocumentRanker.Load(rankerPath) : null;
+        double? rthreshold = o.TryGetValue("rthreshold", out string? rt) ? double.Parse(rt, CultureInfo.InvariantCulture) : o.ContainsKey("rstrict") ? ranker?.StrictThreshold : null;
+        if (o.TryGetValue("rsources", out string? rs))
+        {
+            var keep = new HashSet<string>(rs.Split(',', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+            OneOcr.Rectify.OutlineSelection.RankSourceFilter = keep.Contains;
+        }
 
         double totalMs = 0;
         foreach (OutlineEntry e in entries)
         {
             Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
-            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, Verifier = verifier, VerifierThreshold = vthreshold, ExtraModels = extraModels };
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, Verifier = verifier, VerifierThreshold = vthreshold, ExtraModels = extraModels, Ranker = ranker, RankerThreshold = rthreshold };
             OcrDocumentQuad? q = null;
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < repeat; k++)

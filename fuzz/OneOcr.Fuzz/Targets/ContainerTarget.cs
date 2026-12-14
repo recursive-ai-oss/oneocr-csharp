@@ -8,7 +8,7 @@ namespace OneOcr.Fuzz;
 
 /// <summary>
 /// Model container bytes through the parser, then (when they parse) through the recognizer builder and one forward pass on a
-/// small image, or, for the document outline architecture, its builder, one forward pass on a 64 pixel canvas and the corner extraction, or, for the page detector architecture, through its builder, one forward pass on a 32 by 64 tile and the decoding of
+/// small image, or, for the candidate verifier and ranker architectures, their builders and one forward pass on a synthetic crop, or, for the document outline architecture, its builder, one forward pass on a 64 pixel canvas and the corner extraction, or, for the page detector architecture, through its builder, one forward pass on a 32 by 64 tile and the decoding of
 /// its maps, under tight limits so that every size an input can declare is checked rather than allocated.
 /// Only the typed exceptions may come out; anything else is a finding.
 /// </summary>
@@ -60,6 +60,12 @@ internal static class ContainerTarget
                 return;
             }
 
+            if (container.Architecture == ModelContainer.DocRankArchitecture)
+            {
+                RunRanker(container);
+                return;
+            }
+
             LineRecognizer recognizer = LineRecognizer.FromContainer(container, Limits);
             Built++;
             int width = 24;
@@ -91,6 +97,31 @@ internal static class ContainerTarget
         }
 
         _ = engine.Probability(crop, 1.5, 1, System.Threading.CancellationToken.None);
+    }
+
+    private static void RunRanker(ModelContainer container)
+    {
+        RankerEngine engine = RankerEngine.FromContainer(container, Limits);
+        Built++;
+        var crop = new byte[DocumentCrop.Size * DocumentCrop.Size];
+        for (int i = 0; i < crop.Length; i++)
+        {
+            crop[i] = (byte)((i * 37) & 255);
+        }
+
+        var strips = new byte[4 * DocumentStrips.Rows * DocumentStrips.Length];
+        for (int i = 0; i < strips.Length; i++)
+        {
+            strips[i] = (byte)((i * 11) & 255);
+        }
+
+        var features = new float[engine.Features];
+        for (int i = 0; i < features.Length; i++)
+        {
+            features[i] = (i % 7) / 7f;
+        }
+
+        _ = engine.Probability(crop, crop, strips, features, 1, System.Threading.CancellationToken.None);
     }
 
     private static void RunOutline(ModelContainer container)
