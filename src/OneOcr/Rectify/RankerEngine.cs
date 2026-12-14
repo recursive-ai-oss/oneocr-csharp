@@ -429,6 +429,13 @@ internal sealed class RankerEngine
     public float Probability(ReadOnlySpan<byte> tight, ReadOnlySpan<byte> wide, ReadOnlySpan<byte> strips, ReadOnlySpan<float> features, int degree, CancellationToken cancellationToken)
     {
         float[] l = Logits(tight, wide, strips, features, degree, null, cancellationToken);
-        return VerifierEngine.Softmax(l[0], l[1], _temperature);
+        return Softmax(l[0], l[1], _temperature);
+    }
+
+    internal static float Softmax(float notDocument, float document, float temperature)
+    {
+        // p(document) = 1 / (1 + exp((l0 - l1) / T)); written with the smaller exponent so that tiny probabilities keep their precision.
+        float d = (notDocument - document) / temperature;
+        return d >= 0f ? FastMath.Exp(-d) / (1f + FastMath.Exp(-d)) : 1f / (1f + FastMath.Exp(d));
     }
 }

@@ -7,7 +7,7 @@ Anything else, a timeout (20 s) or an out-of-memory (2 GB heap) is a finding.
 
 | target | input | also checked |
 |---|---|---|
-| `container` | model container v0/v1 (recognizer, and the `dbnet-lite-v0/v1` detector `docoutline-v1` outline and `docverify-v1` candidate verifier and `docrank-v1` candidate ranker seeds) | parser, builder, one forward pass, word splitting, detector decode, outline corner extraction |
+| `container` | model container v0/v1 (recognizer, and the `dbnet-lite-v0/v1` detector `docoutline-v1` outline and `docrank-v1` candidate ranker seeds) | parser, builder, one forward pass, word splitting, detector decode, outline corner extraction |
 | `docextract` | document-extraction container | parser, builder, featurization, forward pass, assembly |
 | `charlm`, `lexicon`, `wordfreq` | character model, lexicon, word frequency files | beam search with the model; lookups |
 | `pagejson` | `oneocr.page` JSON | parsed pages write back to the same bytes |

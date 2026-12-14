@@ -24,7 +24,7 @@ internal static class OutlineCandidates
 {
     public const int CropSize = 96;
 
-    /// <summary>Share of the quad's width and height added on each side before straightening, so a verifier sees what lies just outside the quad.</summary>
+    /// <summary>Share of the quad's width and height added on each side before straightening, so a ranker sees what lies just outside the quad.</summary>
     public const double Margin = 0.15;
 
     /// <summary>A candidate is correct when its worst corner is within this share of the picture's diagonal of the truth.</summary>
@@ -61,10 +61,16 @@ internal static class OutlineCandidates
 
         // --ranker FILE: also run the library's own search with the ranker (the models above, in order, as its model slots) and write its answer per picture.
         OcrDocumentRanker? ranker = o.TryGetValue("ranker", out string? rankerFile) ? OcrDocumentRanker.Load(rankerFile) : null;
+        // --rsources hough,model-f,guided-f,...: only these candidate sources are scored by the ranker (measurement only: what a smaller model set costs).
+        if (o.TryGetValue("rsources", out string? rs))
+        {
+            var keep = new HashSet<string>(rs.Split(',', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+            OneOcr.Rectify.OutlineSelection.RankSourceFilter = keep.Contains;
+        }
+
         int threads = int.Parse(o.GetValueOrDefault("threads", "8"), CultureInfo.InvariantCulture);
         bool guided = o.ContainsKey("guided");
 
-        OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierFile) ? OcrDocumentVerifier.Load(verifierFile) : null;
         IEnumerable<Pic> pics = o.ContainsKey("folder") ? FolderPics(o["set"]) : NpyPics(o["set"], stride, limit);
         using var crops = new FileStream(Path.Combine(outDir, "crops.u8"), FileMode.Create, FileAccess.Write);
         using var wides = new FileStream(Path.Combine(outDir, "crops-wide.u8"), FileMode.Create, FileAccess.Write);
@@ -103,7 +109,7 @@ internal static class OutlineCandidates
             Parallel.For(0, batch.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                List<Cand> c = Candidates(batch[i], models, guided, verifier, k, times);
+                List<Cand> c = Candidates(batch[i], models, guided, k, times);
                 done[i] = (batch[i], c, sw.Elapsed.TotalMilliseconds, ranker is null ? "" : RankedAnswer(batch[i], models, ranker));
             });
             foreach ((Pic pic, List<Cand> cands, double ms, string rankedJson) in done)
@@ -168,7 +174,7 @@ internal static class OutlineCandidates
 
     private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop, float? P, int Parent, byte[]? Wide = null, byte[]? Strips = null);
 
-    private static List<Cand> Candidates(Pic pic, List<(string Name, OcrDocumentOutlineModel Model)> models, bool guided, OcrDocumentVerifier? verifier, int k, System.Collections.Concurrent.ConcurrentDictionary<string, (double Ms, int N)> times)
+    private static List<Cand> Candidates(Pic pic, List<(string Name, OcrDocumentOutlineModel Model)> models, bool guided, int k, System.Collections.Concurrent.ConcurrentDictionary<string, (double Ms, int N)> times)
     {
         var list = new List<(string Source, FoundOutline Outline, double? Quality, double? Rank, int Parent)>();
         void Time(string name, System.Diagnostics.Stopwatch sw) => times.AddOrUpdate(name, (sw.Elapsed.TotalMilliseconds, 1), (_, v) => (v.Ms + sw.Elapsed.TotalMilliseconds, v.N + 1));
@@ -228,10 +234,6 @@ internal static class OutlineCandidates
                 crop = DocumentCrop.Make(pic.Image, pic.Width, pic.Height, outline, CancellationToken.None, out aspect);
                 stripBytes = crop is null || work is null ? null : DocumentStrips.Make(work, outline, pic.Width, pic.Height);
                 wideCrop = crop is null ? null : DocumentCrop.Make(pic.Image, pic.Width, pic.Height, outline, null, WideMargin, CancellationToken.None, out _);
-                if (crop is not null && verifier is not null)
-                {
-                    p = verifier.Engine.Probability(crop, aspect, 1, CancellationToken.None);
-                }
             }
             catch (ArgumentException)
             {

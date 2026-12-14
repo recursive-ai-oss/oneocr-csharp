@@ -498,10 +498,22 @@ for (int y = 0; y < 300; y++)
 }
 
 OneImage.Image sheetPicture = OneImage.Image.FromPixels<OneImage.Rgb24>(sheetPixels, 400, 300);
-OneOcr.OcrDocumentQuad? sheet = OneOcr.OcrDocuments.Find(sheetPicture);
+// The classical search, whatever the models package carries; the ranked search is checked below.
+OneOcr.OcrDocumentQuad? sheet = OneOcr.OcrDocuments.Find(sheetPicture, new OneOcr.OcrDocumentFindOptions { UseBundledModels = false });
 if (sheet is null || OneOcr.OcrDocuments.Rectify(sheetPicture, sheet).Image.Width != sheet.Width || sheet.Confidence < 0.6 || engine.OcrDocument(sheetPicture, sheet).Page.Width != 400)
 {
     Console.Error.WriteLine("document outline or rectification differs");
+    return 1;
+}
+
+// The ranked finder: a random-weight candidate ranker scores the classical candidates; at a tiny threshold it answers, and it answers the same twice.
+OneOcr.OcrDocumentRanker rankerModel = OneOcr.OcrDocumentRanker.FromContainer(ModelContainer.Parse(TestRankerModels.Container(1)));
+var rankedOptions = new OneOcr.OcrDocumentFindOptions { Ranker = rankerModel, RankerThreshold = 1e-6 };
+OneOcr.OcrDocumentQuad? ranked = OneOcr.OcrDocuments.Find(sheetPicture, rankedOptions);
+OneOcr.OcrDocumentQuad? rankedAgain = OneOcr.OcrDocuments.Find(sheetPicture, rankedOptions);
+if (ranked is null || rankedAgain is null || ranked.Corners != rankedAgain.Corners || ranked.Confidence != rankedAgain.Confidence || ranked.Confidence <= 0 || ranked.Confidence > 1)
+{
+    Console.Error.WriteLine("ranked document outline differs");
     return 1;
 }
 

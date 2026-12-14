@@ -19,6 +19,7 @@
     <Compile Include="../OneOcr.Tests/TestModels.cs" Link="TestModels.cs" />
     <Compile Include="../OneOcr.Tests/TestDetectorModels.cs" Link="TestDetectorModels.cs" />
     <Compile Include="../OneOcr.Tests/TestDocModels.cs" Link="TestDocModels.cs" />
+    <Compile Include="../OneOcr.Tests/TestRankerModels.cs" Link="TestRankerModels.cs" />
     <Compile Include="../OneOcr.Tests/TestLm.cs" Link="TestLm.cs" />
     <Compile Include="../OneOcr.Tests/PdfFixtures.cs" Link="PdfFixtures.cs" />
   </ItemGroup>

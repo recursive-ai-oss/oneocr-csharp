@@ -54,12 +54,6 @@ internal static class ContainerTarget
                 return;
             }
 
-            if (container.Architecture == ModelContainer.DocVerifyArchitecture)
-            {
-                RunVerifier(container);
-                return;
-            }
-
             if (container.Architecture == ModelContainer.DocRankArchitecture)
             {
                 RunRanker(container);
@@ -84,19 +78,6 @@ internal static class ContainerTarget
         catch (OcrLimitException)
         {
         }
-    }
-
-    private static void RunVerifier(ModelContainer container)
-    {
-        VerifierEngine engine = VerifierEngine.FromContainer(container, Limits);
-        Built++;
-        var crop = new byte[DocumentCrop.Size * DocumentCrop.Size];
-        for (int i = 0; i < crop.Length; i++)
-        {
-            crop[i] = (byte)((i * 37) & 255);
-        }
-
-        _ = engine.Probability(crop, 1.5, 1, System.Threading.CancellationToken.None);
     }
 
     private static void RunRanker(ModelContainer container)

@@ -65,9 +65,11 @@ All arithmetic is float32 with the library's own `exp` (sigmoid `1 / (1 + exp(-x
 
 The finder reports `OcrDocumentQuad.Confidence` from this value; the caller's `MinConfidence` applies as for the classical finder.
 
+With a candidate ranker (`document-ranker-v1.md`) the models are not used one by one: each model's outline, whatever its confidence, and the classical search seeded with it are candidates, and the ranker picks. This is what runs by default when the models package carries the models and the ranker; with neither given and none shipped, the classical finder alone runs, exactly as before.
+
 ## Use in the library
 
-`OcrDocumentFindOptions.Model` (and `OcrOptions.DocumentOutlineModel` for template reads) names a model; without one the classical finder alone runs, exactly as before. With a model the search is **guided** (the rule is the library's, set by measurement on real photos, and may change without a format change):
+`OcrDocumentFindOptions.Model` (and `OcrOptions.DocumentOutlineModel` for template reads) names a model. With a model and no ranker the search is **guided** (the rule is the library's, set by measurement on real photos, and may change without a format change):
 
 1. The model runs on the picture. Its outline is *usable* when its confidence is at least `config.postprocess.gate` (0.5 when absent).
 2. A picture whose outline is not usable is "no document" (the model's presence head alone separated documents from look-alike scenes no better than the classical finder did on the real-photo set, so it is not used on its own).

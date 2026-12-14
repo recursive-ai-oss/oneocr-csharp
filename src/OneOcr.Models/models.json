@@ -45,6 +45,56 @@
       "bytes": 320096,
       "sha256": "f45dcaaf3c6d276c8e96b11a635430aafcdcb65281ec164e50bd8c1aed008f60",
       "asset": "script-id-v1-0.3.0.onm"
+    },
+    {
+      "name": "docoutline-v1",
+      "role": "document-outline-1",
+      "version": "0.1.0",
+      "container": 1,
+      "bytes": 433154,
+      "sha256": "9f4d1e9de8d055cb20adb8e864ab5b6123926df79573347eb4a8477fdcd69a07",
+      "asset": "document-outline-0.1.0-f.onm",
+      "optional": true
+    },
+    {
+      "name": "docoutline-v1",
+      "role": "document-outline-2",
+      "version": "0.1.0",
+      "container": 1,
+      "bytes": 432130,
+      "sha256": "ddd9fab27b0cc89e3b14393c02ac5a6e5ad10f3346fc06f9a69c01b19f0e3f52",
+      "asset": "document-outline-0.1.0-e.onm",
+      "optional": true
+    },
+    {
+      "name": "docoutline-v1",
+      "role": "document-outline-3",
+      "version": "0.1.0",
+      "container": 1,
+      "bytes": 430978,
+      "sha256": "05be76a85150ad9ee74485c1043caad881ceaa81bd84191b26b15e3ecc2233b6",
+      "asset": "document-outline-0.1.0-g.onm",
+      "optional": true
+    },
+    {
+      "name": "docoutline-v1",
+      "role": "document-outline-4",
+      "version": "0.1.0",
+      "container": 1,
+      "bytes": 430978,
+      "sha256": "98b0d65db273efca32cf398328ddc3f2b1edeff619389e8c2b17058384cbb090",
+      "asset": "document-outline-0.1.0-g384.onm",
+      "optional": true
+    },
+    {
+      "name": "docrank-v1",
+      "role": "document-ranker",
+      "version": "0.1.1",
+      "container": 1,
+      "bytes": 907972,
+      "sha256": "252e287d7755f30fcf44a575b1ba59c35e8081cfdd529901996f98da5334565e",
+      "asset": "docrank-0.1.1.onm",
+      "optional": true
     }
   ]
 }

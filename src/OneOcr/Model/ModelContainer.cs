@@ -41,9 +41,6 @@ public sealed class ModelContainer
 
     internal const string DocOutlineArchitecture = "docoutline-v1";
 
-    /// <summary>The architecture id of a candidate outline verifier (a small classifier over a straightened candidate).</summary>
-    internal const string DocVerifyArchitecture = "docverify-v1";
-
     /// <summary>The architecture id of a candidate ranker (scores every candidate outline of a picture from two crops, four edge strips and candidate features).</summary>
     internal const string DocRankArchitecture = "docrank-v1";
 
@@ -417,9 +414,9 @@ public sealed class ModelContainer
                 throw new OcrLimitException(nameof(OcrLimits.MaxOutlineCanvas), limits.MaxOutlineCanvas, input.Height.Value);
             }
         }
-        else if (m.Architecture is DocVerifyArchitecture or DocRankArchitecture)
+        else if (m.Architecture == DocRankArchitecture)
         {
-            // A candidate verifier or ranker reads fixed 96 x 96 crops; its reader checks the height.
+            // A candidate ranker reads fixed 96 x 96 crops; its reader checks the height.
         }
         else if (input.Height > limits.MaxInputHeight)
         {

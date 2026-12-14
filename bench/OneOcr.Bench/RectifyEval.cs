@@ -612,9 +612,7 @@ internal static class RectifyEval
         double maxTilt = double.Parse(o.GetValueOrDefault("maxtilt", "45"), CultureInfo.InvariantCulture);
         bool ocr = o.ContainsKey("ocr");
         OcrDocumentOutlineModel? outlineModel = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
-        OcrDocumentVerifier? synthVerifier = o.TryGetValue("verifier", out string? synthVerifierFile) ? OcrDocumentVerifier.Load(synthVerifierFile) : null;
         OcrDocumentOutlineModel[]? synthExtra = o.TryGetValue("extra", out string? synthExtraText) ? [.. synthExtraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
-        double? synthThreshold = o.TryGetValue("vthreshold", out string? synthVt) ? double.Parse(synthVt, CultureInfo.InvariantCulture) : null;
         OcrDocumentRanker? synthRanker = o.TryGetValue("ranker", out string? synthRankerFile) ? OcrDocumentRanker.Load(synthRankerFile) : null;
         double? synthRankerThreshold = o.TryGetValue("rthreshold", out string? synthRt) ? double.Parse(synthRt, CultureInfo.InvariantCulture) : o.ContainsKey("rstrict") ? synthRanker?.StrictThreshold : null;
         string font = o.GetValueOrDefault("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
@@ -679,7 +677,7 @@ internal static class RectifyEval
             }
 
             clock.Restart();
-            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, Verifier = synthVerifier, VerifierThreshold = synthThreshold, ExtraModels = synthExtra, Ranker = synthRanker, RankerThreshold = synthRankerThreshold });
+            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, ExtraModels = synthExtra, Ranker = synthRanker, RankerThreshold = synthRankerThreshold });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
             if (c.Kind == "full")
@@ -745,10 +743,10 @@ internal static class RectifyEval
                 templCases++;
                 string want = $"{c.Layout.Name}-{c.Layout.Face}";
                 clock.Restart();
-                OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off, DocumentOutlineModel = outlineModel, DocumentVerifier = synthVerifier });
+                OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off, DocumentOutlineModel = outlineModel });
                 double tOff = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
-                OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!, new OcrOptions { DocumentOutlineModel = outlineModel, DocumentVerifier = synthVerifier });
+                OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!, new OcrOptions { DocumentOutlineModel = outlineModel });
                 double tAuto = clock.Elapsed.TotalMilliseconds;
                 if (c.Kind == "full")
                 {
@@ -1069,11 +1067,9 @@ internal static class RectifyEval
         }
 
         OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelPath) ? OcrDocumentOutlineModel.Load(modelPath) : null;
-        OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierPath) ? OcrDocumentVerifier.Load(verifierPath) : null;
-        // --extra a.onm,b.onm: further outline models whose candidates join the verifier's.
+        // --extra a.onm,b.onm: further outline models whose candidates join the ranker's.
         OcrDocumentOutlineModel[]? extraModels = o.TryGetValue("extra", out string? extraText) ? [.. extraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
-        double? vthreshold = o.TryGetValue("vthreshold", out string? vt) ? double.Parse(vt, CultureInfo.InvariantCulture) : null;
-        // --ranker FILE [--rthreshold P | --rstrict] [--rsources hough,model-f,...]: the candidate ranker instead of the verifier; --rsources limits the candidate sources (measurement only).
+        // --ranker FILE [--rthreshold P | --rstrict] [--rsources hough,model-f,...]: the candidate ranker; --rsources limits the candidate sources (measurement only).
         OcrDocumentRanker? ranker = o.TryGetValue("ranker", out string? rankerPath) ? OcrDocumentRanker.Load(rankerPath) : null;
         double? rthreshold = o.TryGetValue("rthreshold", out string? rt) ? double.Parse(rt, CultureInfo.InvariantCulture) : o.ContainsKey("rstrict") ? ranker?.StrictThreshold : null;
         if (o.TryGetValue("rsources", out string? rs))
@@ -1086,7 +1082,7 @@ internal static class RectifyEval
         foreach (OutlineEntry e in entries)
         {
             Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
-            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, Verifier = verifier, VerifierThreshold = vthreshold, ExtraModels = extraModels, Ranker = ranker, RankerThreshold = rthreshold };
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, ExtraModels = extraModels, Ranker = ranker, RankerThreshold = rthreshold };
             OcrDocumentQuad? q = null;
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < repeat; k++)

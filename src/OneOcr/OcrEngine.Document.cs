@@ -81,7 +81,7 @@ public sealed partial class OcrEngine
     private OcrTemplateResult? ReadTemplateOnDocument(Image image, OcrTemplateSet templates, OcrOptions options, CancellationToken cancellationToken, out OcrDiagnostic? notUsed)
     {
         notUsed = null;
-        OcrDocumentQuad? quad = OcrDocuments.Find(image, new OcrDocumentFindOptions { MinConfidence = TemplateOutlineConfidence, Model = options.DocumentOutlineModel, Verifier = options.DocumentVerifier }, cancellationToken);
+        OcrDocumentQuad? quad = OcrDocuments.Find(image, new OcrDocumentFindOptions { MinConfidence = TemplateOutlineConfidence, Model = options.DocumentOutlineModel, Ranker = options.DocumentRanker, ExtraModels = options.DocumentExtraModels }, cancellationToken);
         int width = ImageGuard.Run(() => image.Width), height = ImageGuard.Run(() => image.Height);
         if (quad is null || quad.AreaFraction(width, height) > TemplateOutlineMaxArea)
         {

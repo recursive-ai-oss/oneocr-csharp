@@ -6,7 +6,7 @@ namespace OneOcr;
 /// <summary>
 /// A trained model that ranks the candidate outlines of a picture (architecture <c>docrank-v1</c>, docs/spec/document-ranker-v1.md): for each candidate the finder proposes it reads two straightened
 /// gray crops, four strips of the picture along the candidate's sides and a few numbers about the candidate and how far the picture's other candidates agree with it, and says how likely
-/// the candidate is the document. Load one from a model file and pass it in <see cref="OcrDocumentFindOptions.Ranker"/>; it is an alternative to <see cref="OcrDocumentVerifier"/>.
+/// the candidate is the document. Load one from a model file and pass it in <see cref="OcrDocumentFindOptions.Ranker"/>; with no ranker the search is the plain guided one.
 /// Immutable; one instance can be shared by any number of threads, and it gives the same probability on every kernel path and at every degree of parallelism.
 /// </summary>
 public sealed class OcrDocumentRanker

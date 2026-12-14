@@ -19,6 +19,46 @@ public sealed class BundledModelsTests
     }
 
     [Fact]
+    public void TheDocumentOutlineModelsAndTheRankerArePinnedInSlotOrder()
+    {
+        IReadOnlyList<BundledModel> pins = BundledModels.DocumentOutlineModels;
+        Assert.Equal(4, pins.Count);
+        for (int i = 0; i < pins.Count; i++)
+        {
+            Assert.Equal($"document-outline-{i + 1}", pins[i].Role);
+            Assert.Equal("docoutline-v1", pins[i].Name);
+            Assert.Equal(64, pins[i].Sha256.Length);
+            Assert.True(pins[i].Bytes > 0);
+        }
+
+        Assert.Equal(4, pins.Select(p => p.Sha256).Distinct().Count());
+        BundledModel ranker = BundledModels.DocumentRanker!;
+        Assert.Equal("docrank-v1", ranker.Name);
+        Assert.Equal("document-ranker", ranker.Role);
+        Assert.StartsWith("252e287d", ranker.Sha256, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BundledDocumentModelsMatchTheirPinsAndLoadWhenPacked()
+    {
+        if (!BundledModels.DocumentOutlineModels.All(BundledModels.IsEmbedded) || !BundledModels.IsEmbedded(BundledModels.DocumentRanker!))
+        {
+            Assert.Null(OneOcr.Rectify.BundledDocumentModels.Get());
+            return;
+        }
+
+        foreach (BundledModel pin in BundledModels.DocumentOutlineModels.Append(BundledModels.DocumentRanker!))
+        {
+            Assert.True(BundledModels.TryReadModel(pin, out byte[] data, out _));
+            Assert.Equal(pin.Sha256, Convert.ToHexStringLower(SHA256.HashData(data)));
+        }
+
+        OneOcr.Rectify.BundledDocumentModels.Set set = OneOcr.Rectify.BundledDocumentModels.Get()!;
+        Assert.Equal(4, set.Outlines.Count);
+        Assert.Equal(0.7730, set.Ranker.Threshold, 3);
+    }
+
+    [Fact]
     public void ThePinNamesThePageDetector()
     {
         BundledModel pin = BundledModels.Detector;

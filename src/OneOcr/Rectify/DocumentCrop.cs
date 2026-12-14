@@ -2,13 +2,13 @@ using OneImage;
 
 namespace OneOcr.Rectify;
 
-/// <summary>The fixed-size gray picture of one candidate outline that the candidate verifier reads.</summary>
+/// <summary>The fixed-size gray picture of one candidate outline that the candidate ranker reads.</summary>
 internal static class DocumentCrop
 {
     /// <summary>Side of the square crop in pixels.</summary>
     public const int Size = 96;
 
-    /// <summary>Share of the quad's width and height added on each side before straightening, so the verifier sees what lies just outside the outline.</summary>
+    /// <summary>Share of the quad's width and height added on each side before straightening, so the ranker sees what lies just outside the outline.</summary>
     public const double Margin = 0.15;
 
     // The straightened picture is made at no more than this many pixels (about 192 x 192) before it is resized to the crop: a camera photo does not need
@@ -27,7 +27,7 @@ internal static class DocumentCrop
     public static byte[]? Make(Image image, int width, int height, FoundOutline outline, Rgb24[]? source, CancellationToken cancellationToken, out double aspect) =>
         Make(image, width, height, outline, source, Margin, cancellationToken, out aspect);
 
-    /// <summary>As above with the margin given as a share of the quad's width and height (0.15 is the verifier's; a ranker also reads a wider one for context).</summary>
+    /// <summary>As above with the margin given as a share of the quad's width and height (0.15 is the usual; the ranker also reads a wider one for context).</summary>
     public static byte[]? Make(Image image, int width, int height, FoundOutline outline, Rgb24[]? source, double margin, CancellationToken cancellationToken, out double aspect)
     {
         aspect = 0;

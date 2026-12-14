@@ -28,13 +28,16 @@ public class DocumentRectifyTests
         return Image.FromPixels<Rgb24>(px, width, height);
     }
 
+    // The tests of the classical finder's geometry name it, so they hold whatever the models package carries.
+    private static readonly OcrDocumentFindOptions Classical = new() { UseBundledModels = false };
+
     private static readonly OcrQuad Tilted = new(new OcrPoint(210, 150), new OcrPoint(560, 120), new OcrPoint(620, 360), new OcrPoint(180, 400));
 
     [Fact]
     public void TheOutlineOfALightSheetOnADarkTableIsFoundToAFewPixels()
     {
         Image image = Picture(800, 600, Tilted);
-        OcrDocumentQuad? found = OcrDocuments.Find(image);
+        OcrDocumentQuad? found = OcrDocuments.Find(image, Classical);
         Assert.NotNull(found);
         OcrPoint[] want = [Tilted.P0, Tilted.P1, Tilted.P2, Tilted.P3], got = [found.Corners.P0, found.Corners.P1, found.Corners.P2, found.Corners.P3];
         for (int i = 0; i < 4; i++)
@@ -46,11 +49,44 @@ public class DocumentRectifyTests
         Assert.True(found.Confidence > 0.8);
     }
 
+    // Without the shipped outline models (a build of the models package that carries none) the default search is the classical one, to the bit; with them it is the ranked one,
+    // which answers with its probability (a plain flat sheet is not what it was trained on, so only the contract is checked here).
+    [Fact]
+    public void TheDefaultSearchIsTheClassicalOneWhenNoModelsAreBundled()
+    {
+        Image image = Picture(800, 600, Tilted);
+        OcrDocumentQuad? classical = OcrDocuments.Find(image, Classical);
+        OcrDocumentQuad? byDefault = OcrDocuments.Find(image);
+        Assert.NotNull(classical);
+        if (BundledDocumentModels.Get() is null)
+        {
+            Assert.NotNull(byDefault);
+            Assert.Equal(classical.Corners, byDefault.Corners);
+            Assert.Equal(classical.Confidence, byDefault.Confidence);
+        }
+        else if (byDefault is not null)
+        {
+            Assert.True(byDefault.Confidence >= BundledDocumentModels.Get()!.Ranker.Threshold && byDefault.Confidence <= 1);
+        }
+    }
+
+    [Fact]
+    public void ANamedModelListTurnsTheBundledSetOff()
+    {
+        // With ExtraModels named (even empty) the bundled set is not consulted, so the answer is the plain classical one either way.
+        Image image = Picture(800, 600, Tilted);
+        OcrDocumentQuad? a = OcrDocuments.Find(image, Classical), b = OcrDocuments.Find(image, new OcrDocumentFindOptions { ExtraModels = [] });
+        Assert.NotNull(a);
+        Assert.NotNull(b);
+        Assert.Equal(a.Corners, b.Corners);
+        Assert.Equal(a.Confidence, b.Confidence);
+    }
+
     [Fact]
     public void TheFinderIsDeterministic()
     {
         Image image = Picture(800, 600, Tilted);
-        OcrDocumentQuad a = OcrDocuments.Find(image)!, b = OcrDocuments.Find(image)!;
+        OcrDocumentQuad a = OcrDocuments.Find(image, Classical)!, b = OcrDocuments.Find(image, Classical)!;
         Assert.Equal(a.Corners, b.Corners);
         Assert.Equal(a.Confidence, b.Confidence);
     }

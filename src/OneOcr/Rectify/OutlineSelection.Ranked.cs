@@ -11,7 +11,7 @@ internal static partial class OutlineSelection
     internal readonly record struct RankedCandidate(string Source, FoundOutline Outline, float Probability);
 
     /// <summary>
-    /// Proposes candidates (the classical search's best <see cref="VerifiedClassicalCandidates"/> and, for each outline model, its outline and the classical search seeded with it),
+    /// Proposes candidates (the classical search's best <see cref="RankedClassicalCandidates"/> and, for each outline model, its outline and the classical search seeded with it),
     /// straightens each to the ranker's two crops and four edge strips, computes the candidate features and scores each candidate. The i-th model takes the ranker's i-th model slot.
     /// Candidates without a usable crop are left out; at most <see cref="RankerFeatures.MaxCandidates"/> are scored. Returns them in proposal order.
     /// </summary>
@@ -35,7 +35,7 @@ internal static partial class OutlineSelection
             {
                 var list = new List<(string, FoundOutline, double, double, int)>();
                 int rank = 0;
-                foreach (OutlineCandidate c in DocumentOutlineFinder.Candidates(work, VerifiedClassicalCandidates, cancellationToken))
+                foreach (OutlineCandidate c in DocumentOutlineFinder.Candidates(work, RankedClassicalCandidates, cancellationToken))
                 {
                     list.Add(("hough", c.Outline, c.Rank, c.Quality, rank++));
                 }

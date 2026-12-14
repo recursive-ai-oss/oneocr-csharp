@@ -140,10 +140,14 @@ public sealed class OcrOptions
     public OcrDocumentOutlineModel? DocumentOutlineModel { get; init; }
 
     /// <summary>
-    /// A trained candidate verifier used with <see cref="DocumentOutlineModel"/> when <see cref="OcrEngine.ReadTemplate(OneImage.Image, OcrTemplateSet, OcrOptions?, CancellationToken)"/> looks for the document's outline
-    /// (see <see cref="OcrDocumentFindOptions.Verifier"/>). Null (the default) searches without one. It changes nothing for <c>Ocr</c> and <c>OcrRegions</c>.
+    /// A trained candidate ranker used when <see cref="OcrEngine.ReadTemplate(OneImage.Image, OcrTemplateSet, OcrOptions?, CancellationToken)"/> looks for the document's outline
+    /// (see <see cref="OcrDocumentFindOptions.Ranker"/>), with <see cref="DocumentOutlineModel"/> and <see cref="DocumentExtraModels"/> as its outline models. Null (the default) uses the
+    /// models that ship with the models package when it carries them, else the classical search. It changes nothing for <c>Ocr</c> and <c>OcrRegions</c>.
     /// </summary>
-    public OcrDocumentVerifier? DocumentVerifier { get; init; }
+    public OcrDocumentRanker? DocumentRanker { get; init; }
+
+    /// <summary>Further outline models for <see cref="DocumentRanker"/> (see <see cref="OcrDocumentFindOptions.ExtraModels"/>). Null (the default) adds none.</summary>
+    public IReadOnlyList<OcrDocumentOutlineModel>? DocumentExtraModels { get; init; }
 
     /// <summary>Replaces the noise filter's thresholds; used to tune them. Null uses the defaults.</summary>
     internal global::OneOcr.Layout.JunkParameters? JunkTuning { get; init; }
@@ -157,7 +161,7 @@ public sealed class OcrOptions
                 Dpi = declared.Value.X, VerticalDpi = VerticalDpi ?? (declared.Value.Y == declared.Value.X ? null : declared.Value.Y), MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
                 Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
                 FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, JunkTuning = JunkTuning,
-                Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentVerifier = DocumentVerifier,
+                Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentRanker = DocumentRanker, DocumentExtraModels = DocumentExtraModels,
             };
 
     // The same options with the language hint of one region.
@@ -166,7 +170,7 @@ public sealed class OcrOptions
         {
             Dpi = Dpi, VerticalDpi = VerticalDpi, MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
             Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
-            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages, Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentVerifier = DocumentVerifier,
+            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages, Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentRanker = DocumentRanker, DocumentExtraModels = DocumentExtraModels,
             // One confident line is reference enough for a field cut from a form.
             JunkTuning = dropSpecks ? (JunkTuning ?? new global::OneOcr.Layout.JunkParameters()) with { MinAnchorLines = 1 } : JunkTuning,
         };
