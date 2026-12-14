@@ -747,7 +747,7 @@ internal static partial class TableStructure
                 list.Add(f);
             }
 
-            if (used.Count < MinCellColumns || present.Count >= AlignedShare * byLine.Count * used.Count)
+            if (used.Count < MinCellColumns || present.Count >= AlignedShare * byLine.Count * used.Count || Conflicting(columns, rows[r]))
             {
                 foreach (List<OrderFragment> line in byLine.Values.OrderBy(l => l.Average(f => f.Base)))
                 {
@@ -766,19 +766,17 @@ internal static partial class TableStructure
         return (result, [.. flags]);
     }
 
-    // Cells of a band read as units: one cell per first column; its fragments (the cell's lines) top to bottom. When a fragment spans columns
-    // that another fragment of the band also reaches, the cells cannot be told apart and the band is read by its lines, as without rules.
-    private static void GroupCells(
-        (double Left, double Right)[] columns, List<OrderFragment> band, int row, List<OrderCell> cells, List<int> rowCells)
+    // A band in which a fragment spans columns that a fragment of another line also reaches (a dot leader or a heading running across the
+    // columns of the lines under it): its cells cannot be told apart, so it is read by its lines, as without rules.
+    private static bool Conflicting((double Left, double Right)[] columns, List<OrderFragment> band)
     {
         var reach = new (int First, int Last)[band.Count];
-        bool conflict = false;
         for (int i = 0; i < band.Count; i++)
         {
             reach[i] = Reach(columns, band[i]);
         }
 
-        for (int i = 0; i < band.Count && !conflict; i++)
+        for (int i = 0; i < band.Count; i++)
         {
             if (reach[i].Last == reach[i].First)
             {
@@ -789,41 +787,23 @@ internal static partial class TableStructure
             {
                 if (j != i && reach[j].First <= reach[i].Last && reach[j].Last >= reach[i].First && band[j].Line != band[i].Line)
                 {
-                    conflict = true;
-                    break;
+                    return true;
                 }
             }
         }
 
-        if (conflict)
-        {
-            // Back to lines: the band's fragments row by row, cells as in a plain row.
-            band.Sort((a, b) => a.Line != b.Line ? a.Base.CompareTo(b.Base) : a.X0.CompareTo(b.X0));
-            OrderCell? last = null;
-            int lastIndex = -1, lastEnd = -1, currentLine = int.MinValue;
-            foreach (OrderFragment f in band)
-            {
-                (int c0, int c1) = Reach(columns, f);
-                if (f.Line == currentLine && last is not null && c0 <= lastEnd)
-                {
-                    f.Cell = lastIndex;
-                    last = last with { ColumnSpan = Math.Max(last.Column + last.ColumnSpan, c1 + 1) - last.Column, Box = OcrBox.Union(last.Box, new OcrBox(f.X0, f.Top, f.X1, f.Bot)) };
-                    cells[lastIndex] = last;
-                    lastEnd = Math.Max(lastEnd, c1);
-                }
-                else
-                {
-                    last = new OrderCell(row, c0, 1, c1 - c0 + 1, new OcrBox(f.X0, f.Top, f.X1, f.Bot));
-                    lastIndex = cells.Count;
-                    lastEnd = c1;
-                    currentLine = f.Line;
-                    f.Cell = lastIndex;
-                    cells.Add(last);
-                    rowCells.Add(lastIndex);
-                }
-            }
+        return false;
+    }
 
-            return;
+    // Cells of a band read as units: one cell per first column; its fragments (the cell's lines) top to bottom. The band has passed
+    // SplitAligned, so no fragment spans columns that another line's fragment also reaches (see Conflicting).
+    private static void GroupCells(
+        (double Left, double Right)[] columns, List<OrderFragment> band, int row, List<OrderCell> cells, List<int> rowCells)
+    {
+        var reach = new (int First, int Last)[band.Count];
+        for (int i = 0; i < band.Count; i++)
+        {
+            reach[i] = Reach(columns, band[i]);
         }
 
         var byColumn = new SortedDictionary<int, int>();

@@ -73,7 +73,8 @@ cell by cell. (Page rules are the horizontal rules of the ruled-table finder, fo
   rules happen to fence together (a list of a name and a price on every line) and is read line by line, each line a row. Otherwise every
   fragment belongs to the cell of the first column it reaches, so all fragments of one column of the band (the cell's lines) are one cell,
   listed top to bottom, and the cells are listed left to right. A band in which a fragment spans columns that a fragment of another line
-  also reaches cannot be split into cells; it is read by its lines, as without rules. A band holding one line is the same row as without rules.
+  also reaches (a dot leader or a heading across the columns of the lines under it) cannot be split into cells; it is read by its lines,
+  as without rules: each line is a row of its own, never one row that holds several lines. A band holding one line is the same row as without rules.
 - **Text the reading order cut out.** A block of a table region that the reading order marked as a field of a form (a wrapped paragraph in a
   cell reads like one) is part of the table when rules cut the table into bands and no cutting rule runs through the block's text; without
   rules, or when a rule runs through it (a label above a field's box and the value in it), such a block stays out, as before. Blocks are
