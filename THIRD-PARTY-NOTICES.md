@@ -166,6 +166,10 @@ and placed in procedurally drawn scenes, with exact corners from the placement),
 - **Kaggle: tiendq/dataset-document-scanner** (MIT; the dataset page's licence field reads "MIT"): photos of documents with the authors' corner
   annotations, used for development only. **Kaggle: markcsizmadia/object-detection-batteries-dices-and-toy-cars** (the licence field reads
   "CC0: Public Domain"): used for development only, as pictures with no document in them. The photos are not redistributed.
+- **Kaggle: mdarobinislam/document-image-segmentation-yolo-masks** (Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/; the
+  dataset page's licence field reads "Attribution 4.0 International (CC BY 4.0)"): 620 phone photos of printed and handwritten pages with one
+  four-point polygon each, used as the authors' own page outlines for training and development of the document outline model (one shooting session is held
+  out). The photos are not redistributed.
 - **Generated no-document photos**: 945 photographs of desks, tables, keyboards, plates, napkins, books and similar objects, generated
   from text prompts with OpenAI's image model, used only as examples of pictures with no document in them (they carry no corners and no
   other labels). Each was checked against its prompt, which asks for no paper, card or printed text; none was dropped. The images are not redistributed.

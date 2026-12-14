@@ -1,6 +1,6 @@
 {
  "name": "roboflow-document-outline",
- "note": "Roboflow Universe instance-segmentation projects of documents in photos; one version per project, the one that holds the project's own image count (no augmented copies). Each project's licence field and page text were read on 2026-12-13. Added 2026-12-13: receipts and further raw versions; occam is MIT (project licence field). The service limits exports per week for new workspaces, so only the projects listed here were downloaded.",
+ "note": "Roboflow Universe instance-segmentation projects of documents in photos; one version per project, the one that holds the project's own image count (no augmented copies). Each project's licence field and page text were read on 2026-12-13. Added 2026-12-13: receipts and further raw versions; occam is MIT (project licence field). The service limits exports per week for new workspaces, so only the projects listed here were downloaded. Kaggle document-image-segmentation-yolo-masks (CC BY 4.0, 620 phone photos of pages with a four-point polygon each) added for round 3; held out by shooting session.",
  "licence_text": "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)",
  "projects": {
   "freddiews/document-segmentation-tzzh7": {
@@ -79,6 +79,13 @@
    "licence": "CC0 1.0 (Kaggle licence field: CC0: Public Domain)",
    "split": "dev",
    "cap": 300
+  }
+ },
+ "kaggle_polygons": {
+  "mdarobinislam/document-image-segmentation-yolo-masks": {
+   "licence": "CC BY 4.0 (Kaggle licence field: Attribution 4.0 International)",
+   "split": "one shooting session (dev_group) held out",
+   "dev_group": "20251226"
   }
  }
 }

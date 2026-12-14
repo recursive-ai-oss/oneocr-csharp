@@ -24,10 +24,12 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
+from PIL import Image
 
 from export.container import read_container, write_container
 from models.outline import POST as POSTPROCESS
 from models.outline import DocOutline, count_macs, count_params, extract
+from train.outline import scaled_wh
 
 INPUT = {"height": 320, "channels": 3, "mean": 0.5, "std": 0.5, "invert": False}
 
@@ -107,11 +109,13 @@ class Folded:
         return o
 
 
-def export(ck: dict, path: Path, version: str, provenance: dict) -> dict:
+def export(ck: dict, path: Path, version: str, provenance: dict, gate: float | None = None) -> dict:
     model = DocOutline(ck["cfg"])
     model.load_state_dict(ck["model"])
     cfg = {k: model.cfg[k] for k in ("canvas", "margin", "stem", "widths", "depths", "fpn", "head")}
     cfg["postprocess"] = dict(POSTPROCESS)
+    if gate is not None:  # the least confidence at which the outline is trusted by the guided search; picked on real document-free dev pictures
+        cfg["postprocess"]["gate"] = gate
     manifest = {
         "architecture": "docoutline-v1",
         "name": "document-outline",
@@ -176,10 +180,12 @@ def fixtures(a) -> None:
     picked = [i for i, m in enumerate(meta) if m["presence"]][:: max(1, len(meta) // 40)][:2] + [i for i, m in enumerate(meta) if m["scene"] == "empty"][:1]
     C = cfg["canvas"]
     for i in picked:
-        w, h = meta[i]["size"]
+        w0, h0 = meta[i]["size"]
+        w, h = (int(v) for v in scaled_wh(np.array([[w0, h0]]), C)[0])  # a canvas above 320 enlarges the stored picture, as the library's resize does
         ox, oy = (C - w) // 2, (C - h) // 2
         canvas = np.full((C, C, 3), 128, dtype=np.uint8)  # the neutral value 0.5 * 255 rounded; the C# side builds exactly 0.5 after normalising
-        canvas[oy : oy + h, ox : ox + w] = imgs[i][:h, :w]
+        pic = np.asarray(Image.fromarray(np.array(imgs[i][:h0, :w0])).resize((w, h), Image.BILINEAR)) if (w, h) != (w0, h0) else imgs[i][:h, :w]
+        canvas[oy : oy + h, ox : ox + w] = pic
         xin = (torch.from_numpy(canvas).permute(2, 0, 1).float() / 255.0 - 0.5) / 0.5
         xin[:, :oy, :] = 0
         xin[:, oy + h :, :] = 0
@@ -216,13 +222,14 @@ def main() -> None:
     ap.add_argument("--checkpoint", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--version", default="0.1.0")
+    ap.add_argument("--gate", type=float, help="written as config.postprocess.gate")
     ap.add_argument("--data-manifest", help="JSON listing every data source and licence, recorded in the provenance")
     a = ap.parse_args()
     ck = torch.load(a.checkpoint, map_location="cpu", weights_only=False)
     prov = {"data": json.loads(Path(a.data_manifest).read_text())} if a.data_manifest else {}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    export(ck, out, a.version, prov)
+    export(ck, out, a.version, prov, a.gate)
     written, tensors = read_container(out)
     model = DocOutline(ck["cfg"])
     model.load_state_dict(ck["model"])

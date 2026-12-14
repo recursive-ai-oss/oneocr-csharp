@@ -89,16 +89,37 @@ def augment(x: torch.Tensor, c: torch.Tensor, gen: torch.Generator):
     return x.clamp(0, 1), c
 
 
+STORED_LONG = 288  # long side of every stored scene
+MARGIN = 16
+
+
+def scene_scale(canvas: int) -> float:
+    """How much a stored scene is enlarged to fill a canvas: 1.0 at 320 (288 px + a 16 px margin each side). The library resizes a picture to
+    the canvas minus its margins, so a larger canvas sees the same picture at a larger scale; stored scenes are upsampled to match."""
+    return (canvas - 2 * MARGIN) / STORED_LONG
+
+
+def scaled_wh(wh: np.ndarray, canvas: int) -> np.ndarray:
+    s = scene_scale(canvas)
+    return wh if s == 1.0 else np.maximum(1, np.rint(wh * s)).astype(np.int64)
+
+
 def canvas_of(u8: torch.Tensor, wh: np.ndarray, canvas: int) -> tuple[torch.Tensor, torch.Tensor]:
     """Places each stored scene (top-left in a square array) at the centre of the neutral canvas, as the library does when it letterboxes a
-    picture. Returns the canvas [B, 3, C, C] in 0..1 and each scene's top-left offset [B, 2] in canvas pixels."""
+    picture. Returns the canvas [B, 3, C, C] in 0..1 and each scene's top-left offset [B, 2] in canvas pixels. `wh` are the stored sizes;
+    the scene is enlarged by scene_scale(canvas), so callers measure corners against scaled_wh(wh, canvas)."""
     B = u8.shape[0]
     x = torch.full((B, 3, canvas, canvas), 0.5, device=u8.device)
     org = torch.zeros(B, 2, device=u8.device)
+    sw = scaled_wh(wh, canvas)
     for i in range(B):
-        w, h = int(wh[i, 0]), int(wh[i, 1])
+        w0, h0 = int(wh[i, 0]), int(wh[i, 1])
+        w, h = int(sw[i, 0]), int(sw[i, 1])
         ox, oy = (canvas - w) // 2, (canvas - h) // 2
-        x[i, :, oy : oy + h, ox : ox + w] = u8[i, :h, :w].permute(2, 0, 1).float() / 255.0
+        src = u8[i, :h0, :w0].permute(2, 0, 1).float()[None] / 255.0
+        if (w, h) != (w0, h0):
+            src = torch.nn.functional.interpolate(src, size=(h, w), mode="bilinear", align_corners=False)
+        x[i, :, oy : oy + h, ox : ox + w] = src[0]
         org[i, 0], org[i, 1] = ox, oy
     return x, org
 
@@ -123,8 +144,9 @@ def evaluate(model, val, device, batch: int = 256) -> dict:
             rec = {"present": bool(pres[i + j]), "found": r is not None, "p": r["confidence"] if r else 0.0}
             if pres[i + j] and r is not None:
                 pred = r["quad"] - org[j]  # canvas pixels -> picture pixels (the scene is stored at scale 1)
-                truth = np.clip(cors[i + j] * whs[i + j] + org[j], 0, C) - org[j]  # a corner beyond the canvas is clipped to it, as in training
-                rec["mean"], rec["max"] = corner_error(pred, truth, tuple(m["size"]))
+                sw = scaled_wh(whs[i + j : i + j + 1], C)[0]
+                truth = np.clip(cors[i + j] * sw + org[j], 0, C) - org[j]  # a corner beyond the canvas is clipped to it, as in training
+                rec["mean"], rec["max"] = corner_error(pred, truth, tuple(int(v) for v in sw))
             rec["m"] = m
             rows.append(rec)
     model.train()
@@ -169,7 +191,8 @@ def main() -> None:
     run.mkdir(parents=True, exist_ok=True)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg["seed"])
-    sets = [load_set(d) for d in [cfg["train_data"], *cfg.get("extra_data", []), *cfg.get("real_data", [])]]
+    sets = [load_set(d) for d in [cfg["train_data"], *cfg.get("extra_data", []), *cfg.get("real_data", []), *cfg.get("pale_synth", [])]]
+    n_pale_syn = sum(len(load_set(d)[0]) for d in cfg.get("pale_synth", []))  # synthetic pale-on-pale scenes: drawn at `pale_synth_share` of each batch
     # real_data (real photos and generated negatives) is a small pool: it is drawn at `real_share` of each batch, not at its size share
     n_syn = sum(len(s[0]) for s in sets[: 1 + len(cfg.get("extra_data", []))])
     train_imgs = np.concatenate([np.array(s[0]) for s in sets])
@@ -178,7 +201,9 @@ def main() -> None:
     train_wh = np.concatenate([s[4] for s in sets])
     # real pictures whose document is close to its surroundings in brightness (flagged `pale` by the loader) are drawn `pale_boost` times as often
     pale = np.nonzero(np.concatenate([[bool(m.get("pale")) for m in s[3]] for s in sets]))[0]
-    real_pool = np.concatenate([np.arange(n_syn, len(train_imgs)), *([pale] * (cfg.get("pale_boost", 1) - 1))]) if len(train_imgs) > n_syn else np.zeros(0, int)
+    n_real_end = len(train_imgs) - n_pale_syn
+    pale = pale[pale < n_real_end]
+    real_pool = np.concatenate([np.arange(n_syn, n_real_end), *([pale] * (cfg.get("pale_boost", 1) - 1))]) if n_real_end > n_syn else np.zeros(0, int)
     val = tuple(v[: cfg["val_limit"]] for v in load_set(cfg["val_data"])) if cfg.get("val_limit") else load_set(cfg["val_data"])
     extra_val = {k: tuple(x[:: max(1, len(x) // cfg.get("extra_limit", 400))] for x in load_set(d)) for k, d in cfg.get("extra_val", {}).items()}
     model = DocOutline(cfg.get("model")).to(dev)
@@ -211,11 +236,15 @@ def main() -> None:
     t0, done = time.time(), 0
     model.train()
     while step < steps:
-        is_real = rng.random(B) < cfg.get("real_share", 0.0) if len(train_imgs) > n_syn else np.zeros(B, bool)
-        idx = np.sort(np.where(is_real, real_pool[rng.integers(0, max(1, len(real_pool)), B)] if len(real_pool) else 0, rng.integers(0, n_syn, B)))
+        is_real = rng.random(B) < cfg.get("real_share", 0.0) if len(real_pool) else np.zeros(B, bool)
+        idx = np.where(is_real, real_pool[rng.integers(0, max(1, len(real_pool)), B)] if len(real_pool) else 0, rng.integers(0, n_syn, B))
+        if n_pale_syn:
+            is_ps = (rng.random(B) < cfg.get("pale_synth_share", 0.1)) & ~is_real
+            idx = np.where(is_ps, rng.integers(n_real_end, len(train_imgs), B), idx)
+        idx = np.sort(idx)
         C = model.cfg["canvas"]
         x, org = canvas_of(torch.from_numpy(train_imgs[idx]).to(dev), train_wh[idx], C)
-        wh = torch.from_numpy(train_wh[idx]).float().to(dev)
+        wh = torch.from_numpy(scaled_wh(train_wh[idx], C)).float().to(dev)
         c = (org[:, None, :] + torch.from_numpy(train_c[idx]).to(dev) * wh[:, None, :]) / C  # canvas fractions
         p = torch.from_numpy(train_p[idx]).to(dev)
         x, c = augment(x, c, gen)

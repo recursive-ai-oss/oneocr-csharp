@@ -326,23 +326,31 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
     from gen.seg7_scene import procedural_background
 
     hard = os.environ.get("OUTLINE_HARD") == "1"
-    if real_backgrounds() and rng.random() < 0.7:
+    pale_mode = os.environ.get("OUTLINE_PALE") == "1"  # pale paper on pale real surfaces: soft edges, faint shadows, folds, paper texture
+    if real_backgrounds() and rng.random() < (0.92 if pale_mode else 0.7):
         bg = real_background(W, H, nrng, rng)
         meta_bg = "real"
     else:
         bg = procedural_background(W, H, nrng, rng)
         meta_bg = "procedural"
-    if meta_bg == "procedural" and rng.random() < 0.7:  # most tables, desks and cloths are not saturated
+    if pale_mode:  # lift the surface towards white and drain its colour, as a white table or sheet looks under room light
+        g = bg.mean(2, keepdims=True)
+        bg = np.clip(g + (bg - g) * rng.uniform(0.1, 0.5), 1, 255)
+        gamma = math.log(rng.uniform(170, 238) / 255.0) / math.log(max(float(bg.mean()), 2.0) / 255.0)
+        bg = 255.0 * (bg / 255.0) ** gamma
+    elif meta_bg == "procedural" and rng.random() < 0.7:  # most tables, desks and cloths are not saturated
         grey = bg.mean(2, keepdims=True)
         bg = grey + (bg - grey) * rng.uniform(0.0, 0.45)
-    kind = force or rng.choices(["doc", "empty", "fullframe", "distractor", "lookalike"], [0.66, 0.06, 0.06, 0.08, 0.14])[0]
-    doc_kind = rng.choices(KINDS, [0.15, 0.40, 0.25, 0.20] if hard else [0.26, 0.30, 0.24, 0.20])[0]
+    kind = force or rng.choices(["doc", "empty", "fullframe", "distractor", "lookalike"], [0.94, 0.02, 0.0, 0.0, 0.04] if pale_mode else [0.66, 0.06, 0.06, 0.08, 0.14])[0]
+    doc_kind = rng.choices(KINDS, [0.03, 0.27, 0.40, 0.30] if pale_mode else [0.15, 0.40, 0.25, 0.20] if hard else [0.26, 0.30, 0.24, 0.20])[0]
     if sleeve:
         kind, doc_kind = "doc", "card"
     if kind == "lookalike":
         doc_kind = rng.choice(["keyboard", "keyboard", "screen", "book"])
     meta: dict = {"scene": kind, "doc_kind": doc_kind if kind != "empty" else None, "size": [W, H], "split": split, "bg": meta_bg}
     paper = tuple(int(c) for c in np.clip(nrng.uniform(225, 255, 3) * np.array([1, 1, rng.uniform(0.9, 1)]), 0, 255))
+    if pale_mode:  # the paper is nearly the surface's own colour, a few levels lighter or darker
+        paper = tuple(int(c) for c in np.clip(bg.reshape(-1, 3).mean(0) * rng.uniform(0.97, 1.1) + nrng.uniform(-3, 6, 3), 195, 255))
     corners = np.zeros((4, 2), dtype=np.float32)
     presence = 0.0
     img = bg.copy()
@@ -407,8 +415,21 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
                 warped, alpha, moved = curl(warped, alpha, corners, nrng, rng.uniform(0.15, 0.5))
                 corners = moved.astype(np.float32)
                 meta["curled"] = True
+            if pale_mode:
+                alpha = gaussian_filter(alpha, rng.uniform(0.4, 1.6))  # a soft, low-contrast edge
+                tex = gaussian_filter(nrng.standard_normal((H, W, 1)).astype(np.float32), 1.3) * rng.uniform(0.01, 0.03)  # paper grain
+                warped = warped * (1 + tex)
+                if doc_kind in ("letter", "invoice") and rng.random() < 0.5:  # a fold: one side of a crease a little darker, a thin shaded line along it
+                    p0 = corners.mean(0) + nrng.uniform(-0.15, 0.15, 2) * np.array([W, H]) * 0.5
+                    th = rng.uniform(0, math.pi)
+                    nn = np.array([math.cos(th), math.sin(th)])
+                    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+                    dist = (xx - p0[0]) * nn[0] + (yy - p0[1]) * nn[1]
+                    warped = warped * (1 - 0.05 * rng.uniform(0.3, 1.0) * (dist > 0)[..., None] - 0.08 * np.exp(-(dist / 1.5) ** 2)[..., None])
+                    meta["fold"] = True
+                meta["pale_bg"] = 1.0
             # background close to the paper: pale on pale
-            if rng.random() < (0.65 if hard else 0.4):
+            elif rng.random() < (0.65 if hard else 0.4):
                 k = rng.uniform(0.8, 0.98) if hard else rng.uniform(0.65, 0.95)
                 tint = np.array(paper, np.float32) * rng.uniform(0.85, 1.0)
                 img = img * (1 - k) + tint[None, None, :] * k + gaussian_filter(nrng.standard_normal((H, W, 1)).astype(np.float32), 1.5) * 3
@@ -449,14 +470,14 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
                 g = np.exp(-(((xx - rng.uniform(0, W)) * math.cos(a) + (yy - rng.uniform(0, H)) * math.sin(a)) / rng.uniform(10, 40)) ** 2)
                 img = img + (g * alpha * rng.uniform(40, 130))[..., None]
             # occluders: fingers and objects over edges and corners, truth stays at the real corners
-            if rng.random() < (0.55 if hard else 0.3):
+            if rng.random() < (0.22 if pale_mode else 0.55 if hard else 0.3):
                 for _ in range(rng.randint(1, 3)):
                     c = corners[rng.randrange(4)] if rng.random() < 0.6 else (corners[rng.randrange(4)] + corners[rng.randrange(4)]) / 2
                     c = np.clip(c, 0, [W, H])
                     m, col = _finger(W, H, rng, c, 0.4 * min(W, H))
                     img = img * (1 - m[..., None]) + col * m[..., None]
                 meta["hand"] = True
-            if rng.random() < (0.35 if hard else 0.15):  # an object over a corner or along an edge: a pen, coin, phone or cup
+            if rng.random() < (0.1 if pale_mode else 0.35 if hard else 0.15):  # an object over a corner or along an edge: a pen, coin, phone or cup
                 c = corners[rng.randrange(4)] if rng.random() < 0.6 else (corners[rng.randrange(4)] + corners[rng.randrange(4)]) / 2
                 rad = rng.uniform(0.03, 0.09) * min(W, H)
                 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)

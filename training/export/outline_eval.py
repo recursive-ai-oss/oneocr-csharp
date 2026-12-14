@@ -16,7 +16,7 @@ import torch
 from export.container import read_container
 from export.outline import Folded
 from models.outline import corner_error, extract
-from train.outline import canvas_of, load_set, normalize, summarize
+from train.outline import canvas_of, load_set, normalize, scaled_wh, summarize
 
 
 def main() -> None:
@@ -47,8 +47,9 @@ def main() -> None:
                 confs.append((float(rc["confidence"]) if rc else 0.0, bool(pres[i + j])))
                 rec = {"present": bool(pres[i + j]), "found": r is not None, "p": r["confidence"] if r else 0.0, "m": meta[i + j]}
                 if pres[i + j] and r is not None:
-                    truth = np.clip(cors[i + j] * whs[i + j] + org[j], 0, C) - org[j]
-                    rec["mean"], rec["max"] = corner_error(r["quad"] - org[j], truth, tuple(meta[i + j]["size"]))
+                    sw = scaled_wh(whs[i + j : i + j + 1], C)[0]
+                    truth = np.clip(cors[i + j] * sw + org[j], 0, C) - org[j]
+                    rec["mean"], rec["max"] = corner_error(r["quad"] - org[j], truth, tuple(int(v) for v in sw))
                 rows.append(rec)
         s = summarize(rows)
         if a.conf:

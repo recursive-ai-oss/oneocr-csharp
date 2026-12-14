@@ -135,6 +135,25 @@ def raster_iou(a, b, size):
     return float((ma & mb).sum() / u) if u else 0.0
 
 
+def plausible_page(q, W: int, H: int) -> bool:
+    """A convex quadrilateral with interior angles of 55 to 125 degrees, opposite sides within 2:1 and covering 10 to 95 percent of the picture."""
+    import numpy as np
+
+    e = np.roll(q, -1, axis=0) - q
+    cr = e[:, 0] * np.roll(e[:, 1], -1) - e[:, 1] * np.roll(e[:, 0], -1)
+    if not (np.all(cr > 0) or np.all(cr < 0)):
+        return False
+    for i in range(4):
+        a, b = -e[i - 1], e[i]
+        ang = np.degrees(np.arccos(np.clip(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9), -1, 1)))
+        if not 55 <= ang <= 125:
+            return False
+    ln = np.linalg.norm(e, axis=1)
+    if not (0.5 <= ln[0] / ln[2] <= 2.0 and 0.5 <= ln[1] / ln[3] <= 2.0):
+        return False
+    return 0.1 <= 0.5 * abs(np.dot(q[:, 0], np.roll(q[:, 1], -1)) - np.dot(q[:, 1], np.roll(q[:, 0], -1))) / (W * H) <= 0.95
+
+
 def is_pale(rgb, quad) -> bool:
     """True when the document interior and a band just outside its edges have nearly the same brightness (white paper on a light table)."""
     import numpy as np
@@ -322,6 +341,52 @@ def cmd_make(a) -> None:
             arr[:hh, :w] = np.asarray(img.resize((w, hh), Image.LANCZOS))
             out[info["split"]].append((arr, (q / np.array([W0, H0])).astype(np.float32), {
                 "scene": "real", "source": "kaggle:" + ref, "doc_kind": "document", "size": [w, hh], "presence": 1.0, "area": round(float(area), 4), "visible": round(float(area), 4)}))  # fmt: skip
+            st["kept"] += 1
+    # Kaggle phone photos of pages with one YOLO polygon (four points) per picture. The class is the page's text direction, not a document type.
+    # The polygon is the dataset's own label; it is kept only when it is a plausible page quadrilateral (convex, right-ish angles, opposite
+    # sides of similar length), which drops the open-book spreads whose polygon is a loose triangle-like shape. Held out by shooting session.
+    import re
+
+    for ref, info in m.get("kaggle_polygons", {}).items():
+        d = root.parent / "kaggle-outline" / ref.replace("/", "__") / "raw_data"
+        st = stats.setdefault(ref, {"images": 0, "kept": 0, "no_single_doc": 0, "bad_fit": 0, "eval_near_dup": 0, "fork_dup": 0, "decode": 0, "groups": {}})
+        for img_path in sorted((d / "images").glob("*.jpg")):
+            st["images"] += 1
+            lf = d / "labels" / (img_path.stem + ".txt")
+            rows = [ln.split() for ln in lf.read_text().strip().splitlines()] if lf.exists() else []
+            if len(rows) != 1 or len(rows[0]) != 9:
+                st["no_single_doc"] += 1
+                continue
+            try:
+                img = Image.open(img_path).convert("RGB")
+            except OSError:
+                st["decode"] += 1
+                continue
+            W0, H0 = img.size
+            q = order(np.array([float(v) for v in rows[0][1:]]).reshape(4, 2) * np.array([W0, H0]))
+            if not plausible_page(q, W0, H0):
+                st["bad_fit"] += 1
+                continue
+            area = 0.5 * abs(np.dot(q[:, 0], np.roll(q[:, 1], -1)) - np.dot(q[:, 1], np.roll(q[:, 0], -1))) / (W0 * H0)
+            h = np.uint64(dhash(img))
+            if len(banned_arr) and popcount(banned_arr ^ h).min() <= a.max_dist:
+                st["eval_near_dup"] += 1
+                continue
+            if len(seen_arr) and popcount(seen_arr ^ h).min() <= 4:
+                st["fork_dup"] += 1
+                continue
+            seen_arr = np.append(seen_arr, h)
+            mt = re.search(r"IMG_(\d{8})|(\d{4}-\d{2}-\d{2})|photo_(\d{9})", img_path.name)
+            grp = next((g for g in mt.groups() if g), "other") if mt else "other"
+            split = "dev" if grp == info.get("dev_group") else "train"
+            st["groups"][grp] = st["groups"].get(grp, 0) + 1
+            s_ = LONG / max(W0, H0)
+            w, hh = max(1, round(W0 * s_)), max(1, round(H0 * s_))
+            arr = np.full((LONG, LONG, 3), 128, dtype=np.uint8)
+            arr[:hh, :w] = np.asarray(img.resize((w, hh), Image.LANCZOS))
+            qn = (q / np.array([W0, H0])).astype(np.float32)
+            out[split].append((arr, qn, {"pale": is_pale(arr[:hh, :w], q * np.array([w / W0, hh / H0])), "scene": "real", "source": "kaggle:" + ref, "group": grp,
+                "doc_kind": "paper", "size": [w, hh], "presence": 1.0, "area": round(float(area), 4), "visible": round(float(area), 4)}))  # fmt: skip
             st["kept"] += 1
     for split, items in out.items():
         d = Path(a.out) / split
