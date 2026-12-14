@@ -99,7 +99,7 @@ internal static partial class DocumentOutlineFinder
         if (prior is not null)
         {
             // The prior with its sides moved to the nearest strong edges is a candidate too, ranked the same way.
-            OcrPoint[] moved = OutlineTuning.RefinePrior ? SnapSides(edges, prior, w, h, diagonal) : prior;
+            OcrPoint[] moved = SnapSides(edges, prior, w, h, diagonal);
             Quad? pq = FromCorners(moved, w, h, areaTotal);
             if (pq is not null)
             {

@@ -36,11 +36,11 @@ internal static class OutlineSelection
         }
 
         int degree = Math.Min(4, Environment.ProcessorCount);
-        FoundOutline? learned = engine.Find(image, width, height, degree, out double present, cancellationToken);
+        FoundOutline? learned = engine.Find(image, width, height, degree, out _, cancellationToken);
         if (strategy == OutlineStrategy.Guided)
         {
-            bool usable = learned is { } l0 && l0.Confidence >= OutlineTuning.Gate;
-            if (!usable && present < OutlineTuning.PresentGate)
+            // The model decides whether a document is there; a picture it gives no confident outline for has none.
+            if (learned is not { } found || found.Confidence < OutlineTuning.Gate)
             {
                 return null;
             }
@@ -48,10 +48,10 @@ internal static class OutlineSelection
             WorkImage? work = WorkImage.Create(image, width, height, cancellationToken);
             if (work is null)
             {
-                return usable ? learned : null;
+                return learned;
             }
 
-            OcrPoint[]? prior = usable ? [learned!.Value.Corners.P0, learned.Value.Corners.P1, learned.Value.Corners.P2, learned.Value.Corners.P3] : null;
+            OcrPoint[] prior = [found.Corners.P0, found.Corners.P1, found.Corners.P2, found.Corners.P3];
             return DocumentOutlineFinder.Find(work, prior, cancellationToken);
         }
 

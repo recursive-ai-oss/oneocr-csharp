@@ -1,36 +1,16 @@
 namespace OneOcr.Rectify;
 
-/// <summary>Measurement knobs of the guided search; constants in normal use.</summary>
+/// <summary>Constants of the guided search.</summary>
 internal static class OutlineTuning
 {
-    /// <summary>Whether the prior's sides are moved to the nearest strong edges.</summary>
-    public static bool RefinePrior = true;
-
     /// <summary>Largest move of a side's end, as a share of the picture's diagonal.</summary>
-    public static double SnapReach = 0.05;
+    public const double SnapReach = 0.05;
 
     /// <summary>Weight of the distance from the prior when a side is moved (per share of the reach).</summary>
-    public static double SnapPenalty = 0.15;
+    public const double SnapPenalty = 0.15;
 
-    /// <summary>The least confidence of the model's own outline for it to be used at all.</summary>
-    public static double Gate = 0.5;
-
-    /// <summary>The model's presence probability above which a picture counts as holding a document even without a usable outline of its own.</summary>
-    public static double PresentGate = 2;
-
-    /// <summary>Sets a knob by name (measurements only).</summary>
-    public static void Set(string name, double value)
-    {
-        switch (name)
-        {
-            case "refine": RefinePrior = value != 0; break;
-            case "reach": SnapReach = value; break;
-            case "penalty": SnapPenalty = value; break;
-            case "gate": Gate = value; break;
-            case "pgate": PresentGate = value; break;
-            default: throw new ArgumentException("Unknown knob " + name);
-        }
-    }
+    /// <summary>The least confidence of the model's own outline for it to be used at all: its decision threshold, a probability of one half.</summary>
+    public const double Gate = 0.5;
 }
 
 internal static partial class DocumentOutlineFinder

@@ -582,12 +582,21 @@ internal static class RectifyEval
     public static int Run(Dictionary<string, string> o, string[] args)
     {
         string mode = args.Length > 1 ? args[1] : "synth";
+        OutlineSelection.StrategyOverride = o.GetValueOrDefault("strategy", "auto") switch
+        {
+            "classical" => OutlineStrategy.Classical,
+            "learned" => OutlineStrategy.Learned,
+            "learned+classical" => OutlineStrategy.LearnedThenClassical,
+            "guided" => OutlineStrategy.Guided,
+            _ => null,
+        };
         return mode switch
         {
             "synth" => Synth(o),
             "real" => Real(o),
             "scan" => Scan(o),
             "outline" => OutlineRun(o),
+            "tpl" => TemplateReal(o),
             _ => 2,
         };
     }
@@ -600,6 +609,7 @@ internal static class RectifyEval
         int cards = int.Parse(o.GetValueOrDefault("cards", "40"), CultureInfo.InvariantCulture), receipts = int.Parse(o.GetValueOrDefault("receipts", "40"), CultureInfo.InvariantCulture), nodoc = int.Parse(o.GetValueOrDefault("nodoc", "40"), CultureInfo.InvariantCulture);
         double maxTilt = double.Parse(o.GetValueOrDefault("maxtilt", "45"), CultureInfo.InvariantCulture);
         bool ocr = o.ContainsKey("ocr");
+        OcrDocumentOutlineModel? outlineModel = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
         string font = o.GetValueOrDefault("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
         string? dump = o.GetValueOrDefault("dump");
         if (dump is not null)
@@ -662,7 +672,7 @@ internal static class RectifyEval
             }
 
             clock.Restart();
-            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6 });
+            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
             if (c.Kind == "full")
@@ -728,10 +738,10 @@ internal static class RectifyEval
                 templCases++;
                 string want = $"{c.Layout.Name}-{c.Layout.Face}";
                 clock.Restart();
-                OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off });
+                OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off, DocumentOutlineModel = outlineModel });
                 double tOff = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
-                OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!);
+                OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!, new OcrOptions { DocumentOutlineModel = outlineModel });
                 double tAuto = clock.Elapsed.TotalMilliseconds;
                 if (c.Kind == "full")
                 {
@@ -932,6 +942,109 @@ internal static class RectifyEval
         return 0;
     }
 
+    private sealed record RealIndexEntry(string Id, double[][]? Corners);
+
+    // Template fields on real photographs of specimen cards: OneOcr.Bench rectify tpl --dir PHOTOS --templates FILE --truth FILE [--model F --strategy S]
+    // PHOTOS holds index.json (id, corners) and <id>.jpg; the truth file maps a picture id to {field: value}. Each picture is read with no
+    // rectification, with the outline the library finds (the default call), and straightened with the marked corners (the upper bound).
+    private static int TemplateReal(Dictionary<string, string> o)
+    {
+        if (o.TryGetValue("words", out string? specimen))
+        {
+            // Prints the words of one picture with their boxes as shares of its size (to place anchors on a specimen).
+            Image sp = Image.Load(specimen);
+            foreach (OcrWord w in OcrEngine.LoadBundled().Ocr(sp).Words)
+            {
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{w.Text}\t{w.Box.Left / sp.Width:0.000} {w.Box.Top / sp.Height:0.000} {w.Box.Right / sp.Width:0.000} {w.Box.Bottom / sp.Height:0.000}"));
+            }
+
+            return 0;
+        }
+
+        string dir = Need(o, "dir");
+        OcrTemplateSet set = OcrTemplateSet.Load(Need(o, "templates"));
+        var truth = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(File.ReadAllText(Need(o, "truth")))!;
+        OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
+        OcrEngine engine = OcrEngine.LoadBundled();
+        RealIndexEntry[] entries = JsonSerializer.Deserialize<RealIndexEntry[]>(File.ReadAllText(Path.Combine(dir, "index.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        string[] modes = ["off", "auto", "marked"];
+        var fieldsRight = new int[3];
+        var pickRight = new int[3];
+        int pictures = 0, fields = 0;
+        var byType = new SortedDictionary<string, int[]>(StringComparer.Ordinal);
+        foreach (RealIndexEntry e in entries)
+        {
+            if (e.Corners is null || !truth.TryGetValue(e.Id, out Dictionary<string, string>? want))
+            {
+                continue;
+            }
+
+            string type = want["_type"];
+            Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
+            OcrQuad marked = new(new OcrPoint(e.Corners[0][0], e.Corners[0][1]), new OcrPoint(e.Corners[1][0], e.Corners[1][1]), new OcrPoint(e.Corners[2][0], e.Corners[2][1]), new OcrPoint(e.Corners[3][0], e.Corners[3][1]));
+            OcrTemplateResult[] results =
+            [
+                engine.ReadTemplate(image, set, new OcrOptions { Rectification = OcrDocumentRectification.Off }),
+                engine.ReadTemplate(image, set, new OcrOptions { DocumentOutlineModel = model }),
+                engine.ReadTemplate(OcrDocuments.Rectify(image, OcrDocuments.Quad(image, marked)).Image, set, new OcrOptions { Rectification = OcrDocumentRectification.Off }),
+            ];
+            pictures++;
+            if (o.ContainsKey("verbose") && results[2].IsMatch)
+            {
+                OcrTemplateResult r = results[2];
+                Console.WriteLine($"{e.Id} marked: {r.TemplateName} score {r.Score:0.00} align {r.Alignment} first field box {r.Fields[0].Region.Bounds} words on page {r.Page.Words.Count} diag {string.Join(',', r.Diagnostics.Select(d => d.Code))}");
+            }
+
+            if (!byType.TryGetValue(type, out int[]? tally))
+            {
+                byType[type] = tally = new int[8];
+            }
+
+            tally[0]++;
+            for (int m = 0; m < 3; m++)
+            {
+                bool pick = results[m].DocumentType == type;
+                if (pick)
+                {
+                    pickRight[m]++;
+                    tally[1 + m]++;
+                }
+
+                foreach ((string name, string value) in want.Where(kv => kv.Key != "_type"))
+                {
+                    if (m == 0)
+                    {
+                        fields++;
+                        tally[7]++;
+                    }
+
+                    if (o.ContainsKey("verbose") && m == 2 && pick)
+                    {
+                        Console.WriteLine($"{e.Id} {name}: want '{value}' got '{results[m].Text(name)}'");
+                    }
+
+                    if (pick && Plain(results[m].Text(name) ?? "") == Plain(value))
+                    {
+                        fieldsRight[m]++;
+                    }
+                }
+            }
+        }
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{pictures} photographs, {fields} fields (alphanumerics compared, case folded)"));
+        for (int m = 0; m < 3; m++)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {modes[m],-7} right template {pickRight[m]}/{pictures}; fields exact {fieldsRight[m]}/{fields} ({100.0 * fieldsRight[m] / Math.Max(1, fields):0.0}%)"));
+        }
+
+        foreach ((string type, int[] t) in byType)
+        {
+            Console.WriteLine($"  {type}: pictures {t[0]}; right template off/auto/marked {t[1]}/{t[2]}/{t[3]}");
+        }
+
+        return 0;
+    }
+
     private sealed record OutlineEntry(string Id);
 
     private static int OutlineRun(Dictionary<string, string> o)
@@ -949,22 +1062,6 @@ internal static class RectifyEval
         }
 
         OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelPath) ? OcrDocumentOutlineModel.Load(modelPath) : null;
-        OutlineSelection.StrategyOverride = o.GetValueOrDefault("strategy", "auto") switch
-        {
-            "classical" => OutlineStrategy.Classical,
-            "learned" => OutlineStrategy.Learned,
-            "learned+classical" => OutlineStrategy.LearnedThenClassical,
-            "guided" => OutlineStrategy.Guided,
-            _ => null,
-        };
-        if (o.TryGetValue("tune", out string? tune))
-        {
-            foreach (string kv in tune.Split(',', StringSplitOptions.RemoveEmptyEntries))
-            {
-                string[] parts = kv.Split('=');
-                OutlineTuning.Set(parts[0], double.Parse(parts[1], CultureInfo.InvariantCulture));
-            }
-        }
 
         double totalMs = 0;
         foreach (OutlineEntry e in entries)
