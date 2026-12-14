@@ -507,6 +507,15 @@ neither. A run with more strays than max(2, a quarter of its dots) is a few lett
 not a leader. A box shorter than 0.6 line heights is taken to hold the leader alone (the detector cut it into a strip of its own);
 it may hold at most max(4, a third of the dots) letters.
 
+**Text on the row.** A run of dots is a leader only when the line has text. Letters stand on the leader's baseline, so within 12 line
+heights of either end of the run (starting one pitch from it) at least 3 columns hold a run of ink that goes up from the top row of the
+dots, is longer than max(3 px, 0.1 of the line height) (the dots themselves are shorter) and not longer than 1.5 line heights (a longer
+run is a border). The stems of a title or of a two-digit page number satisfy this; a dotted rule drawn between the rows of a table, or
+under a heading, does not (the descenders of the row above end short of it). Such a rule is a border, not text: it makes no words, and
+the strip the detector made of it is read as before. The same test applies to the faint search. The constants were set on generated
+contents pages, lists of figures and tables in both leader styles at 300, 200 and 150 dots per inch (new seeds): every leader there
+passes, and the dotted separators of a generated invoice (every row on the page) do not.
+
 **Faint leaders.** On a page whose typical line is at most 48 pixels high (up to about 200 to 250 dots per inch), the dots of a
 leader are one or two pixels wide and blur takes their middle below the page's threshold, so the search above does not see them;
 and the detector, which looks at a shrunk page, often boxes the text up to the dots and not the dots. For each upright line in which
