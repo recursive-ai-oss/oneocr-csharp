@@ -129,7 +129,7 @@ def normalize(x: torch.Tensor) -> torch.Tensor:
 
 
 @torch.no_grad()
-def evaluate(model, val, device, batch: int = 256) -> dict:
+def evaluate(model, val, device, batch: int = 48) -> dict:
     imgs, cors, pres, meta, whs = val
     C = model.cfg["canvas"]
     model.eval()
@@ -168,6 +168,10 @@ def summarize(rows: list[dict]) -> dict:
     for k in ("card", "receipt", "letter", "invoice"):
         out[k] = group(lambda r, k=k: r["m"].get("doc_kind") == k)
     out["pale_bg"] = group(lambda r: "pale_bg" in r["m"])
+    out["pale_real"] = group(lambda r: bool(r["m"].get("pale")))  # real photos flagged by the loader: document and surroundings alike in brightness
+    out["src_receipt"] = group(lambda r: "receipt" in str(r["m"].get("source", "")))
+    out["src_pages"] = group(lambda r: str(r["m"].get("source", "")).startswith("kaggle:mdarobinislam"))  # phone photos of printed and handwritten pages
+    out["src_scanner"] = group(lambda r: str(r["m"].get("source", "")).startswith("kaggle:tiendq"))
     out["sleeve"] = group(lambda r: r["m"].get("sleeve", False))
     out["hand"] = group(lambda r: r["m"].get("hand", False))
     out["cropped"] = group(lambda r: r["m"].get("area", 0) > 0 and r["m"].get("visible", 1) < 0.98 * r["m"].get("area", 0))
