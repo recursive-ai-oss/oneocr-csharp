@@ -37,7 +37,7 @@ def cmd_fetch(a) -> None:
     m = c.load_manifest("roboflow_outline")
     root = c.data_root(a.root) / "roboflow-outline"
     key = os.environ["ROBOFLOW_API_KEY"]  # never printed or written
-    for proj, info in m["projects"].items():
+    for proj, info in {**m["projects"], **m.get("negatives", {})}.items():
         d = root / proj.replace("/", "__")
         if (d / "DONE").exists():
             c.log(f"{proj}: done")
@@ -135,6 +135,23 @@ def raster_iou(a, b, size):
     return float((ma & mb).sum() / u) if u else 0.0
 
 
+def is_pale(rgb, quad) -> bool:
+    """True when the document interior and a band just outside its edges have nearly the same brightness (white paper on a light table)."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    h, w = rgb.shape[:2]
+    inner = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(inner).polygon([tuple(p) for p in quad], fill=255)
+    outer = inner.filter(ImageFilter.MaxFilter(2 * max(3, int(0.06 * max(w, h))) + 1))
+    mi, mo = np.asarray(inner) > 0, np.asarray(outer) > 0
+    ring = mo & ~mi
+    if mi.sum() < 50 or ring.sum() < 50:
+        return False
+    g = rgb.astype(np.float32).mean(2)
+    return bool(abs(g[mi].mean() - g[ring].mean()) < 28)
+
+
 def cmd_make(a) -> None:
     import numpy as np
     from PIL import Image
@@ -149,7 +166,7 @@ def cmd_make(a) -> None:
     c.log(f"{len(banned)} evaluation photos hashed")
     stats: dict = {}
     seen: list[tuple[int, str]] = []
-    out = {"train": [], "dev": []}
+    out: dict = {"train": [], "dev": []}
 
     def popcount(x):
         return np.array([bin(int(v)).count("1") for v in np.atleast_1d(x)])
@@ -201,9 +218,78 @@ def cmd_make(a) -> None:
                 arr = np.full((LONG, LONG, 3), 128, dtype=np.uint8)
                 arr[:hh, :w] = np.asarray(img.resize((w, hh), Image.LANCZOS))
                 split = info["split"]
-                out[split].append((arr, (q / np.array([W0, H0])).astype(np.float32), {
+                pale = is_pale(arr[:hh, :w], q * np.array([w / W0, hh / H0]))
+                out[split].append((arr, (q / np.array([W0, H0])).astype(np.float32), {"pale": pale,
                     "scene": "real", "source": "roboflow:" + proj, "doc_kind": "document", "size": [w, hh], "presence": 1.0, "area": round(float(area), 4), "visible": round(float(area), 4)}))  # fmt: skip
                 st["kept"] += 1
+    # real pictures with no document: scene sets (desks, keyboards, office items); a picture whose annotations name a document-like class is dropped
+    import re
+
+    bad = re.compile(m.get("negative_label_words", "paper"), re.I)
+    negs: dict = {"train": [], "dev": []}
+    for proj, info in m.get("negatives", {}).items():
+        d = root / proj.replace("/", "__")
+        st = stats.setdefault(proj, {"images": 0, "kept": 0, "document_class": 0, "eval_near_dup": 0, "fork_dup": 0, "decode": 0})
+        kept = 0
+        for js in sorted(d.glob("*/_annotations.coco.json")):
+            coco = json.loads(js.read_text())
+            names = {c_["id"]: c_["name"] for c_ in coco.get("categories", [])}
+            has_bad = {x["image_id"] for x in coco["annotations"] if bad.search(names.get(x["category_id"], ""))}
+            for im in coco["images"]:
+                st["images"] += 1
+                if im["id"] in has_bad:
+                    st["document_class"] += 1
+                    continue
+                if kept >= a.neg_cap:
+                    continue
+                try:
+                    img = Image.open(js.parent / im["file_name"]).convert("RGB")
+                except OSError:
+                    st["decode"] += 1
+                    continue
+                h = np.uint64(dhash(img))
+                if len(banned_arr) and popcount(banned_arr ^ h).min() <= a.max_dist:
+                    st["eval_near_dup"] += 1
+                    continue
+                if len(seen_arr) and popcount(seen_arr ^ h).min() <= 4:
+                    st["fork_dup"] += 1
+                    continue
+                seen_arr = np.append(seen_arr, h)
+                W0, H0 = img.size
+                s_ = LONG / max(W0, H0)
+                w, hh = max(1, round(W0 * s_)), max(1, round(H0 * s_))
+                arr = np.full((LONG, LONG, 3), 128, dtype=np.uint8)
+                arr[:hh, :w] = np.asarray(img.resize((w, hh), Image.LANCZOS))
+                negs[info["split"]].append((arr, np.zeros((4, 2), np.float32), {"scene": "real_negative", "source": "roboflow:" + proj, "doc_kind": None, "size": [w, hh], "presence": 0.0}))
+                st["kept"] += 1
+                kept += 1
+    for ref, info in m.get("kaggle_negatives", {}).items():  # Kaggle scene sets: every picture, evenly thinned to the cap
+        d = root.parent / "kaggle-outline" / ref.replace("/", "__")
+        files = sorted(x for x in d.rglob("*") if x.suffix.lower() in (".jpg", ".jpeg", ".png"))
+        st = stats.setdefault(ref, {"images": len(files), "kept": 0, "eval_near_dup": 0, "fork_dup": 0, "decode": 0})
+        step = max(1, len(files) // info["cap"])
+        for f in files[::step][: info["cap"]]:
+            try:
+                img = Image.open(f).convert("RGB")
+            except OSError:
+                st["decode"] += 1
+                continue
+            h = np.uint64(dhash(img))
+            if len(banned_arr) and popcount(banned_arr ^ h).min() <= a.max_dist:
+                st["eval_near_dup"] += 1
+                continue
+            if len(seen_arr) and popcount(seen_arr ^ h).min() <= 4:
+                st["fork_dup"] += 1
+                continue
+            seen_arr = np.append(seen_arr, h)
+            W0, H0 = img.size
+            s_ = LONG / max(W0, H0)
+            w, hh = max(1, round(W0 * s_)), max(1, round(H0 * s_))
+            arr = np.full((LONG, LONG, 3), 128, dtype=np.uint8)
+            arr[:hh, :w] = np.asarray(img.resize((w, hh), Image.LANCZOS))
+            negs[info["split"]].append((arr, np.zeros((4, 2), np.float32), {"scene": "real_negative", "source": "kaggle:" + ref, "doc_kind": None, "size": [w, hh], "presence": 0.0}))
+            st["kept"] += 1
+    out["train_neg"], out["dev_neg"] = negs["train"], negs["dev"]
     # Kaggle dataset-document-scanner (MIT): phone photos with the dataset's own four corners per picture (annotations/*/*.json)
     for ref, info in m.get("kaggle", {}).items():
         d = root.parent / "kaggle-outline" / ref.replace("/", "__")
@@ -274,6 +360,7 @@ def main() -> None:
     mk.add_argument("--eval-hashes", nargs="*", default=[], help="files of precomputed difference hashes of evaluation photos, one integer per line")
     mk.add_argument("--max-dist", type=int, default=10)
     mk.add_argument("--samples")
+    mk.add_argument("--neg-cap", type=int, default=400, help="most real no-document pictures kept per project")
     a = ap.parse_args()
     {"fetch": lambda x: (cmd_fetch(x), fetch_kaggle(x)), "make": cmd_make}[a.cmd](a)
 

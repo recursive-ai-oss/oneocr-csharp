@@ -176,6 +176,9 @@ def main() -> None:
     train_c = np.concatenate([s[1] for s in sets])
     train_p = np.concatenate([s[2] for s in sets])
     train_wh = np.concatenate([s[4] for s in sets])
+    # real pictures whose document is close to its surroundings in brightness (flagged `pale` by the loader) are drawn `pale_boost` times as often
+    pale = np.nonzero(np.concatenate([[bool(m.get("pale")) for m in s[3]] for s in sets]))[0]
+    real_pool = np.concatenate([np.arange(n_syn, len(train_imgs)), *([pale] * (cfg.get("pale_boost", 1) - 1))]) if len(train_imgs) > n_syn else np.zeros(0, int)
     val = tuple(v[: cfg["val_limit"]] for v in load_set(cfg["val_data"])) if cfg.get("val_limit") else load_set(cfg["val_data"])
     extra_val = {k: tuple(x[:: max(1, len(x) // cfg.get("extra_limit", 400))] for x in load_set(d)) for k, d in cfg.get("extra_val", {}).items()}
     model = DocOutline(cfg.get("model")).to(dev)
@@ -209,7 +212,7 @@ def main() -> None:
     model.train()
     while step < steps:
         is_real = rng.random(B) < cfg.get("real_share", 0.0) if len(train_imgs) > n_syn else np.zeros(B, bool)
-        idx = np.sort(np.where(is_real, rng.integers(n_syn, max(n_syn + 1, len(train_imgs)), B), rng.integers(0, n_syn, B)))
+        idx = np.sort(np.where(is_real, real_pool[rng.integers(0, max(1, len(real_pool)), B)] if len(real_pool) else 0, rng.integers(0, n_syn, B)))
         C = model.cfg["canvas"]
         x, org = canvas_of(torch.from_numpy(train_imgs[idx]).to(dev), train_wh[idx], C)
         wh = torch.from_numpy(train_wh[idx]).float().to(dev)

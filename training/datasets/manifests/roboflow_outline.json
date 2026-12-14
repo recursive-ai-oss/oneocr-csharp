@@ -1,6 +1,6 @@
 {
  "name": "roboflow-document-outline",
- "note": "Roboflow Universe instance-segmentation projects of documents in photos; one version per project, the one that holds the project's own image count (no augmented copies). Each project's licence field and page text were read on 2026-12-13. Added 2026-12-13: receipts and further raw versions; occam is MIT (project licence field).",
+ "note": "Roboflow Universe instance-segmentation projects of documents in photos; one version per project, the one that holds the project's own image count (no augmented copies). Each project's licence field and page text were read on 2026-12-13. Added 2026-12-13: receipts and further raw versions; occam is MIT (project licence field). The service limits exports per week for new workspaces, so only the projects listed here were downloaded.",
  "licence_text": "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)",
  "projects": {
   "freddiews/document-segmentation-tzzh7": {
@@ -59,6 +59,26 @@
    "licence": "MIT",
    "split": "dev",
    "api_licence_field": "MIT"
+  }
+ },
+ "negatives": {
+  "yolo-object-detection-custom-dataset/study-desk-items": {
+   "version": 2,
+   "licence": "CC BY 4.0",
+   "split": "train"
+  },
+  "patrickjamess-workspace/desk-items-segmentation": {
+   "version": 1,
+   "licence": "CC BY 4.0",
+   "split": "dev"
+  }
+ },
+ "negative_label_words": "paper|doc|book|note|receipt|invoice|card|sheet|page|letter|passport|form|menu|label|ticket|bill",
+ "kaggle_negatives": {
+  "markcsizmadia/object-detection-batteries-dices-and-toy-cars": {
+   "licence": "CC0 1.0 (Kaggle licence field: CC0: Public Domain)",
+   "split": "dev",
+   "cap": 300
   }
  }
 }
