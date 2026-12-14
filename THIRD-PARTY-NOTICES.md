@@ -153,6 +153,11 @@ and placed in procedurally drawn scenes, with exact corners from the placement),
   Credit: Bulatov, Emelyanova, Tropin, Skoryukina, Chernyshova, Sheshkus, Usilin, Ming, Burie, Luqman and Arlazarov, "MIDV-2020: A
   Comprehensive Benchmark Dataset for Identity Document Analysis", Computer Optics 46(2), 2022, doi:10.18287/2412-6179-CO-1006. The faces in
   the documents were obtained using Generated Photos (https://generated.photos/). The photos are not redistributed.
+- **Roboflow Universe document-segmentation projects** (Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/; each project page
+  states "This dataset is available under the [CC BY 4.0 license]"): photos of documents with the project authors' own polygons, used for training and
+  development of the outline model. Projects, by workspace/project on https://universe.roboflow.com: freddiews/document-segmentation-tzzh7,
+  maulvi-zm/document-segmentation-j6olp, jd-nbphc/document-segmentation-d355j (training) and cloudstar08-yandex-ru/document-segmentation-33gd3,
+  segmentationmodel-zzb2i/document-segmentation-qjyrj (development, never trained on). The photos are not redistributed.
 - **Generated no-document photos**: 945 photographs of desks, tables, keyboards, plates, napkins, books and similar objects, generated
   from text prompts with OpenAI's image model, used only as examples of pictures with no document in them (they carry no corners and no
   other labels). Each was checked against its prompt, which asks for no paper, card or printed text; none was dropped. The images are not redistributed.
