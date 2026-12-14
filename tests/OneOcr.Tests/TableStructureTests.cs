@@ -458,16 +458,36 @@ public class TableStructureTests
     public void ASpanningLineOverCellsOfOtherLinesKeepsTheBandReadLineByLine()
     {
         // Band one: a title over both columns on line 0, then one line in each column on line 1 and a second line of the left cell on line 2.
-        // The title spans columns the cells below also reach, so the cells cannot be told apart: the band is read by its lines. Three more
-        // bands of one line each keep the title from closing the gap between the columns.
+        // The title spans columns the cells below also reach, so the cells cannot be told apart: the band is read by its lines, each a row of
+        // its own. Three more bands of one line each keep the title from closing the gap between the columns.
         var title = new OrderBlock { IsTable = false, Columns = 0, Lines = [new OrderLine { Fragments = [Frag(0, 0, 380, 0, 14, 0)] }] };
         OrderBlock left = Column(1, 0, 60, (20, 1), (40, 2), (80, 3), (120, 4), (160, 5));
         OrderBlock middle = Column(30, 150, 220, (20, 1), (80, 3), (120, 4), (160, 5));
         OrderBlock right = Column(10, 300, 380, (20, 1), (80, 3), (120, 4), (160, 5));
         var region = new DetectedRegion(3, "table", -10, -10, 400, 200, 0.9f);
         OrderBlock t = Assert.Single(TableStructure.Infer([title, left, middle, right], [region], null, () => [new RuleLine(60, -10, 400, 2), new RuleLine(100, -10, 400, 2), new RuleLine(140, -10, 400, 2)]));
-        Assert.Equal(4, t.Rows);
-        Assert.Equal([0, 1, 30, 10, 2], t.Lines[0].Fragments.Select(f => f.Strip));
+        Assert.Equal(6, t.Rows);
+        Assert.Equal([0], t.Lines[0].Fragments.Select(f => f.Strip));
+        Assert.Equal([1, 30, 10], t.Lines[1].Fragments.Select(f => f.Strip));
+        Assert.Equal([2], t.Lines[2].Fragments.Select(f => f.Strip));
+    }
+
+    [Fact]
+    public void ABodyOfManyRowsWithADotLeaderAcrossItIsNeverOneLine()
+    {
+        // A header line, a rule, then twelve body rows in three columns (the middle and right columns miss many of them, so the rows are not
+        // all aligned) and a dot leader running across all three columns between two rows. The leader's columns are reached by the lines
+        // around it, so the body cannot be cut into cells: every line of it is a row, and no row holds fragments of two lines.
+        // Three one-line bands under it keep the leader from closing the gaps between the columns.
+        OrderBlock Col(int first, double x0, double x1, params int[] rows) =>
+            Column(first, x0, x1, [(0, 0), .. rows.Select(r => (20.0 * r + 10, r)), (300, 14), (325, 15), (345, 16)]);
+        int[] all = [.. Enumerable.Range(1, 12)];
+        var leader = new OrderBlock { IsTable = false, Columns = 0, Lines = [new OrderLine { Fragments = [Frag(90, 0, 380, 145, 159, 20)] }] };
+        var region = new DetectedRegion(3, "table", -10, -10, 400, 400, 0.9f);
+        List<OrderBlock> blocks = [Col(0, 0, 60, all), Col(30, 150, 220, 2, 3, 6, 9, 10, 12), Col(60, 300, 380, 1, 5, 9), leader];
+        OrderBlock t = Assert.Single(TableStructure.Infer(blocks, [region], null, () => [new RuleLine(15, -10, 400, 2), new RuleLine(290, -10, 400, 2), new RuleLine(320, -10, 400, 2), new RuleLine(340, -10, 400, 2)]));
+        Assert.Equal(17, t.Rows);
+        Assert.All(t.Lines, l => Assert.Single(l.Fragments.Select(f => f.Line).Distinct()));
     }
 
     [Fact]

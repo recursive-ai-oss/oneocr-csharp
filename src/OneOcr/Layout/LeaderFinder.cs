@@ -80,6 +80,18 @@ internal static class LeaderFinder
     /// <summary>A component whose box covers at most this many pixels is grain, not a dot.</summary>
     internal const int MaxSpeckArea = 3;
 
+    /// <summary>A column of ink beside a leader is a stem of a letter when it runs this share of the line height up from the dots' top row.</summary>
+    internal const double StemRise = 0.1;
+
+    /// <summary>A column of ink that runs up further than this many line heights is a border or a rule, not a letter.</summary>
+    internal const double MaxStemInHeights = 1.5;
+
+    /// <summary>How far from either end of the run the letters of its line are looked for, in line heights.</summary>
+    internal const double TextReachInHeights = 12.0;
+
+    /// <summary>A run is a leader only when at least this many stems stand within <see cref="TextReachInHeights"/> of one end: a two-digit page number has four, a dotted rule none.</summary>
+    internal const int MinStems = 3;
+
     private readonly record struct Component(int MinX, int MaxX, int MinY, int MaxY, int Area)
     {
         public int Width => MaxX - MinX + 1;
@@ -110,7 +122,8 @@ internal static class LeaderFinder
             return null;
         }
 
-        return Grow(page, pageWidth, x0, y0, x1, h, lineHeight, threshold, inkIsBright);
+        Leader? found = Grow(page, pageWidth, x0, y0, x1, h, lineHeight, threshold, inkIsBright);
+        return found is not null && HasTextBeside(page, pageWidth, pageHeight, found, lineHeight, threshold, inkIsBright) ? found : null;
     }
 
     /// <summary>
@@ -145,7 +158,7 @@ internal static class LeaderFinder
         }
 
         Leader? found = Grow(page, pageWidth, from, y0, reach, h, lineHeight, FaintThreshold(threshold, inkIsBright), inkIsBright, faint: true);
-        if (found is null)
+        if (found is null || !HasTextBeside(page, pageWidth, pageHeight, found, lineHeight, threshold, inkIsBright))
         {
             return null;
         }
@@ -155,6 +168,51 @@ internal static class LeaderFinder
         int x0 = Math.Max(0, box.X);
         return found with { Left = leftEnd - x0 >= 1 ? new LineBox(x0, y0, leftEnd - x0, h) : null };
     }
+
+    // Whether the line of a run of dots holds text: letters stand on the leader's baseline, so next to either end of the run there are
+    // columns of ink that run up from the dots' own rows for a good part of a line height (stems and bowls of letters, the strokes of a
+    // page number). A dotted rule drawn between the rows of a table (or under a heading) is a run of dots with no such ink beside it
+    // (descenders of the row above end short of it); it is a border, not a leader, and no words are made of it.
+    private static bool HasTextBeside(ReadOnlySpan<byte> page, int pageWidth, int pageHeight, Leader leader, int lineHeight, int threshold, bool inkIsBright)
+    {
+        int rise = Math.Max(3, (int)Math.Round(StemRise * lineHeight)), tallest = (int)Math.Round(MaxStemInHeights * lineHeight);
+        int reach = (int)(TextReachInHeights * lineHeight), gap = Math.Max(1, (int)Math.Round(leader.Pitch));
+        int need = MinStems;
+        (int Left, int Right)[] windows =
+        [
+            (Math.Max(0, leader.From - reach), Math.Max(0, leader.From - gap)),
+            (Math.Min(pageWidth, leader.To + gap), Math.Min(pageWidth, leader.To + reach)),
+        ];
+        int dotRow = Math.Clamp(leader.Top, 0, pageHeight - 1);
+        foreach ((int left, int right) in windows)
+        {
+            int stems = 0;
+            for (int x = left; x < right; x++)
+            {
+                // The run of ink going up from the dots' top row: a stem when it is longer than `rise` (the dots themselves are shorter).
+                int y = dotRow;
+                while (y >= 0 && dotRow - y <= tallest && IsInk(page[(y * pageWidth) + x], threshold, inkIsBright))
+                {
+                    y--;
+                }
+
+                // A letter stands up to about one line height; a longer run of ink is a border or a rule of a grid.
+                if (dotRow - y > rise && dotRow - y <= tallest)
+                {
+                    stems++;
+                }
+            }
+
+            if (stems >= need)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsInk(byte v, int threshold, bool inkIsBright) => inkIsBright ? v > threshold : v <= threshold;
 
     // The threshold of the faint search: halfway from the page's threshold to the paper.
     internal static int FaintThreshold(int threshold, bool inkIsBright) =>

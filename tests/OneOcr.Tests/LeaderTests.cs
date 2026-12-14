@@ -57,6 +57,34 @@ public class LeaderTests
     }
 
     [Fact]
+    public void ADottedRuleWithNoTextOnItsRowIsNotALeader()
+    {
+        // The border drawn between two rows of a table: a run of dots with the row above standing clear of it (no letter reaches the dots).
+        byte[] rule = Page(50, 8, 20, extra: p =>
+        {
+            Rect(p, 5, 10, 8, 14, 255);
+            Rect(p, 16, 10, 8, 14, 255);
+            Rect(p, 270, 10, 8, 14, 255);
+            Rect(p, 5, 4, 8, 10);
+            Rect(p, 100, 4, 8, 10);
+        });
+        Assert.Null(Find(rule));
+    }
+
+    [Fact]
+    public void ARunBesideOnlyAPageNumberIsALeader()
+    {
+        // A leader on the last line of a wrapped title: no words before it, the number after it.
+        Leader? leader = Find(Page(50, 8, 20, extra: p =>
+        {
+            Rect(p, 5, 10, 8, 14, 255);
+            Rect(p, 16, 10, 8, 14, 255);
+        }));
+        Assert.NotNull(leader);
+        Assert.Equal(20, leader.Count);
+    }
+
+    [Fact]
     public void WidePitchIsSpaced()
     {
         Leader? leader = Find(Page(50, 12, 15));
