@@ -493,13 +493,15 @@ for (int y = 0; y < 300; y++)
     for (int x = 0; x < 400; x++)
     {
         bool onSheet = x >= 80 && x < 330 && y >= 60 && y < 240;
-        sheetPixels[(y * 400) + x] = onSheet ? new OneImage.Rgb24(235, 230, 222) : new OneImage.Rgb24(70, 62, 55);
+        // Printed lines on the sheet, as on any document.
+        bool printed = onSheet && x >= 100 && x < 310 && y >= 80 && y < 220 && (y / 4) % 2 == 0 && (x / 3) % 7 < 5;
+        sheetPixels[(y * 400) + x] = printed ? new OneImage.Rgb24(95, 90, 84) : onSheet ? new OneImage.Rgb24(235, 230, 222) : new OneImage.Rgb24(70, 62, 55);
     }
 }
 
 OneImage.Image sheetPicture = OneImage.Image.FromPixels<OneImage.Rgb24>(sheetPixels, 400, 300);
-// The classical search, whatever the models package carries; the ranked search is checked below.
-OneOcr.OcrDocumentQuad? sheet = OneOcr.OcrDocuments.Find(sheetPicture, new OneOcr.OcrDocumentFindOptions { UseBundledModels = false });
+// The default search: the ranked one when the models package carries the document models, else the classical one.
+OneOcr.OcrDocumentQuad? sheet = OneOcr.OcrDocuments.Find(sheetPicture);
 if (sheet is null || OneOcr.OcrDocuments.Rectify(sheetPicture, sheet).Image.Width != sheet.Width || sheet.Confidence < 0.6 || engine.OcrDocument(sheetPicture, sheet).Page.Width != 400)
 {
     Console.Error.WriteLine("document outline or rectification differs");

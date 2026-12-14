@@ -18,8 +18,11 @@ internal readonly record struct RankCandidate(string Source, FoundOutline Outlin
 /// </summary>
 internal static class RankerFeatures
 {
-    /// <summary>Features per candidate.</summary>
+    /// <summary>The features every model reads: the nine source slots and the 26 candidate features; a model with the pale source reads one more, at index <see cref="Count"/>.</summary>
     public const int Count = 35;
+
+    /// <summary>The most candidates a model file may ask to have listed.</summary>
+    public const int MaxListed = 32;
 
     /// <summary>The model's one-hot source slots.</summary>
     public const int SourceSlots = 9;
@@ -33,9 +36,18 @@ internal static class RankerFeatures
     private const double HalfPi = Math.PI / 2;
 
     /// <summary>The features of every candidate; row i belongs to <paramref name="candidates"/>[i]. <paramref name="sources"/> are the model's slot names.</summary>
-    public static float[][] Compute(IReadOnlyList<RankCandidate> candidates, int width, int height, IReadOnlyList<string> sources)
+    public static float[][] Compute(IReadOnlyList<RankCandidate> candidates, int width, int height, IReadOnlyList<string> sources, IReadOnlyList<int>? sourceFeature = null)
     {
         int n = candidates.Count;
+        int featureCount = Count;
+        if (sourceFeature is not null)
+        {
+            foreach (int index in sourceFeature)
+            {
+                featureCount = Math.Max(featureCount, index + 1);
+            }
+        }
+
         double diagonal = Math.Sqrt(((double)width * width) + ((double)height * height));
         var q = new double[n][];
         var area = new double[n];
@@ -79,7 +91,7 @@ internal static class RankerFeatures
         var result = new float[n][];
         for (int i = 0; i < n; i++)
         {
-            var f = new double[Count];
+            var f = new double[featureCount];
             RankCandidate c = candidates[i];
             int slot = -1;
             for (int s = 0; s < sources.Count; s++)
@@ -91,9 +103,9 @@ internal static class RankerFeatures
                 }
             }
 
-            if (slot >= 0 && slot < 9)
+            if (slot >= 0)
             {
-                f[slot] = 1.0;
+                f[sourceFeature is null ? slot : sourceFeature[slot]] = 1.0;
             }
 
             if (c.Source == "hough")
@@ -138,7 +150,7 @@ internal static class RankerFeatures
             f[18] = Math.Min(1.0, near02 / 8.0);
             f[19] = Math.Min(1.0, near05 / 8.0);
             f[20] = Math.Min(1.0, near10 / 8.0);
-            f[21] = int.PopCount(families) / 3.0;
+            f[21] = Math.Min(1.0, int.PopCount(families) / 3.0);
             f[22] = hough0 < 0 ? 1.0 : i == hough0 ? 0.0 : Math.Min(0.2, d[i, hough0]) * 5.0;
             f[23] = modelF < 0 ? 1.0 : candidates[i].Source == "model-f" ? 0.0 : Math.Min(0.2, d[i, modelF]) * 5.0;
             Shape(p, f);
@@ -170,8 +182,8 @@ internal static class RankerFeatures
                 f[34] = sumDistance / m / 0.10;
             }
 
-            var row = new float[Count];
-            for (int k = 0; k < Count; k++)
+            var row = new float[featureCount];
+            for (int k = 0; k < featureCount; k++)
             {
                 row[k] = (float)f[k];
             }
@@ -220,7 +232,7 @@ internal static class RankerFeatures
     {
         int dash = source.IndexOf('-', StringComparison.Ordinal);
         string head = dash < 0 ? source : source[..dash];
-        return head switch { "hough" => 0, "model" => 1, _ => 2 };
+        return head switch { "hough" => 0, "model" => 1, "pale" => 3, _ => 2 };
     }
 
     // Features 24 to 30: how rectangle-like the quad is (side ratio, opposite-side mismatch, interior angle spread, parallelism of opposite sides).

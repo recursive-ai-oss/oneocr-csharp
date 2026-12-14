@@ -182,7 +182,23 @@ internal sealed class RankConfigDto
 
     public double Temperature { get; init; } = 1.0;
     public List<string>? Sources { get; init; }
+
+    [JsonPropertyName("source_feature")]
+    public List<int>? SourceFeature { get; init; }
+
+    public RankCandidatesDto? Candidates { get; init; }
     public VerifyPostprocessDto? Postprocess { get; init; }
+}
+
+internal sealed class RankCandidatesDto
+{
+    public int Max { get; init; }
+
+    [JsonPropertyName("pale_keep")]
+    public int PaleKeep { get; init; }
+
+    [JsonPropertyName("pale_last")]
+    public bool PaleLast { get; init; }
 }
 
 internal sealed class VerifyPostprocessDto
@@ -304,6 +320,7 @@ internal sealed class DocExtractConfigDto
 [JsonSerializable(typeof(OutlineConfigDto))]
 [JsonSerializable(typeof(VerifyConfigDto))]
 [JsonSerializable(typeof(RankConfigDto))]
+[JsonSerializable(typeof(RankCandidatesDto))]
 [JsonSerializable(typeof(ManifestDto))]
 [JsonSerializable(typeof(CrnnConfigDto))]
 [JsonSerializable(typeof(ScriptIdConfigDto))]

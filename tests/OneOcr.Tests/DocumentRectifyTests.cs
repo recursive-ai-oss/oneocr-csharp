@@ -6,7 +6,7 @@ namespace OneOcr.Tests;
 public class DocumentRectifyTests
 {
     // A light quadrilateral with the given corners (clockwise from the top-left) on a darker textured background, as an RGB image.
-    private static Image Picture(int width, int height, OcrQuad quad, byte paper = 235, byte table = 90)
+    private static Image Picture(int width, int height, OcrQuad quad, byte paper = 235, byte table = 90, bool print = false)
     {
         var px = new Rgb24[width * height];
         Homography unit = Homography.FromUnitSquare(quad)!.Value;
@@ -21,6 +21,11 @@ public class DocumentRectifyTests
                 OcrPoint u = inverse.Apply(x + 0.5, y + 0.5);
                 bool inside = u.X >= 0 && u.X <= 1 && u.Y >= 0 && u.Y <= 1;
                 int v = (inside ? paper : table) + noise + (inside ? 0 : (x / 40) % 2 * 6);
+                if (print && inside && u.X > 0.1 && u.X < 0.9 && u.Y > 0.1 && u.Y < 0.9 && (int)(u.Y * 40) % 2 == 0 && (int)(u.X * 300) % 7 < 5)
+                {
+                    v -= 120;
+                }
+
                 px[(y * width) + x] = new Rgb24((byte)v, (byte)(v - 5), (byte)(v - 12));
             }
         }
@@ -31,13 +36,17 @@ public class DocumentRectifyTests
     // The tests of the classical finder's geometry name it, so they hold whatever the models package carries.
     private static readonly OcrDocumentFindOptions Classical = new() { UseBundledModels = false };
 
+    // The ranked search reads documents, which carry print; the classical search is exercised on the bare sheet, as before.
+    private static bool Printed => BundledDocumentModels.Get() is not null;
+
     private static readonly OcrQuad Tilted = new(new OcrPoint(210, 150), new OcrPoint(560, 120), new OcrPoint(620, 360), new OcrPoint(180, 400));
 
     [Fact]
     public void TheOutlineOfALightSheetOnADarkTableIsFoundToAFewPixels()
     {
-        Image image = Picture(800, 600, Tilted);
-        OcrDocumentQuad? found = OcrDocuments.Find(image, Classical);
+        Image image = Picture(800, 600, Tilted, print: Printed);
+        // The default search: the ranked one when the models package carries the models, else the classical one.
+        OcrDocumentQuad? found = OcrDocuments.Find(image);
         Assert.NotNull(found);
         OcrPoint[] want = [Tilted.P0, Tilted.P1, Tilted.P2, Tilted.P3], got = [found.Corners.P0, found.Corners.P1, found.Corners.P2, found.Corners.P3];
         for (int i = 0; i < 4; i++)
@@ -50,11 +59,11 @@ public class DocumentRectifyTests
     }
 
     // Without the shipped outline models (a build of the models package that carries none) the default search is the classical one, to the bit; with them it is the ranked one,
-    // which answers with its probability (a plain flat sheet is not what it was trained on, so only the contract is checked here).
+    // which answers with its probability. (A blank sheet with no print at all is outside what the ranker was trained on.)
     [Fact]
     public void TheDefaultSearchIsTheClassicalOneWhenNoModelsAreBundled()
     {
-        Image image = Picture(800, 600, Tilted);
+        Image image = Picture(800, 600, Tilted, print: Printed);
         OcrDocumentQuad? classical = OcrDocuments.Find(image, Classical);
         OcrDocumentQuad? byDefault = OcrDocuments.Find(image);
         Assert.NotNull(classical);
@@ -64,9 +73,18 @@ public class DocumentRectifyTests
             Assert.Equal(classical.Corners, byDefault.Corners);
             Assert.Equal(classical.Confidence, byDefault.Confidence);
         }
-        else if (byDefault is not null)
+        else
         {
-            Assert.True(byDefault.Confidence >= BundledDocumentModels.Get()!.Ranker.Threshold && byDefault.Confidence <= 1);
+            // A printed light sheet on a dark table is the easy case: the ranked search finds it, within 2% of the diagonal of its true corners.
+            Assert.NotNull(byDefault);
+            Assert.True(byDefault.Confidence >= BundledDocumentModels.Get()!.Ranker.Threshold && byDefault.Confidence <= 1, $"confidence {byDefault.Confidence}");
+            double diagonal = Math.Sqrt((800.0 * 800) + (600.0 * 600));
+            OcrPoint[] want = [Tilted.P0, Tilted.P1, Tilted.P2, Tilted.P3], got = [byDefault.Corners.P0, byDefault.Corners.P1, byDefault.Corners.P2, byDefault.Corners.P3];
+            for (int i = 0; i < 4; i++)
+            {
+                double apart = Math.Sqrt(Math.Pow(want[i].X - got[i].X, 2) + Math.Pow(want[i].Y - got[i].Y, 2));
+                Assert.True(apart < 0.02 * diagonal, $"corner {i}: true ({want[i].X:0},{want[i].Y:0}) default ({got[i].X:0},{got[i].Y:0})");
+            }
         }
     }
 
@@ -85,8 +103,8 @@ public class DocumentRectifyTests
     [Fact]
     public void TheFinderIsDeterministic()
     {
-        Image image = Picture(800, 600, Tilted);
-        OcrDocumentQuad a = OcrDocuments.Find(image, Classical)!, b = OcrDocuments.Find(image, Classical)!;
+        Image image = Picture(800, 600, Tilted, print: Printed);
+        OcrDocumentQuad a = OcrDocuments.Find(image)!, b = OcrDocuments.Find(image)!;
         Assert.Equal(a.Corners, b.Corners);
         Assert.Equal(a.Confidence, b.Confidence);
     }

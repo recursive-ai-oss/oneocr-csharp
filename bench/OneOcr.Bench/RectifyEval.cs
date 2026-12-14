@@ -611,6 +611,7 @@ internal static class RectifyEval
         int cards = int.Parse(o.GetValueOrDefault("cards", "40"), CultureInfo.InvariantCulture), receipts = int.Parse(o.GetValueOrDefault("receipts", "40"), CultureInfo.InvariantCulture), nodoc = int.Parse(o.GetValueOrDefault("nodoc", "40"), CultureInfo.InvariantCulture);
         double maxTilt = double.Parse(o.GetValueOrDefault("maxtilt", "45"), CultureInfo.InvariantCulture);
         bool ocr = o.ContainsKey("ocr");
+        HashSet<string> traceIds = [.. o.GetValueOrDefault("trace", "").Split(',', StringSplitOptions.RemoveEmptyEntries)];
         OcrDocumentOutlineModel? outlineModel = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
         OcrDocumentOutlineModel[]? synthExtra = o.TryGetValue("extra", out string? synthExtraText) ? [.. synthExtraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
         OcrDocumentRanker? synthRanker = o.TryGetValue("ranker", out string? synthRankerFile) ? OcrDocumentRanker.Load(synthRankerFile) : null;
@@ -680,6 +681,16 @@ internal static class RectifyEval
             OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, ExtraModels = synthExtra, Ranker = synthRanker, RankerThreshold = synthRankerThreshold });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
+            if (traceIds.Contains(c.Id) && c.Truth is { } traceTruth && OneOcr.Rectify.BundledDocumentModels.Get() is { } traced)
+            {
+                // --trace id,id: every candidate the bundled ranker scored for these pictures, with its worst corner error as a share of the diagonal.
+                foreach (OutlineSelection.RankedCandidate rc in OutlineSelection.Rank(c.Image, c.Image.Width, c.Image.Height, [.. traced.Outlines.Select(m => m.Engine)], traced.Ranker.Engine, System.Threading.CancellationToken.None))
+                {
+                    double err = CornerErrors(traceTruth, rc.Outline.Corners).Max() / diag;
+                    report.AppendLine(string.Create(CultureInfo.InvariantCulture, $"TRACE {c.Id} {rc.Source} p {rc.Probability:0.000} worst {100 * err:0.00}%"));
+                }
+            }
+
             if (c.Kind == "full")
             {
                 fullCases++;

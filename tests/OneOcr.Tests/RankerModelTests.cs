@@ -12,8 +12,8 @@ public class RankerModelTests
 {
     private const string Config = TestRankerModels.Config;
 
-    private static byte[] Container(int seed, string? config = null, int channels = 2, int height = 96, string architecture = ModelContainer.DocRankArchitecture) =>
-        TestRankerModels.Container(seed, config, channels, height, architecture);
+    private static byte[] Container(int seed, string? config = null, int channels = 2, int height = 96, string architecture = ModelContainer.DocRankArchitecture, int features = 35) =>
+        TestRankerModels.Container(seed, config, channels, height, architecture, features);
 
     private static readonly string[] Sources = ["hough", "model-f", "model-e", "model-g", "model-g384", "guided-f", "guided-e", "guided-g", "guided-g384"];
 
@@ -56,6 +56,11 @@ public class RankerModelTests
         if (Environment.GetEnvironmentVariable("ONEOCR_WRITE_RANKER_SEED") is { Length: > 0 } file)
         {
             File.WriteAllBytes(file, Container(0));
+        }
+
+        if (Environment.GetEnvironmentVariable("ONEOCR_WRITE_RANKER_PALE_SEED") is { Length: > 0 } pale)
+        {
+            File.WriteAllBytes(pale, Container(0, config: TestRankerModels.PaleConfig, features: 36));
         }
     }
 
@@ -112,6 +117,97 @@ public class RankerModelTests
         Assert.ThrowsAny<OcrException>(() => RankerEngine.FromContainer(ModelContainer.Parse(Container(1)), new OcrLimits { MaxConvBlocks = 3 }));
         // A model without the strip tensors it declares.
         Assert.ThrowsAny<OcrException>(() => RankerEngine.FromContainer(ModelContainer.Parse(Container(1, config: Config.Replace("\"use_strips\":true", "\"use_strips\":true,\"strip_conv\":null", StringComparison.Ordinal))), OcrLimits.Default));
+    }
+
+    private static readonly string[] PaleSources = [.. Sources, "pale"];
+
+    [Fact]
+    public void ThePaleSourceHasItsOwnFeatureAndFamily()
+    {
+        const int w = 400, h = 300;
+        FoundOutline Quad(double x0, double y0, double x1, double y1) => new(new OcrQuad(new OcrPoint(x0, y0), new OcrPoint(x1, y0), new OcrPoint(x1, y1), new OcrPoint(x0, y1)), 0.9);
+        var candidates = new List<RankCandidate>
+        {
+            new("hough", Quad(100, 50, 300, 250), 0.7, 0.4, 0, 1.0),
+            new("pale", Quad(102, 51, 302, 251), 0.3, 0.8, -1, 1.0),
+        };
+        int[] slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 35];
+        float[][] f = RankerFeatures.Compute(candidates, w, h, PaleSources, slots);
+        Assert.All(f, row => Assert.Equal(36, row.Length));
+        Assert.Equal(1f, f[0][0]);
+        Assert.Equal(0f, f[0][35]);
+        Assert.Equal(1f, f[1][35]);
+        Assert.Equal(0f, f[1][0]);
+        // The pale candidate has no hough rank or quality; its feature 11 is its rank value; the two are neighbours of different families.
+        Assert.Equal(0f, f[1][9]);
+        Assert.Equal(0f, f[1][10]);
+        Assert.Equal(0.3f, f[1][11]);
+        Assert.Equal(2f / 12f, f[1][17]);
+        Assert.Equal(1f / 3f, f[0][21], 5);
+        // Without a source feature table the first nine slots are the one-hot positions, as before.
+        float[][] legacy = RankerFeatures.Compute(candidates.Take(1).ToList(), w, h, Sources);
+        Assert.Equal(RankerFeatures.Count, legacy[0].Length);
+    }
+
+    [Fact]
+    public void ReadsTheCandidateListAndTheSourceFeaturesFromTheFile()
+    {
+        var legacy = RankerEngine.FromContainer(ModelContainer.Parse(Container(1)), OcrLimits.Default);
+        Assert.Equal(12, legacy.CandidateMax);
+        Assert.Equal(0, legacy.PaleKeep);
+        Assert.Equal(35, legacy.Features);
+        var pale = RankerEngine.FromContainer(ModelContainer.Parse(Container(1, config: TestRankerModels.PaleConfig, features: 36)), OcrLimits.Default);
+        Assert.Equal(16, pale.CandidateMax);
+        Assert.Equal(8, pale.PaleKeep);
+        Assert.Equal(36, pale.Features);
+        Assert.Equal(35, pale.SourceFeature[9]);
+        // The pale source reads feature 35: a model that declares another count, puts the source elsewhere or lists the candidates oddly is not valid.
+        string pc = TestRankerModels.PaleConfig;
+        void Rejects(string from, string to) =>
+            Assert.Throws<OcrModelException>(() => RankerEngine.FromContainer(ModelContainer.Parse(Container(1, config: pc.Replace(from, to, StringComparison.Ordinal), features: 36)), OcrLimits.Default));
+        Rejects("\"n_features\":36", "\"n_features\":35");
+        Rejects("8,35]", "8,20]");
+        Rejects("8,35]", "8,8]");
+        Rejects("\"max\":16", "\"max\":0");
+        Rejects("\"pale_last\":true", "\"pale_last\":false");
+        Rejects("\"pale_keep\":8", "\"pale_keep\":99");
+        Rejects("\"source_feature\":[0,1,2,3,4,5,6,7,8,35],", "");
+    }
+
+    // A light sheet on a slightly darker table: the pale source adds candidates after the others; a file without it lists none.
+    [Fact]
+    public void PaleCandidatesFollowTheOthersAndAreBounded()
+    {
+        var pixels = new Rgb24[400 * 300];
+        for (int y = 0; y < 300; y++)
+        {
+            for (int x = 0; x < 400; x++)
+            {
+                bool onSheet = x >= 80 && x < 330 && y >= 60 && y < 240;
+                pixels[(y * 400) + x] = onSheet ? new Rgb24(214, 210, 204) : new Rgb24(196, 193, 188);
+            }
+        }
+
+        Image image = Image.FromPixels<Rgb24>(pixels, 400, 300);
+        var legacy = RankerEngine.FromContainer(ModelContainer.Parse(Container(1)), OcrLimits.Default);
+        var pale = RankerEngine.FromContainer(ModelContainer.Parse(Container(1, config: TestRankerModels.PaleConfig, features: 36)), OcrLimits.Default);
+        var without = OutlineSelection.Rank(image, 400, 300, [], legacy, CancellationToken.None);
+        var with = OutlineSelection.Rank(image, 400, 300, [], pale, CancellationToken.None);
+        Assert.DoesNotContain(without, c => c.Source == "pale");
+        Assert.True(with.Count <= 16);
+        Assert.True(with.Count(c => c.Source == "pale") <= 8);
+        int firstPale = with.FindIndex(c => c.Source == "pale");
+        Assert.True(firstPale >= 0, "a pale sheet on a pale table should draw pale candidates");
+        Assert.DoesNotContain(with.Skip(firstPale), c => c.Source != "pale");
+        Assert.All(with, c => Assert.InRange(c.Probability, 0f, 1f));
+        // The same twice.
+        var again = OutlineSelection.Rank(image, 400, 300, [], pale, CancellationToken.None);
+        Assert.Equal(with.Count, again.Count);
+        for (int i = 0; i < with.Count; i++)
+        {
+            Assert.Equal(with[i].Outline.Corners, again[i].Outline.Corners);
+            Assert.Equal(with[i].Probability, again[i].Probability);
+        }
     }
 
     [Fact]
@@ -191,7 +287,7 @@ public class RankerModelTests
             return;
         }
 
-        string dir = Path.Combine(AppContext.BaseDirectory, "testdata", "parity", "docrank-v1");
+        string dir = Path.Combine(AppContext.BaseDirectory, "testdata", "parity", "docrank-v1-pale");
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, "fixtures.json")));
         var floors = new Dictionary<string, double>();
         foreach (JsonProperty f in doc.RootElement.GetProperty("fp32_vs_fp64_floor_max_abs").EnumerateObject())

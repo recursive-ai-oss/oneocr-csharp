@@ -35,7 +35,7 @@ public sealed class BundledModelsTests
         BundledModel ranker = BundledModels.DocumentRanker!;
         Assert.Equal("docrank-v1", ranker.Name);
         Assert.Equal("document-ranker", ranker.Role);
-        Assert.StartsWith("252e287d", ranker.Sha256, StringComparison.Ordinal);
+        Assert.StartsWith("645e6684", ranker.Sha256, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class BundledModelsTests
 
         OneOcr.Rectify.BundledDocumentModels.Set set = OneOcr.Rectify.BundledDocumentModels.Get()!;
         Assert.Equal(4, set.Outlines.Count);
-        Assert.Equal(0.7730, set.Ranker.Threshold, 3);
+        Assert.Equal(0.8403, set.Ranker.Threshold, 3);
     }
 
     [Fact]

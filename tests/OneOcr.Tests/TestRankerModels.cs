@@ -16,7 +16,12 @@ internal static class TestRankerModels
         "\"sources\":[\"hough\",\"model-f\",\"model-e\",\"model-g\",\"model-g384\",\"guided-f\",\"guided-e\",\"guided-g\",\"guided-g384\"]," +
         "\"postprocess\":{\"threshold\":0.25,\"thresholds\":{\"fp1\":0.5,\"fp2\":0.25}}}";
 
-    internal static List<TestTensor> Tensors(int seed)
+    /// <summary>The same small model with the pale-sheet source (ten sources, 36 features, a list of up to 16 candidates), as the shipped ranker is described.</summary>
+    internal static readonly string PaleConfig = Config
+        .Replace("\"n_features\":35", "\"n_features\":36,\"source_feature\":[0,1,2,3,4,5,6,7,8,35],\"candidates\":{\"max\":16,\"pale_keep\":8,\"pale_last\":true}", StringComparison.Ordinal)
+        .Replace("\"guided-g384\"]", "\"guided-g384\",\"pale\"]", StringComparison.Ordinal);
+
+    internal static List<TestTensor> Tensors(int seed, int features = 35)
     {
         var rng = new Random(seed);
         var list = new List<TestTensor>();
@@ -49,7 +54,7 @@ internal static class TestRankerModels
             sin = strip[i];
         }
 
-        int width = (16 * 4) + 24 + 35;
+        int width = (16 * 4) + 24 + features;
         Add("fc1.weight", 0.2, 8, width);
         Add("fc1.bias", 0.1, 8);
         Add("fc2.weight", 0.5, 2, 8);
@@ -57,6 +62,6 @@ internal static class TestRankerModels
         return list;
     }
 
-    internal static byte[] Container(int seed, string? config = null, int channels = 2, int height = 96, string architecture = ModelContainer.DocRankArchitecture) =>
-        TestContainerWriter.Write(architecture, height, ["<blank>", "not-document", "document"], config ?? Config, Tensors(seed), calibrationJson: "{\"raw\":\"word-mean-max-run\",\"scripts\":{}}", channels: channels);
+    internal static byte[] Container(int seed, string? config = null, int channels = 2, int height = 96, string architecture = ModelContainer.DocRankArchitecture, int features = 35) =>
+        TestContainerWriter.Write(architecture, height, ["<blank>", "not-document", "document"], config ?? Config, Tensors(seed, features), calibrationJson: "{\"raw\":\"word-mean-max-run\",\"scripts\":{}}", channels: channels);
 }

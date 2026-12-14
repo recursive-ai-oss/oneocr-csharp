@@ -7,6 +7,9 @@ internal static partial class OutlineSelection
     /// <summary>Restricts the candidate sources the ranker scores, by slot name, for measurements (the bench); null in normal use. A model whose two slots are both excluded is not run.</summary>
     internal static Func<string, bool>? RankSourceFilter;
 
+    /// <summary>How many outlines each of the pale-sheet search's two passes may propose.</summary>
+    internal const int PaleCandidatesPerPass = 4;
+
     /// <summary>One candidate outline with the ranker's probability for it.</summary>
     internal readonly record struct RankedCandidate(string Source, FoundOutline Outline, float Probability);
 
@@ -81,6 +84,22 @@ internal static partial class OutlineSelection
             });
         }
 
+        // The pale-sheet search is the last unit, so its candidates follow all the others in the proposal list (the order the model was trained on).
+        bool pale = work is not null && ranker.PaleKeep > 0 && wanted("pale");
+        if (pale)
+        {
+            units.Add(() =>
+            {
+                var list = new List<(string, FoundOutline, double, double, int)>();
+                foreach (OutlineCandidate c in DocumentOutlineFinder.PaleCandidates(work!, PaleCandidatesPerPass, cancellationToken))
+                {
+                    list.Add(("pale", c.Outline, c.Rank, c.Quality, -1));
+                }
+
+                return list;
+            });
+        }
+
         var parts = new List<(string Source, FoundOutline Outline, double Score, double Quality, int HoughRank)>[units.Count];
         RunUnits(units.Count, degree, i => parts[i] = units[i](), cancellationToken);
         var proposals = parts.SelectMany(p => p).ToList();
@@ -112,10 +131,25 @@ internal static partial class OutlineSelection
             strips[i] = work is null ? new byte[4 * DocumentStrips.Rows * DocumentStrips.Length] : DocumentStrips.Make(work, outline, width, height);
         }, cancellationToken);
 
+        // The usable candidates: the first twelve that are not pale, then the pale ones the model keeps, up to its list length.
         var usable = new List<int>();
-        for (int i = 0; i < proposals.Count && usable.Count < RankerFeatures.MaxCandidates; i++)
+        int pales = 0;
+        for (int i = 0; i < proposals.Count; i++)
         {
-            if (tight[i] is not null)
+            if (tight[i] is null)
+            {
+                continue;
+            }
+
+            if (proposals[i].Source == "pale")
+            {
+                if (pales < ranker.PaleKeep && usable.Count < ranker.CandidateMax)
+                {
+                    usable.Add(i);
+                    pales++;
+                }
+            }
+            else if (usable.Count - pales < RankerFeatures.MaxCandidates && usable.Count < ranker.CandidateMax)
             {
                 usable.Add(i);
             }
@@ -128,7 +162,7 @@ internal static partial class OutlineSelection
             candidates.Add(new RankCandidate(source, outline, score, quality, houghRank, aspect[i]));
         }
 
-        float[][] features = RankerFeatures.Compute(candidates, width, height, ranker.Sources);
+        float[][] features = RankerFeatures.Compute(candidates, width, height, ranker.Sources, ranker.SourceFeature);
         var probability = new float[usable.Count];
         RunUnits(usable.Count, degree, k => probability[k] = ranker.Probability(tight[usable[k]], wide[usable[k]], strips[usable[k]], features[k], 1, cancellationToken), cancellationToken);
         var result = new List<RankedCandidate>(usable.Count);

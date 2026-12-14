@@ -89,11 +89,11 @@
     {
       "name": "docrank-v1",
       "role": "document-ranker",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "container": 1,
-      "bytes": 907972,
-      "sha256": "252e287d7755f30fcf44a575b1ba59c35e8081cfdd529901996f98da5334565e",
-      "asset": "docrank-0.1.1.onm",
+      "bytes": 908484,
+      "sha256": "645e66840b6dd992809c7ae2a92a06dfcc5e62d66f82acb991c1654e0cbd82da",
+      "asset": "docrank-0.2.0.onm",
       "optional": true
     }
   ]

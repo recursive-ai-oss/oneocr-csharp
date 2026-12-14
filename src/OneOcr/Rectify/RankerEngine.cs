@@ -30,8 +30,11 @@ internal sealed class RankerEngine
 
     private RankerEngine(
         ConvBlock[]? crop, ConvBlock[]? strip, ModelInput input, float[] fc1Weight, float[] fc1Bias, float[] fc2Weight, float[] fc2Bias, int hidden, int features, bool colMeanMax,
-        bool sideMeanMax, float temperature, IReadOnlyList<string> sources, float threshold, float? strictThreshold, OcrLimits limits)
+        bool sideMeanMax, float temperature, IReadOnlyList<string> sources, int[] sourceFeature, int candidateMax, int paleKeep, float threshold, float? strictThreshold, OcrLimits limits)
     {
+        SourceFeature = sourceFeature;
+        CandidateMax = candidateMax;
+        PaleKeep = paleKeep;
         _crop = crop;
         _strip = strip;
         _input = input;
@@ -59,6 +62,15 @@ internal sealed class RankerEngine
 
     /// <summary>The candidate sources in the order of their one-hot slots (<c>config.sources</c>).</summary>
     public IReadOnlyList<string> Sources { get; }
+
+    /// <summary>The index of each source slot's one-hot feature (<c>config.source_feature</c>; slot i is feature i when the file gives none).</summary>
+    public IReadOnlyList<int> SourceFeature { get; }
+
+    /// <summary>The most candidates of one picture that are scored (<c>config.candidates.max</c>; 12 when the file gives none).</summary>
+    public int CandidateMax { get; }
+
+    /// <summary>The most pale-sheet candidates that join the list after the others (<c>config.candidates.pale_keep</c>); 0 when the file has no <c>pale</c> source.</summary>
+    public int PaleKeep { get; }
 
     /// <summary>The least probability at which a picture's best candidate counts as the document (<c>config.postprocess.threshold</c>).</summary>
     public float Threshold { get; }
@@ -135,14 +147,54 @@ internal sealed class RankerEngine
             throw new OcrModelException($"config.sources holds at most {RankerFeatures.MaxSources} names of 1 to 64 characters.");
         }
 
-        if (config.NFeatures != RankerFeatures.Count)
+        if (sources.Distinct(StringComparer.Ordinal).Count() != sources.Count || sources.Count is not (RankerFeatures.SourceSlots or RankerFeatures.SourceSlots + 1))
         {
-            throw new OcrModelException($"This reader computes {RankerFeatures.Count} candidate features; the model declares {config.NFeatures}.");
+            throw new OcrModelException($"config.sources must list {RankerFeatures.SourceSlots} or {RankerFeatures.SourceSlots + 1} distinct slots.");
         }
 
-        if (sources.Distinct(StringComparer.Ordinal).Count() != sources.Count || sources.Count != RankerFeatures.SourceSlots)
+        // Each slot's one-hot feature: the first nine slots sit at features 0 to 8, a tenth (the pale-sheet source) at 35, after the 26 shared features.
+        int[] sourceFeature;
+        if (config.SourceFeature is { } given)
         {
-            throw new OcrModelException($"config.sources must list {RankerFeatures.SourceSlots} distinct slots.");
+            if (given.Count != sources.Count || given.Distinct().Count() != given.Count || given.Any(i => i < 0 || (i >= RankerFeatures.SourceSlots && i < RankerFeatures.Count) || i >= RankerFeatures.Count + 1))
+            {
+                throw new OcrModelException("config.source_feature must give each source a distinct feature index in 0 to 8 or 35.");
+            }
+
+            sourceFeature = [.. given];
+        }
+        else
+        {
+            if (sources.Count != RankerFeatures.SourceSlots)
+            {
+                throw new OcrModelException("config.source_feature is required when the model lists more than nine sources.");
+            }
+
+            sourceFeature = [.. Enumerable.Range(0, sources.Count)];
+        }
+
+        int expectedFeatures = RankerFeatures.Count + (sourceFeature.Any(i => i >= RankerFeatures.Count) ? 1 : 0);
+        if (config.NFeatures != expectedFeatures)
+        {
+            throw new OcrModelException($"This reader computes {expectedFeatures} candidate features for these sources; the model declares {config.NFeatures}.");
+        }
+
+        int candidateMax = RankerFeatures.MaxCandidates, paleKeep = 0;
+        bool hasPale = sources.Contains("pale");
+        if (config.Candidates is { } list)
+        {
+            if (list.Max < 1 || list.Max > RankerFeatures.MaxListed || list.PaleKeep < 0 || list.PaleKeep > RankerFeatures.MaxListed)
+            {
+                throw new OcrModelException($"config.candidates.max must be 1 to {RankerFeatures.MaxListed} and pale_keep 0 to {RankerFeatures.MaxListed}.");
+            }
+
+            if (hasPale && list.PaleKeep > 0 && !list.PaleLast)
+            {
+                throw new OcrModelException("config.candidates.pale_last must be true: the pale-sheet candidates follow the others.");
+            }
+
+            candidateMax = list.Max;
+            paleKeep = hasPale ? list.PaleKeep : 0;
         }
 
         ConvBlock[]? crop = null, strip = null;
@@ -189,7 +241,7 @@ internal sealed class RankerEngine
         return new RankerEngine(
             crop, strip, container.Input, CrnnModel.ReadChecked(container, "fc1.weight", config.Hidden, inWidth), CrnnModel.ReadChecked(container, "fc1.bias", config.Hidden),
             CrnnModel.ReadChecked(container, "fc2.weight", 2, config.Hidden), CrnnModel.ReadChecked(container, "fc2.bias", 2), config.Hidden, features, colMeanMax, sideMeanMax,
-            (float)config.Temperature, sources, threshold, strict, limits);
+            (float)config.Temperature, sources, sourceFeature, candidateMax, paleKeep, threshold, strict, limits);
     }
 
     private static void RequireOneColumn(ConvBlock[] blocks, int size, string name)
