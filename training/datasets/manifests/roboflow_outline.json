@@ -1,12 +1,64 @@
 {
-  "name": "roboflow-document-outline",
-  "note": "Roboflow Universe instance-segmentation projects of documents in photos; one version per project, the one that holds the project's own image count (no augmented copies). Each project's licence field and page text were read on 2026-12-13.",
-  "licence_text": "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)",
-  "projects": {
-    "freddiews/document-segmentation-tzzh7": {"version": 1, "licence": "CC BY 4.0", "split": "train"},
-    "maulvi-zm/document-segmentation-j6olp": {"version": 2, "licence": "CC BY 4.0", "split": "train"},
-    "jd-nbphc/document-segmentation-d355j": {"version": 10, "licence": "CC BY 4.0", "split": "train"},
-    "cloudstar08-yandex-ru/document-segmentation-33gd3": {"version": 6, "licence": "CC BY 4.0", "split": "dev"},
-    "segmentationmodel-zzb2i/document-segmentation-qjyrj": {"version": 3, "licence": "CC BY 4.0", "split": "dev"}
+ "name": "roboflow-document-outline",
+ "note": "Roboflow Universe instance-segmentation projects of documents in photos; one version per project, the one that holds the project's own image count (no augmented copies). Each project's licence field and page text were read on 2026-12-13. Added 2026-12-13: receipts and further raw versions; occam is MIT (project licence field).",
+ "licence_text": "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)",
+ "projects": {
+  "freddiews/document-segmentation-tzzh7": {
+   "version": 1,
+   "licence": "CC BY 4.0",
+   "split": "train"
+  },
+  "maulvi-zm/document-segmentation-j6olp": {
+   "version": 2,
+   "licence": "CC BY 4.0",
+   "split": "train"
+  },
+  "jd-nbphc/document-segmentation-d355j": {
+   "version": 10,
+   "licence": "CC BY 4.0",
+   "split": "train"
+  },
+  "cloudstar08-yandex-ru/document-segmentation-33gd3": {
+   "version": 6,
+   "licence": "CC BY 4.0",
+   "split": "dev"
+  },
+  "segmentationmodel-zzb2i/document-segmentation-qjyrj": {
+   "version": 3,
+   "licence": "CC BY 4.0",
+   "split": "dev"
+  },
+  "lung-x8el1/document-segmentation-v2-gt86h": {
+   "version": 2,
+   "licence": "CC BY 4.0",
+   "split": "train"
+  },
+  "occam/receipt-segmentation-z4vqo": {
+   "version": 1,
+   "licence": "MIT",
+   "split": "train"
+  },
+  "receipts-nvxn4/receipt-segmentation-xdr0e": {
+   "version": 1,
+   "licence": "CC BY 4.0",
+   "split": "dev"
+  },
+  "c-nguyn-s-workspace-s22b7/receipt-segmentation-yrfug": {
+   "version": 1,
+   "licence": "CC BY 4.0",
+   "split": "dev"
+  },
+  "oliver-verity-ky3zx/receipt-739sw": {
+   "version": 1,
+   "licence": "CC BY 4.0",
+   "split": "dev"
   }
+ },
+ "kaggle": {
+  "tiendq/dataset-document-scanner": {
+   "licence": "MIT",
+   "split": "dev",
+   "api_licence_field": "MIT"
+  }
+ }
 }

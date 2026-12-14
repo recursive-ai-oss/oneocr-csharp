@@ -8,7 +8,7 @@ polygon (IoU >= 0.93), there is exactly one document of at least 2 % of the fram
 Licence: each project page states "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)";
 the project API reports the same licence field. Credit: the project authors (see THIRD-PARTY-NOTICES).
 
-    ROBOFLOW_API_KEY=... python3 outline_roboflow.py fetch  --root DIR
+    ROBOFLOW_API_KEY=... KAGGLE_USERNAME=... KAGGLE_KEY=... python3 outline_roboflow.py fetch  --root DIR
     uv run python datasets/outline_roboflow.py make --root DIR --out OUT --eval-dir EVAL1 EVAL2 [--samples DIR]
 
 Exclusion: the exports are re-encoded, so a content hash cannot match; every picture is compared by a 64-bit difference hash with every
@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -41,8 +42,12 @@ def cmd_fetch(a) -> None:
         if (d / "DONE").exists():
             c.log(f"{proj}: done")
             continue
-        with urllib.request.urlopen(f"https://api.roboflow.com/{proj}/{info['version']}/coco?api_key={key}", timeout=120) as r:
-            body = json.load(r)
+        for _ in range(8):  # the export may still be generating
+            with urllib.request.urlopen(f"https://api.roboflow.com/{proj}/{info['version']}/coco?api_key={key}", timeout=120) as r:
+                body = json.load(r)
+            if "export" in body:
+                break
+            time.sleep(30)
         if "export" not in body:
             raise SystemExit(f"{proj}: no export link (keys {sorted(body)})")
         d.mkdir(parents=True, exist_ok=True)
@@ -56,6 +61,26 @@ def cmd_fetch(a) -> None:
         (d / "SOURCE.json").write_text(json.dumps({"project": proj, **info}))
         (d / "DONE").write_text("")
         c.log(f"{proj}: fetched")
+
+
+def fetch_kaggle(a) -> None:
+    """Kaggle datasets through the public REST endpoint with the account in $KAGGLE_USERNAME / $KAGGLE_KEY (never printed)."""
+    import base64
+
+    m = c.load_manifest("roboflow_outline")
+    root = c.data_root(a.root) / "kaggle-outline"
+    auth = "Basic " + base64.b64encode(f"{os.environ['KAGGLE_USERNAME']}:{os.environ['KAGGLE_KEY']}".encode()).decode()
+    for ref in m.get("kaggle", {}):
+        d = root / ref.replace("/", "__")
+        if (d / "DONE").exists():
+            continue
+        d.mkdir(parents=True, exist_ok=True)
+        req = urllib.request.Request(f"https://www.kaggle.com/api/v1/datasets/download/{ref}", headers={"Authorization": auth})
+        (d / "d.zip").write_bytes(urllib.request.urlopen(req, timeout=600).read())
+        subprocess.run(["unzip", "-q", "-o", str(d / "d.zip"), "-d", str(d)], check=True)
+        (d / "d.zip").unlink()
+        (d / "DONE").write_text("")
+        c.log(f"{ref}: fetched")
 
 
 def dhash(im) -> int:
@@ -116,7 +141,7 @@ def cmd_make(a) -> None:
 
     m = c.load_manifest("roboflow_outline")
     root = c.data_root(a.root) / "roboflow-outline"
-    banned: list[int] = []
+    banned: list[int] = [int(x) for f in a.eval_hashes for x in Path(f).read_text().split()]
     for d in a.eval_dir:
         for f in sorted(Path(d).glob("*.jpg")):
             banned.append(dhash(Image.open(f)))
@@ -179,6 +204,39 @@ def cmd_make(a) -> None:
                 out[split].append((arr, (q / np.array([W0, H0])).astype(np.float32), {
                     "scene": "real", "source": "roboflow:" + proj, "doc_kind": "document", "size": [w, hh], "presence": 1.0, "area": round(float(area), 4), "visible": round(float(area), 4)}))  # fmt: skip
                 st["kept"] += 1
+    # Kaggle dataset-document-scanner (MIT): phone photos with the dataset's own four corners per picture (annotations/*/*.json)
+    for ref, info in m.get("kaggle", {}).items():
+        d = root.parent / "kaggle-outline" / ref.replace("/", "__")
+        st = stats.setdefault(ref, {"images": 0, "kept": 0, "no_single_doc": 0, "bad_fit": 0, "eval_near_dup": 0, "fork_dup": 0, "decode": 0})
+        for js in sorted(d.glob("dataset/annotations/*/*.json")):
+            an = json.loads(js.read_text())
+            st["images"] += 1
+            img_path = next(iter((d / "dataset").glob(f"**/{an['filename']}")), None)
+            if not an.get("has_document") or img_path is None or len(an.get("corners", [])) != 4:
+                st["no_single_doc"] += 1
+                continue
+            img = Image.open(img_path).convert("RGB")
+            W0, H0 = img.size
+            q = order(np.array(an["corners"], dtype=np.float64))
+            area = 0.5 * abs(np.dot(q[:, 0], np.roll(q[:, 1], -1)) - np.dot(q[:, 1], np.roll(q[:, 0], -1))) / (W0 * H0)
+            h = np.uint64(dhash(img))
+            if not 0.02 <= area < 0.9:
+                st["no_single_doc"] += 1
+                continue
+            if len(banned_arr) and (popcount(banned_arr ^ h).min() <= a.max_dist):
+                st["eval_near_dup"] += 1
+                continue
+            if len(seen_arr) and popcount(seen_arr ^ h).min() <= 4:
+                st["fork_dup"] += 1
+                continue
+            seen_arr = np.append(seen_arr, h)
+            s = LONG / max(W0, H0)
+            w, hh = max(1, round(W0 * s)), max(1, round(H0 * s))
+            arr = np.full((LONG, LONG, 3), 128, dtype=np.uint8)
+            arr[:hh, :w] = np.asarray(img.resize((w, hh), Image.LANCZOS))
+            out[info["split"]].append((arr, (q / np.array([W0, H0])).astype(np.float32), {
+                "scene": "real", "source": "kaggle:" + ref, "doc_kind": "document", "size": [w, hh], "presence": 1.0, "area": round(float(area), 4), "visible": round(float(area), 4)}))  # fmt: skip
+            st["kept"] += 1
     for split, items in out.items():
         d = Path(a.out) / split
         d.mkdir(parents=True, exist_ok=True)
@@ -212,11 +270,12 @@ def main() -> None:
     mk = sub.add_parser("make")
     mk.add_argument("--root")
     mk.add_argument("--out", required=True)
-    mk.add_argument("--eval-dir", nargs="+", required=True)
+    mk.add_argument("--eval-dir", nargs="*", default=[])
+    mk.add_argument("--eval-hashes", nargs="*", default=[], help="files of precomputed difference hashes of evaluation photos, one integer per line")
     mk.add_argument("--max-dist", type=int, default=10)
     mk.add_argument("--samples")
     a = ap.parse_args()
-    {"fetch": cmd_fetch, "make": cmd_make}[a.cmd](a)
+    {"fetch": lambda x: (cmd_fetch(x), fetch_kaggle(x)), "make": cmd_make}[a.cmd](a)
 
 
 if __name__ == "__main__":

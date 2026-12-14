@@ -238,7 +238,8 @@ def main() -> None:
             log.write(json.dumps({"step": step, "val": r, "extra": extra}) + "\n")
             log.flush()
             s = r["all"]["success2"]
-            devs = [extra[k]["all"]["success2"] for k in ("real_dev", "midv_dev", "rf_dev") if k in extra]
+            keys = ("rf_dev", "midv_dev") if "rf_dev" in extra else ("real_dev", "midv_dev")  # SmartDoc dev is saturated, so it only counts when no document-photo dev exists
+            devs = [extra[k]["all"]["success2"] for k in keys if k in extra]
             if devs:
                 w = cfg.get("real_weight", 0.3)
                 s = (1 - w) * s + w * sum(devs) / len(devs)

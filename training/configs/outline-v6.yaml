@@ -1,0 +1,38 @@
+# Document outline network, sixth run (more real photos, broader dev), wider network with real document photos: hard synthetic mix on real backgrounds, real photos drawn often. Data: python -m gen.outline_scene make (train and val splits).
+run_dir: ${ONEOCR_HOME}/runs/outline/v6
+train_data: ${ONEOCR_HOME}/data/outline/train-h1
+extra_data:
+  - ${ONEOCR_HOME}/data/outline/train-h2
+  - ${ONEOCR_HOME}/data/outline/train-a
+  - ${ONEOCR_HOME}/data/outline/train-b
+real_data:
+  - ${ONEOCR_HOME}/data/outline/smartdoc/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/rf2/train
+  - ${ONEOCR_HOME}/data/outline/rf2/train
+  - ${ONEOCR_HOME}/data/outline/ai-neg/train
+real_share: 0.5
+extra_val:
+  real_dev: ${ONEOCR_HOME}/data/outline/smartdoc/dev
+  rf_dev: ${ONEOCR_HOME}/data/outline/rf2/dev
+  midv_dev: ${ONEOCR_HOME}/data/outline/midv/dev
+  ai_negatives: ${ONEOCR_HOME}/data/outline/ai-neg/val
+  plain_val: ${ONEOCR_HOME}/data/outline/val
+  sleeve: ${ONEOCR_HOME}/data/outline/sleeve
+extra_limit: 400
+real_weight: 0.6
+val_data: ${ONEOCR_HOME}/data/outline/val-hard
+seed: 6
+steps: 20000
+batch: 128
+lr: 0.002
+weight_decay: 0.0001
+warmup: 500
+eval_every: 2000
+ckpt_every: 1000
+model:
+  widths: [32, 64, 128, 256]
+  fpn: 96
+  head: 64
