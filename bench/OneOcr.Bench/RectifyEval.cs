@@ -590,6 +590,7 @@ internal static class RectifyEval
             "guided" => OutlineStrategy.Guided,
             _ => null,
         };
+        OutlineSelection.GateOverride = o.TryGetValue("gate", out string? gateText) ? double.Parse(gateText, System.Globalization.CultureInfo.InvariantCulture) : null;
         return mode switch
         {
             "synth" => Synth(o),

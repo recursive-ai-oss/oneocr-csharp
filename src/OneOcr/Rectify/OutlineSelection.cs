@@ -24,6 +24,9 @@ internal static class OutlineSelection
     /// <summary>Overrides the strategy and the refinement for measurements (the bench); null in normal use.</summary>
     internal static OutlineStrategy? StrategyOverride;
 
+    /// <summary>Overrides the model's own gate for measurements (the bench); null in normal use.</summary>
+    internal static double? GateOverride;
+
     /// <summary>The model that ships in the models package, or null when this build of it carries none.</summary>
     internal static OutlineEngine? Bundled() => null;
 
@@ -40,7 +43,7 @@ internal static class OutlineSelection
         if (strategy == OutlineStrategy.Guided)
         {
             // The model decides whether a document is there; a picture it gives no confident outline for has none.
-            if (learned is not { } found || found.Confidence < OutlineTuning.Gate)
+            if (learned is not { } found || found.Confidence < (GateOverride ?? engine.Model.Thresholds.Gate))
             {
                 return null;
             }

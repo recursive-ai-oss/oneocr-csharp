@@ -6,9 +6,9 @@ using OneOcr.Model;
 namespace OneOcr.Rectify;
 
 /// <summary>Values of <c>config.postprocess</c> of an outline model (docs/spec/document-outline-v1.md), with the defaults the spec gives.</summary>
-internal readonly record struct OutlineThresholds(double Seg, double Corner, double Present, double MinArea)
+internal readonly record struct OutlineThresholds(double Seg, double Corner, double Present, double MinArea, double Gate)
 {
-    public static OutlineThresholds Default => new(0.5, 0.3, 0.5, 0.01);
+    public static OutlineThresholds Default => new(0.5, 0.3, 0.5, 0.01, 0.5);
 }
 
 /// <summary>
@@ -126,7 +126,7 @@ internal sealed class OutlineModel
         {
             post = new OutlineThresholds(
                 Probability(pp.SegThreshold ?? post.Seg, "seg_threshold"), Probability(pp.CornerThreshold ?? post.Corner, "corner_threshold"),
-                Probability(pp.PresentThreshold ?? post.Present, "present_threshold"), Probability(pp.MinArea ?? post.MinArea, "min_area"));
+                Probability(pp.PresentThreshold ?? post.Present, "present_threshold"), Probability(pp.MinArea ?? post.MinArea, "min_area"), Probability(pp.Gate ?? post.Gate, "gate"));
         }
 
         // First convolution: weights [stem][3][3][3] (out, in, ky, kx) become rows of 32 taps in (ky, kx, channel) order.

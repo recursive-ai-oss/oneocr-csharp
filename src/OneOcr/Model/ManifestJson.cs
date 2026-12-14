@@ -156,6 +156,9 @@ internal sealed class OutlinePostprocessDto
 
     [JsonPropertyName("min_area")]
     public double? MinArea { get; init; }
+
+    [JsonPropertyName("gate")]
+    public double? Gate { get; init; }
 }
 
 internal sealed class PostprocessDto

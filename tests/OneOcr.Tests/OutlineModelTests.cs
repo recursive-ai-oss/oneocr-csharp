@@ -139,7 +139,7 @@ public class OutlineModelTests
         var model = OutlineModel.FromContainer(ModelContainer.Parse(Container(2)), OcrLimits.Default);
         float[] input = Picture(Canvas, 9);
         OutlineMaps a = Run(model, KernelPath.Scalar, 1, input), b = Run(model, Dispatch.Best, 3, input);
-        OutlineThresholds loose = new(0.2, 0.05, 0.001, 0.001);
+        OutlineThresholds loose = new(0.2, 0.05, 0.001, 0.001, 0.5);
         OutlineQuad? qa = OutlineExtract.Run(a, Canvas, loose), qb = OutlineExtract.Run(b, Canvas, loose);
         Assert.Equal(qa is null, qb is null);
         if (qa is { } x && qb is { } y)
@@ -156,6 +156,18 @@ public class OutlineModelTests
         Assert.Empty(c.Charset);
         var model = OcrDocumentOutlineModel.FromContainer(c);
         Assert.Equal("0.0.1", model.Version);
+    }
+
+    [Fact]
+    public void GateComesFromTheManifestAndDefaultsToOneHalf()
+    {
+        var plain = OutlineModel.FromContainer(ModelContainer.Parse(Container(1)), OcrLimits.Default);
+        Assert.Equal(0.5, plain.Thresholds.Gate);
+        byte[] bytes = Container(1, Config(post: "{\"gate\":0.6391}"));
+        var gated = OutlineModel.FromContainer(ModelContainer.Parse(bytes), OcrLimits.Default);
+        Assert.Equal(0.6391, gated.Thresholds.Gate);
+        byte[] bad = Container(1, Config(post: "{\"gate\":1.5}"));
+        Assert.Throws<OcrModelException>(() => OutlineModel.FromContainer(ModelContainer.Parse(bad), OcrLimits.Default));
     }
 
     [Fact]

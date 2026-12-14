@@ -8,9 +8,6 @@ internal static class OutlineTuning
 
     /// <summary>Weight of the distance from the prior when a side is moved (per share of the reach).</summary>
     public const double SnapPenalty = 0.15;
-
-    /// <summary>The least confidence of the model's own outline for it to be used at all: its decision threshold, a probability of one half.</summary>
-    public const double Gate = 0.5;
 }
 
 internal static partial class DocumentOutlineFinder
