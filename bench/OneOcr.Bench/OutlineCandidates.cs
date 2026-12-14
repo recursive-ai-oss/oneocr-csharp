@@ -40,7 +40,24 @@ internal static class OutlineCandidates
         int stride = int.Parse(o.GetValueOrDefault("stride", "1"), CultureInfo.InvariantCulture);
         int limit = int.Parse(o.GetValueOrDefault("limit", int.MaxValue.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
         int pngs = int.Parse(o.GetValueOrDefault("png", "0"), CultureInfo.InvariantCulture);
-        OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
+        // --model FILE adds the model as source "model"; --models a=FILE,b=FILE adds one source "model-a" (and "guided-a") each.
+        var models = new List<(string Name, OcrDocumentOutlineModel Model)>();
+        if (o.TryGetValue("model", out string? modelFile))
+        {
+            models.Add(("", OcrDocumentOutlineModel.Load(modelFile)));
+        }
+
+        if (o.TryGetValue("models", out string? many))
+        {
+            foreach (string part in many.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=', StringComparison.Ordinal);
+                models.Add((part[..eq], OcrDocumentOutlineModel.Load(part[(eq + 1)..])));
+            }
+        }
+
+        int threads = int.Parse(o.GetValueOrDefault("threads", "8"), CultureInfo.InvariantCulture);
+        bool guided = o.ContainsKey("guided");
 
         OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierFile) ? OcrDocumentVerifier.Load(verifierFile) : null;
         IEnumerable<Pic> pics = o.ContainsKey("folder") ? FolderPics(o["set"]) : NpyPics(o["set"], stride, limit);
@@ -49,6 +66,7 @@ internal static class OutlineCandidates
         using var pw = new StreamWriter(Path.Combine(outDir, "pics.jsonl"), false, new UTF8Encoding(false));
         int picNo = 0, cropIndex = 0, pngDone = 0, candTotal = 0;
         var batch = new List<Pic>();
+        var times = new System.Collections.Concurrent.ConcurrentDictionary<string, (double Ms, int N)>();
         foreach (Pic p in pics)
         {
             batch.Add(p);
@@ -59,6 +77,11 @@ internal static class OutlineCandidates
         }
 
         Flush();
+        foreach (var kv in times.OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"source {kv.Key}: {kv.Value.Ms / Math.Max(1, kv.Value.N):0.00} ms per call (single thread, {kv.Value.N} calls)"));
+        }
+
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{picNo} pictures, {candTotal} candidates, {cropIndex} crops ({(long)cropIndex * CropSize * CropSize / 1024 / 1024} MiB)"));
         return 0;
 
@@ -70,10 +93,10 @@ internal static class OutlineCandidates
             }
 
             var done = new (Pic, List<Cand>, double)[batch.Count];
-            Parallel.For(0, batch.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) }, i =>
+            Parallel.For(0, batch.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                List<Cand> c = Candidates(batch[i], model, verifier, k);
+                List<Cand> c = Candidates(batch[i], models, guided, verifier, k, times);
                 done[i] = (batch[i], c, sw.Elapsed.TotalMilliseconds);
             });
             foreach ((Pic pic, List<Cand> cands, double ms) in done)
@@ -106,7 +129,7 @@ internal static class OutlineCandidates
                     string worst = c.Error is { } err ? err.ToString("0.#####", CultureInfo.InvariantCulture) : "null";
                     string score = c.Score is { } sc ? sc.ToString("0.####", CultureInfo.InvariantCulture) : "null";
                     string quality = c.Quality is { } qu ? qu.ToString("0.####", CultureInfo.InvariantCulture) : "null";
-                    cw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"cand\":{ci},\"source\":\"{c.Source}\",\"corners\":{corners},\"hough_score\":{(c.Source == "hough" ? score : "null")},\"hough_quality\":{quality},\"model_conf\":{(c.Source == "model" ? score : "null")},\"worst_corner\":{worst},\"label\":{(c.Label is { } l ? (l ? "1" : "0") : "null")},\"aspect\":{c.Aspect:0.####},\"crop\":{slot},\"p\":{(c.P is { } pv ? pv.ToString("0.########", CultureInfo.InvariantCulture) : "null")}}}\n"));
+                    cw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"cand\":{ci},\"source\":\"{c.Source}\",\"corners\":{corners},\"hough_score\":{(c.Source == "hough" ? score : "null")},\"hough_quality\":{quality},\"model_conf\":{(c.Source.StartsWith("model", StringComparison.Ordinal) ? score : "null")},\"parent\":{c.Parent},\"worst_corner\":{worst},\"label\":{(c.Label is { } l ? (l ? "1" : "0") : "null")},\"aspect\":{c.Aspect:0.####},\"crop\":{slot},\"p\":{(c.P is { } pv ? pv.ToString("0.########", CultureInfo.InvariantCulture) : "null")}}}\n"));
                     candTotal++;
                 }
             }
@@ -115,32 +138,50 @@ internal static class OutlineCandidates
         }
     }
 
-    private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop, float? P);
+    private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop, float? P, int Parent);
 
-    private static List<Cand> Candidates(Pic pic, OcrDocumentOutlineModel? model, OcrDocumentVerifier? verifier, int k)
+    private static List<Cand> Candidates(Pic pic, List<(string Name, OcrDocumentOutlineModel Model)> models, bool guided, OcrDocumentVerifier? verifier, int k, System.Collections.Concurrent.ConcurrentDictionary<string, (double Ms, int N)> times)
     {
-        var list = new List<(string Source, FoundOutline Outline, double? Quality, double? Rank)>();
+        var list = new List<(string Source, FoundOutline Outline, double? Quality, double? Rank, int Parent)>();
+        void Time(string name, System.Diagnostics.Stopwatch sw) => times.AddOrUpdate(name, (sw.Elapsed.TotalMilliseconds, 1), (_, v) => (v.Ms + sw.Elapsed.TotalMilliseconds, v.N + 1));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         WorkImage? work = WorkImage.Create(pic.Image, pic.Width, pic.Height, CancellationToken.None);
         if (work is not null)
         {
             foreach (OutlineCandidate c in DocumentOutlineFinder.Candidates(work, k, CancellationToken.None))
             {
-                list.Add(("hough", c.Outline, c.Quality, c.Rank));
+                list.Add(("hough", c.Outline, c.Quality, c.Rank, -1));
             }
         }
 
-        if (model is not null)
+        Time("hough", timer);
+        foreach ((string name, OcrDocumentOutlineModel model) in models)
         {
+            timer.Restart();
             FoundOutline? learned = model.Engine.Find(pic.Image, pic.Width, pic.Height, 1, out _, CancellationToken.None);
+            string suffix = name.Length == 0 ? "" : "-" + name;
             if (learned is { } f)
             {
-                list.Add(("model", f, null, f.Confidence));
+                list.Add(("model" + suffix, f, null, f.Confidence, -1));
+            }
+
+            Time("model" + suffix, timer);
+            if (guided && learned is { } g && work is not null)
+            {
+                timer.Restart();
+                OcrPoint[] prior = [g.Corners.P0, g.Corners.P1, g.Corners.P2, g.Corners.P3];
+                if (DocumentOutlineFinder.Find(work, prior, CancellationToken.None) is { } snapped)
+                {
+                    list.Add(("guided" + suffix, snapped, null, snapped.Confidence, -1));
+                }
+
+                Time("guided" + suffix, timer);
             }
         }
 
         double diagonal = Math.Sqrt(((double)pic.Width * pic.Width) + ((double)pic.Height * pic.Height));
         var result = new List<Cand>();
-        foreach ((string source, FoundOutline outline, double? quality, double? rank) in list)
+        foreach ((string source, FoundOutline outline, double? quality, double? rank, int parent) in list)
         {
             double[] corners = [outline.Corners.P0.X, outline.Corners.P0.Y, outline.Corners.P1.X, outline.Corners.P1.Y, outline.Corners.P2.X, outline.Corners.P2.Y, outline.Corners.P3.X, outline.Corners.P3.Y];
             double? error = null;
@@ -167,7 +208,7 @@ internal static class OutlineCandidates
                 crop = null;
             }
 
-            result.Add(new Cand(source, corners, rank, quality, error, label, aspect, crop, p));
+            result.Add(new Cand(source, corners, rank, quality, error, label, aspect, crop, p, parent));
         }
 
         return result;

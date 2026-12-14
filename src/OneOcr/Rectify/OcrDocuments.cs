@@ -43,6 +43,13 @@ public sealed record OcrDocumentFindOptions
     /// </summary>
     public OcrDocumentVerifier? Verifier { get; init; }
 
+    /// <summary>
+    /// Further outline models whose outlines join the verifier's candidates (<see cref="Model"/>, or the bundled one, comes first). Each model adds its own outline and the classical
+    /// search seeded with it. Used only with a <see cref="Verifier"/>. Null or empty (the default) adds none. With several models the verifier chooses among more candidates,
+    /// so a probability threshold picked for one model (<see cref="OcrDocumentVerifier.Threshold"/>) is too low: set <see cref="VerifierThreshold"/> for the combination.
+    /// </summary>
+    public IReadOnlyList<OcrDocumentOutlineModel>? ExtraModels { get; init; }
+
     /// <summary>The verifier's probability threshold, 0 to 1, or null for the file's own (<see cref="OcrDocumentVerifier.Threshold"/>). Ignored without a <see cref="Verifier"/>.</summary>
     public double? VerifierThreshold { get; init; }
 
@@ -201,7 +208,18 @@ public static class OcrDocuments
         double minConfidence = options.MinConfidence;
         if (options.Verifier is { } verifier)
         {
-            found = OutlineSelection.FindVerified(image, width, height, options.Model?.Engine ?? OutlineSelection.Bundled(), verifier.Engine, (float)(options.VerifierThreshold ?? verifier.Threshold), cancellationToken);
+            var engines = new List<OutlineEngine>();
+            if ((options.Model?.Engine ?? OutlineSelection.Bundled()) is { } first)
+            {
+                engines.Add(first);
+            }
+
+            if (options.ExtraModels is { } extra)
+            {
+                engines.AddRange(extra.Select(m => m.Engine));
+            }
+
+            found = OutlineSelection.FindVerified(image, width, height, engines, verifier.Engine, (float)(options.VerifierThreshold ?? verifier.Threshold), cancellationToken);
             minConfidence = 0;
         }
         else

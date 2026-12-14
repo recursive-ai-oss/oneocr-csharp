@@ -613,6 +613,8 @@ internal static class RectifyEval
         bool ocr = o.ContainsKey("ocr");
         OcrDocumentOutlineModel? outlineModel = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
         OcrDocumentVerifier? synthVerifier = o.TryGetValue("verifier", out string? synthVerifierFile) ? OcrDocumentVerifier.Load(synthVerifierFile) : null;
+        OcrDocumentOutlineModel[]? synthExtra = o.TryGetValue("extra", out string? synthExtraText) ? [.. synthExtraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
+        double? synthThreshold = o.TryGetValue("vthreshold", out string? synthVt) ? double.Parse(synthVt, CultureInfo.InvariantCulture) : null;
         string font = o.GetValueOrDefault("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
         string? dump = o.GetValueOrDefault("dump");
         if (dump is not null)
@@ -675,7 +677,7 @@ internal static class RectifyEval
             }
 
             clock.Restart();
-            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, Verifier = synthVerifier });
+            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, Verifier = synthVerifier, VerifierThreshold = synthThreshold, ExtraModels = synthExtra });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
             if (c.Kind == "full")
@@ -1066,13 +1068,15 @@ internal static class RectifyEval
 
         OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelPath) ? OcrDocumentOutlineModel.Load(modelPath) : null;
         OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierPath) ? OcrDocumentVerifier.Load(verifierPath) : null;
+        // --extra a.onm,b.onm: further outline models whose candidates join the verifier's.
+        OcrDocumentOutlineModel[]? extraModels = o.TryGetValue("extra", out string? extraText) ? [.. extraText.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(f => OcrDocumentOutlineModel.Load(f))] : null;
         double? vthreshold = o.TryGetValue("vthreshold", out string? vt) ? double.Parse(vt, CultureInfo.InvariantCulture) : null;
 
         double totalMs = 0;
         foreach (OutlineEntry e in entries)
         {
             Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
-            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, Verifier = verifier, VerifierThreshold = vthreshold };
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, Verifier = verifier, VerifierThreshold = vthreshold, ExtraModels = extraModels };
             OcrDocumentQuad? q = null;
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < repeat; k++)

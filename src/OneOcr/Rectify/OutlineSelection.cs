@@ -76,7 +76,14 @@ internal static class OutlineSelection
     /// Proposes candidates (the classical search's best <see cref="VerifiedClassicalCandidates"/> and, when a model is given, its outline whatever its confidence),
     /// straightens each to the verifier's crop and scores it. Returns every scored candidate, in proposal order.
     /// </summary>
-    internal static List<VerifiedCandidate> Score(Image image, int width, int height, OutlineEngine? engine, VerifierEngine verifier, CancellationToken cancellationToken)
+    internal static List<VerifiedCandidate> Score(Image image, int width, int height, OutlineEngine? engine, VerifierEngine verifier, CancellationToken cancellationToken) =>
+        Score(image, width, height, engine is null ? [] : [engine], verifier, cancellationToken);
+
+    /// <summary>
+    /// As above with several outline models: each model's outline is proposed, and so is the classical search seeded with it (its sides moved to the nearest strong edges), so
+    /// <c>n</c> models give up to <c>2n</c> candidates beside the classical four.
+    /// </summary>
+    internal static List<VerifiedCandidate> Score(Image image, int width, int height, IReadOnlyList<OutlineEngine> engines, VerifierEngine verifier, CancellationToken cancellationToken)
     {
         var proposals = new List<(string Source, FoundOutline Outline)>();
         WorkImage? work = WorkImage.Create(image, width, height, cancellationToken);
@@ -88,9 +95,22 @@ internal static class OutlineSelection
             }
         }
 
-        if (engine is not null && engine.Find(image, width, height, Math.Min(4, Environment.ProcessorCount), out _, cancellationToken) is { } learned)
+        foreach (OutlineEngine engine in engines)
         {
+            if (engine.Find(image, width, height, Math.Min(4, Environment.ProcessorCount), out _, cancellationToken) is not { } learned)
+            {
+                continue;
+            }
+
             proposals.Add(("model", learned));
+            if (work is not null && engines.Count > 1)
+            {
+                OcrPoint[] prior = [learned.Corners.P0, learned.Corners.P1, learned.Corners.P2, learned.Corners.P3];
+                if (DocumentOutlineFinder.Find(work, prior, cancellationToken) is { } seeded)
+                {
+                    proposals.Add(("seeded", seeded));
+                }
+            }
         }
 
         var scored = new List<VerifiedCandidate>(proposals.Count);
@@ -117,10 +137,14 @@ internal static class OutlineSelection
     }
 
     /// <summary>The candidate with the highest probability if that probability reaches <paramref name="threshold"/>, else null. A tie keeps the earlier candidate. The outline's confidence is the probability.</summary>
-    public static FoundOutline? FindVerified(Image image, int width, int height, OutlineEngine? engine, VerifierEngine verifier, float threshold, CancellationToken cancellationToken)
+    public static FoundOutline? FindVerified(Image image, int width, int height, OutlineEngine? engine, VerifierEngine verifier, float threshold, CancellationToken cancellationToken) =>
+        FindVerified(image, width, height, engine is null ? [] : [engine], verifier, threshold, cancellationToken);
+
+    /// <summary>As above with several outline models.</summary>
+    public static FoundOutline? FindVerified(Image image, int width, int height, IReadOnlyList<OutlineEngine> engines, VerifierEngine verifier, float threshold, CancellationToken cancellationToken)
     {
         VerifiedCandidate? best = null;
-        foreach (VerifiedCandidate c in Score(image, width, height, engine, verifier, cancellationToken))
+        foreach (VerifiedCandidate c in Score(image, width, height, engines, verifier, cancellationToken))
         {
             if (best is null || c.Probability > best.Value.Probability)
             {
