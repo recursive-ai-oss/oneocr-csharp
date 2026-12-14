@@ -89,3 +89,14 @@ s1/s2/s5 = share within 1/2/5% of the diagonal, false = document-free pictures a
 
 Regenerate the fixtures (four real dev and dev_neg candidates, each layer's float32 output, the float64 floor <= 3.1e-6) with
 `uv run python -m export.docrank fixtures --model docrank-0.1.0.onm --config configs/docrank-v2.yaml --out testdata/parity/docrank-v1 --n 4`.
+
+## docrank 0.1.1 (configs/docrank-v3b.yaml)
+
+Same architecture, inputs and features as 0.1.0 (no runtime change; only the weights, thresholds and parity fixtures differ). Trained like 0.1.0 with
+pale and tilted pictures drawn more often (rf4 pale x3 and tilt x1.5, MIDV weight 2 and tilt x2, synthetic tilt x1.5, pale synthetic weight 2) and with the
+candidates of pictures cut by the frame edge removed from the loss (no candidate can match corners outside the frame). Step 4500, selected on the same
+dev criterion. `config.postprocess.thresholds`: fp1 0.9060, fp2 0.7730 (0.1.0: 0.9706 / 0.8089), picked on rf4 dev_neg with the fp16-rounded weights.
+On the same candidate pool: rf4 dev fp2 s1/s2/s5 37.7/52.6/63.7 (0.1.0: 38.0/52.0/64.2), fp1 37.0/51.2/61.3 (35.8/48.2/57.8), false 8 / 4 as before.
+The parity fixtures in `testdata/parity/docrank-v1` were regenerated for these weights.
+Regenerate: `uv run python -m export.docrank fixtures --model docrank-0.1.1.onm --config configs/docrank-v3b.yaml --out testdata/parity/docrank-v1 --n 4`.
+Slice analysis tools: `train.docrank_slices` (pale / tilt / hidden groups, candidate recall next to the choice), `train.docrank_recall`, `train.docrank_compare`.

@@ -1,0 +1,49 @@
+# Document outline network, ninth run: the wide network of the eighth run fine-tuned for pale paper on pale surfaces and for tilted documents.
+# Starts from the eighth run's best weights (our own checkpoint); pale synthetic scenes (two generator seeds) are drawn at 30% of each batch and
+# real pale photos five times as often. Data: python -m gen.outline_scene make (OUTLINE_PALE=1, real backgrounds from the no-document photos).
+run_dir: ${ONEOCR_HOME}/runs/outline/v9
+init_from: ${ONEOCR_HOME}/runs/outline/v8/best.pt
+train_data: ${ONEOCR_HOME}/data/outline/train-h1
+extra_data:
+  - ${ONEOCR_HOME}/data/outline/train-h2
+  - ${ONEOCR_HOME}/data/outline/train-a
+  - ${ONEOCR_HOME}/data/outline/train-b
+real_data:
+  - ${ONEOCR_HOME}/data/outline/smartdoc/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/rf4/train
+  - ${ONEOCR_HOME}/data/outline/rf4/train
+  - ${ONEOCR_HOME}/data/outline/rf4/train_neg
+  - ${ONEOCR_HOME}/data/outline/ai-neg/train
+real_share: 0.45
+pale_synth_share: 0.3
+pale_synth:
+  - ${ONEOCR_HOME}/data/outline/train-pale
+  - ${ONEOCR_HOME}/data/outline/train-pale2
+pale_boost: 5
+extra_val:
+  real_dev: ${ONEOCR_HOME}/data/outline/smartdoc/dev
+  rf_negdev: ${ONEOCR_HOME}/data/outline/rf4/dev_neg
+  rf_dev: ${ONEOCR_HOME}/data/outline/rf4/dev
+  midv_dev: ${ONEOCR_HOME}/data/outline/midv/dev
+  ai_negatives: ${ONEOCR_HOME}/data/outline/ai-neg/val
+  plain_val: ${ONEOCR_HOME}/data/outline/val
+  sleeve: ${ONEOCR_HOME}/data/outline/sleeve
+  pale_synth_val: ${ONEOCR_HOME}/data/outline/val-pale
+extra_limit: 400
+real_weight: 0.6
+val_data: ${ONEOCR_HOME}/data/outline/val-hard
+seed: 19
+steps: 10000
+batch: 128
+lr: 0.001
+weight_decay: 0.0001
+warmup: 300
+eval_every: 1000
+ckpt_every: 1000
+model:
+  widths: [32, 64, 128, 256]
+  fpn: 96
+  head: 64

@@ -26,7 +26,7 @@ import torch.nn.functional as F
 import yaml
 
 from models.docrank import DEFAULT_CONFIG, DocRank
-from train.docrank_data import MAX_C, RankSet, ceiling, evaluate
+from train.docrank_data import MAX_C, RankSet, ceiling, evaluate, is_pale_meta, tilt_deg
 from train.run import lr_at, run_manifest
 
 BASE = Path(__file__).resolve().parents[1]
@@ -73,7 +73,16 @@ class Pool:
             pt, it = e.get("pos_tol", 0.02), e.get("ignore_tol", e.get("pos_tol", 0.02))
             worst.append(cs.worst)
             lab.append((cs.worst <= pt).astype(np.int64))
-            mask.append(((cs.worst <= pt) | (cs.worst > it)).astype(np.float32))
+            m_ = ((cs.worst <= pt) | (cs.worst > it)).astype(np.float32)
+            if e.get("ignore_outside"):
+                # a document cut by the picture edge has corners outside the frame that no candidate can match; such pictures teach nothing about
+                # the candidates that follow the visible part, so their candidates leave the loss instead of all counting as wrong
+                for j in range(len(cs)):
+                    info = cs.pics[int(cs.pic[j])]
+                    t_ = np.array(info["truth"]).reshape(4, 2) if info["truth"] is not None else None
+                    if t_ is not None and ((t_[:, 0] < -1) | (t_[:, 0] > info["width"] + 1) | (t_[:, 1] < -1) | (t_[:, 1] > info["height"] + 1)).any() and cs.worst[j] > pt:
+                        m_[j] = 0.0
+            mask.append(m_)
             taus.append(np.full(len(cs), e.get("tau", 0.01), np.float32))
             by_pic: dict[int, list[int]] = {}
             for j in range(len(cs)):
@@ -83,12 +92,22 @@ class Pool:
                 s = cs.pics[p]["source"]
                 count[s] = count.get(s, 0) + 1
             wsum = sum(v ** (1 - alpha) for v in count.values())
+            meta = []
+            if e.get("meta"):  # the picture set's own flags (ids index into it), for the pale and tilt boosts below
+                mp = Path(os.path.expandvars(e["meta"])) / "meta.jsonl"
+                meta = [json.loads(line) for line in mp.read_text().splitlines()]
             for p, v in by_pic.items():
                 row = (v + [-1] * MAX_C)[:MAX_C]
                 slots.append(row)
                 # picture weight: the set's weight spread over its sources by count^(1-alpha), then evenly inside a source
                 s = cs.pics[p]["source"]
-                pw.append(e.get("weight", 1.0) * (count[s] ** (1 - alpha) / wsum) / count[s])
+                boost = 1.0
+                info = cs.pics[p]
+                if info["truth"] is not None and e.get("tilt_boost") and tilt_deg(info["truth"]) > 10:
+                    boost *= e["tilt_boost"]
+                if e.get("pale_boost") and meta and is_pale_meta(meta[int(info["id"])]):
+                    boost *= e["pale_boost"]
+                pw.append(boost * e.get("weight", 1.0) * (count[s] ** (1 - alpha) / wsum) / count[s])
             base += len(cs)
             print(f"{cs.name}: {len(by_pic)} pictures, {len(cs)} candidates, {int((cs.worst <= pt).sum())} correct", flush=True)
         self.crops = torch.cat(crops).to(device) if use_crops else None

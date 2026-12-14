@@ -20,6 +20,22 @@ FAMILY = {"hough": 0, "model": 1, "guided": 2}
 MAX_C = 12
 
 
+def tilt_deg(q: list[float]) -> float:
+    """How far a quad's edges lean off the picture axes, mean over the four sides (0..45 degrees)."""
+    pts = np.array(q).reshape(4, 2)
+    out = []
+    for k in range(4):
+        d = pts[(k + 1) % 4] - pts[k]
+        a = math.degrees(math.atan2(d[1], d[0])) % 90.0
+        out.append(min(a, 90.0 - a))
+    return float(np.mean(out))
+
+
+def is_pale_meta(m: dict) -> bool:
+    """Pale paper on a pale surface, from the generator's or the loader's own flag."""
+    return bool(m.get("pale")) or float(m.get("pale_bg", 0) or 0) >= 0.8
+
+
 def pair_dist(a: np.ndarray, b: np.ndarray, diag: float) -> float:
     """Worst corner distance as a share of the picture diagonal, best of the four cyclic corner orders (both quads clockwise)."""
     a, b = a.reshape(4, 2), b.reshape(4, 2)

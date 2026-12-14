@@ -222,6 +222,9 @@ def main() -> None:
         opt.load_state_dict(st["opt"])
         step, best = st["step"], st["best"]
         print("resumed at step", step)
+    elif cfg.get("init_from"):  # a fine-tune of one of our own earlier outline checkpoints: weights only, fresh optimiser and schedule
+        model.load_state_dict(torch.load(path(cfg["init_from"]), map_location=dev, weights_only=False)["model"])
+        print("initialised from", cfg["init_from"])
     print(f"params {count_params(model)} (fp16 {2 * count_params(model) / 1e6:.2f} MB), {count_macs(model) / 1e6:.1f} MMACs at {model.cfg['canvas']}")
     if a.eval_only:
         print(json.dumps({"val": evaluate(model, val, dev), **{k: evaluate(model, v, dev) for k, v in extra_val.items()}}, indent=1))
