@@ -598,6 +598,7 @@ internal static class RectifyEval
             "scan" => Scan(o),
             "outline" => OutlineRun(o),
             "tpl" => TemplateReal(o),
+            "cands" => OutlineCandidates.Run(o),
             _ => 2,
         };
     }
