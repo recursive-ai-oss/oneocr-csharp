@@ -75,6 +75,16 @@ The finder reports `OcrDocumentQuad.Confidence` from this value; the caller's `M
 
 A picture that is already a full-frame document (the outline would cover the whole picture) gives no outline, as before.
 
+## Pale-sheet candidates
+
+A sheet of pale paper on a pale surface steps by only a few levels across its border: below the edge threshold and the side scoring of the classical search, and the print inside the sheet out-votes its silhouette in the line vote. `DocumentOutlineFinder.PaleCandidates` runs the classical candidate search (`Candidates`: Hough lines, convex quadrilaterals, side scoring, refit) again on two re-expressions of the working picture and returns the distinct outlines (a corner pair more than 3% of the diagonal apart), at most four from each pass:
+
+1. Both passes first convert R, G, B to luma `0.299 R + 0.587 G + 0.114 B` and two opponent channels `128 + R - G` and `128 + (R + G) / 2 - B` (float, evaluated in that order), then smooth each channel with a box filter of half-width 2 applied twice (separable, border pixels repeated, running sums in double, divided by `2r + 1`, rounded to float).
+2. Pass 1 equalises each channel's histogram: 256 bins over the value truncated to 0..255, `table[i] = 255 (cdf(i) - count(first occupied bin)) / (n - count(first occupied bin))` (0 below the first occupied bin), interpolated linearly between bins.
+3. Pass 2 normalises each channel by its local contrast: `128 + 64 (x - mean) / (sqrt(variance) + 3)` clamped to 0..255, where mean and variance are box filters of half-width 16 (variance of `x - mean`).
+
+The three channels take the place of R, G and B in the edge, line and scoring steps unchanged; the quality and rank of these candidates refer to the re-expressed picture, so they are comparable to each other, not to those of the plain search. Only float and double arithmetic without fused multiply-add and a fixed summation order is used, so the candidates are identical on every platform and degree. The source is a candidate generator for the ranker (it adds candidates, never removes any); no public option selects it.
+
 ## Tolerances
 
 Per-layer PyTorch parity as for the detector (`numerics.md`): the C# fp32 error against a float64 reference stays within 2x PyTorch's own fp32 error plus an absolute floor of `8e-6` (and a relative term of `1e-5`). On the exported model (candidate b, all four kernel paths, identical bits) the largest difference from PyTorch is between 1.06 and 1.84 times PyTorch's own recorded fp32 error for every layer except `present` (5.7e-6 against a 1.0e-6 recorded error: a single logit, inside the allowance). Corner extraction is deterministic code, tested bit-equal across paths and degrees, and against the reference implementation on the exported maps.

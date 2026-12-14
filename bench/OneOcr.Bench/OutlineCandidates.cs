@@ -33,6 +33,9 @@ internal static class OutlineCandidates
     /// <summary>Margin of the second, wider crop (same size, more surroundings) written to crops-wide.u8.</summary>
     public const double WideMargin = 0.6;
 
+    // --pale N adds the pale-sheet search (source "pale"): at most N candidates from each of its two passes.
+    private static int PaleCount;
+
     private sealed record Pic(string Id, Image Image, int Width, int Height, double[]? Truth, string Source, string Kind);
 
     public static int Run(Dictionary<string, string> o)
@@ -63,6 +66,7 @@ internal static class OutlineCandidates
         OcrDocumentRanker? ranker = o.TryGetValue("ranker", out string? rankerFile) ? OcrDocumentRanker.Load(rankerFile) : null;
         int threads = int.Parse(o.GetValueOrDefault("threads", "8"), CultureInfo.InvariantCulture);
         bool guided = o.ContainsKey("guided");
+        PaleCount = int.Parse(o.GetValueOrDefault("pale", "0"), CultureInfo.InvariantCulture);
 
         OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierFile) ? OcrDocumentVerifier.Load(verifierFile) : null;
         IEnumerable<Pic> pics = o.ContainsKey("folder") ? FolderPics(o["set"]) : NpyPics(o["set"], stride, limit);
@@ -183,6 +187,17 @@ internal static class OutlineCandidates
         }
 
         Time("hough", timer);
+        if (work is not null && PaleCount > 0)
+        {
+            timer.Restart();
+            foreach (OutlineCandidate c in DocumentOutlineFinder.PaleCandidates(work, PaleCount, CancellationToken.None))
+            {
+                list.Add(("pale", c.Outline, c.Quality, c.Rank, -1));
+            }
+
+            Time("pale", timer);
+        }
+
         foreach ((string name, OcrDocumentOutlineModel model) in models)
         {
             timer.Restart();
