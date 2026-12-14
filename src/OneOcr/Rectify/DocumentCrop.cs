@@ -24,7 +24,11 @@ internal static class DocumentCrop
         Make(image, width, height, outline, null, cancellationToken, out aspect);
 
     /// <summary>As above; <paramref name="source"/> holds the picture's pixels when the caller has them already (several candidates of one picture share one copy), else null.</summary>
-    public static byte[]? Make(Image image, int width, int height, FoundOutline outline, Rgb24[]? source, CancellationToken cancellationToken, out double aspect)
+    public static byte[]? Make(Image image, int width, int height, FoundOutline outline, Rgb24[]? source, CancellationToken cancellationToken, out double aspect) =>
+        Make(image, width, height, outline, source, Margin, cancellationToken, out aspect);
+
+    /// <summary>As above with the margin given as a share of the quad's width and height (0.15 is the verifier's; a ranker also reads a wider one for context).</summary>
+    public static byte[]? Make(Image image, int width, int height, FoundOutline outline, Rgb24[]? source, double margin, CancellationToken cancellationToken, out double aspect)
     {
         aspect = 0;
         OcrDocumentQuad? quad = DocumentGeometry.Create(outline.Corners, outline.Confidence, width, height, null, OcrLimits.Default, scaleToLimit: true, out _);
@@ -35,8 +39,8 @@ internal static class DocumentCrop
 
         aspect = quad.AspectRatio;
         double w = quad.Width, h = quad.Height;
-        OcrPoint a = quad.ToImage(new OcrPoint(-Margin * w, -Margin * h)), b = quad.ToImage(new OcrPoint(w + (Margin * w), -Margin * h));
-        OcrPoint c = quad.ToImage(new OcrPoint(w + (Margin * w), h + (Margin * h))), d = quad.ToImage(new OcrPoint(-Margin * w, h + (Margin * h)));
+        OcrPoint a = quad.ToImage(new OcrPoint(-margin * w, -margin * h)), b = quad.ToImage(new OcrPoint(w + (margin * w), -margin * h));
+        OcrPoint c = quad.ToImage(new OcrPoint(w + (margin * w), h + (margin * h))), d = quad.ToImage(new OcrPoint(-margin * w, h + (margin * h)));
         OcrDocumentQuad? wide = DocumentGeometry.Create(new OcrQuad(a, b, c, d), 1, width, height, quad.AspectRatio, WarpLimits, scaleToLimit: true, out _);
         if (wide is null)
         {
