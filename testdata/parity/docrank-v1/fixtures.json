@@ -1,0 +1,655 @@
+{
+ "architecture": "docrank-v1",
+ "model": "model.onm",
+ "model_sha256": "206ff820406c97ada1261ead6397fd17d7d09311d5f9b4bf6ae105f6fde103d0",
+ "dtype": "float32 little-endian, row-major",
+ "crops_bytes": "2 x 96 x 96 uint8 gray (15% margin, then 60% margin)",
+ "strips_bytes": "4 x 24 x 96 uint8 gray",
+ "feature_vector": 35,
+ "fp32_vs_fp64_floor_max_abs": {
+  "strip.0": 6.485643098130822e-07,
+  "strip.1": 3.0645674939933087e-06,
+  "strip.2": 9.559503624245735e-07,
+  "strip.3": 1.0593861232699453e-06,
+  "strips": 6.686260922705856e-07,
+  "conv.0": 1.0912699508480728e-06,
+  "conv.1": 1.5928545291643559e-06,
+  "conv.2": 1.3285690583231258e-06,
+  "conv.3": 1.117473071410302e-06,
+  "conv.4": 2.521913883724025e-06,
+  "conv.5": 9.397658786713947e-07,
+  "mean": 9.397658786713947e-07,
+  "fc1": 9.116027822608785e-07,
+  "logits": 1.1565362002530222e-06
+ },
+ "candidates": [
+  {
+   "id": "rf4-dev-c971",
+   "set": "rf4-dev",
+   "crops": "data/rf4-dev-c971.crops.u8",
+   "strips": "data/rf4-dev-c971.strips.u8",
+   "layers": [
+    {
+     "name": "features",
+     "shape": [
+      35
+     ],
+     "file": "data/rf4-dev-c971.features.f32",
+     "sha256": "a84bfe37c3f3a02a38ac4481468c215dd8393624ccdf263e39863747e1651729"
+    },
+    {
+     "name": "strip.0",
+     "shape": [
+      4,
+      16,
+      12,
+      48
+     ],
+     "file": "data/rf4-dev-c971.strip.0.f32",
+     "sha256": "8c12cb4ed94cf55ecd987689b9186314b702a60796a001eb860d779932d59946"
+    },
+    {
+     "name": "strip.1",
+     "shape": [
+      4,
+      32,
+      6,
+      24
+     ],
+     "file": "data/rf4-dev-c971.strip.1.f32",
+     "sha256": "bd60e919e76ef717417f6a9ed409e57ebbc03bd8410f80ef7af0b435f37dcfcf"
+    },
+    {
+     "name": "strip.2",
+     "shape": [
+      4,
+      64,
+      3,
+      12
+     ],
+     "file": "data/rf4-dev-c971.strip.2.f32",
+     "sha256": "8f1903360b716814b8c74a913b02bfdcefbdd8feb666e64c9fa22824fa76e89a"
+    },
+    {
+     "name": "strip.3",
+     "shape": [
+      4,
+      96,
+      1,
+      10
+     ],
+     "file": "data/rf4-dev-c971.strip.3.f32",
+     "sha256": "28c2088660c27fdf9e9152e8964633843681b95a3795f542b300f6d60b260bb2"
+    },
+    {
+     "name": "strips",
+     "shape": [
+      384
+     ],
+     "file": "data/rf4-dev-c971.strips.f32",
+     "sha256": "7d97884b75c18d745f7965bf8d40ccba825b150c9eef1692f313e80eb30cc30c"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev-c971.conv.0.f32",
+     "sha256": "80047b9f1e5670121a0b67a96c4494478311ca5cf8cde05c16f2027ce3b3de67"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev-c971.conv.1.f32",
+     "sha256": "d696ffa8e2cbdea99f783257e1f55a6aa9578ff95f74b51e1d92aadc495ab3fc"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev-c971.conv.2.f32",
+     "sha256": "409f57dfb72fa17d67d061dfbd287a30db1fa78303cd9817a90a57e065e6bf15"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev-c971.conv.3.f32",
+     "sha256": "eb5e110f30db98d59d697e6d09f0c2382fe3a4f79715050753627b92466e25bf"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev-c971.conv.4.f32",
+     "sha256": "582b1cf0471a9e0d37bc5c7f7c5f5bcc92eccab1c2b2a430a19c7752d477e3a4"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev-c971.conv.5.f32",
+     "sha256": "dbe21a84107e0c1a6a8d6bac51324df5babe32a805b5179138ec77a4de3d3fb1"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev-c971.mean.f32",
+     "sha256": "dbe21a84107e0c1a6a8d6bac51324df5babe32a805b5179138ec77a4de3d3fb1"
+    },
+    {
+     "name": "fc1",
+     "shape": [
+      64
+     ],
+     "file": "data/rf4-dev-c971.fc1.f32",
+     "sha256": "bd11e583a7e06b160d5946c332004b77d5351fba496b427ecfc0b1ab3886bf3b"
+    },
+    {
+     "name": "logits",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev-c971.logits.f32",
+     "sha256": "f6b6634b3ce190499067f25a3d3e1d6d3ba1306460da4f453fe09ea22c5991f0"
+    }
+   ],
+   "probabilities": [
+    0.00222798902541399,
+    0.9977720379829407
+   ],
+   "correct": true
+  },
+  {
+   "id": "rf4-dev-c1066",
+   "set": "rf4-dev",
+   "crops": "data/rf4-dev-c1066.crops.u8",
+   "strips": "data/rf4-dev-c1066.strips.u8",
+   "layers": [
+    {
+     "name": "features",
+     "shape": [
+      35
+     ],
+     "file": "data/rf4-dev-c1066.features.f32",
+     "sha256": "f9ecc4d6973a51649fe9fb108cdd048c04ffd2ae7e35c7ae777c865d8946cb60"
+    },
+    {
+     "name": "strip.0",
+     "shape": [
+      4,
+      16,
+      12,
+      48
+     ],
+     "file": "data/rf4-dev-c1066.strip.0.f32",
+     "sha256": "128d9cf2e1030a68063554652751f5fe15aaed19fe8e7b2a507896643f73692f"
+    },
+    {
+     "name": "strip.1",
+     "shape": [
+      4,
+      32,
+      6,
+      24
+     ],
+     "file": "data/rf4-dev-c1066.strip.1.f32",
+     "sha256": "b8fae3e31c79f68ef43f6c9de529f0028a3a7464716f3a57d44cd0cc5f4bc4f4"
+    },
+    {
+     "name": "strip.2",
+     "shape": [
+      4,
+      64,
+      3,
+      12
+     ],
+     "file": "data/rf4-dev-c1066.strip.2.f32",
+     "sha256": "d2d53051a918cf2fcfbac877f7e137f62581d7f446393b330dd8284b08564740"
+    },
+    {
+     "name": "strip.3",
+     "shape": [
+      4,
+      96,
+      1,
+      10
+     ],
+     "file": "data/rf4-dev-c1066.strip.3.f32",
+     "sha256": "16c2bdb19b4ea718581e5fd8f46291bdf13f29a1af8b2e43f90733e22868647d"
+    },
+    {
+     "name": "strips",
+     "shape": [
+      384
+     ],
+     "file": "data/rf4-dev-c1066.strips.f32",
+     "sha256": "5b2a21e34cdd67ccfdc88c099e5c72441067e07060ebf40dc69307235d8efded"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev-c1066.conv.0.f32",
+     "sha256": "d7ec753dec5a9600a86a83dde19aa339873b4f49153b86be28afa7b42589b7c0"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev-c1066.conv.1.f32",
+     "sha256": "0747a696216240d3079b017ef11177a4e25d261fce54f8411820b4f6625e33c0"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev-c1066.conv.2.f32",
+     "sha256": "82f9f610d39668819eb3b8808c2adce2b625abaac678452e2b9746da3a3b401d"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev-c1066.conv.3.f32",
+     "sha256": "e3f3bd06c27adf517572b1dd1d43e31b63a9a76fa3f8e18e59c5ed30c3e4cb52"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev-c1066.conv.4.f32",
+     "sha256": "145ab29d0cf7082c3f0c99b878d35f4a5086baa8f569fd19658972e8688c1d9f"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev-c1066.conv.5.f32",
+     "sha256": "9ad9b37c188e8219f59f586f0fbf09d56a1a5ad81af96e6c20f9273194324a4c"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev-c1066.mean.f32",
+     "sha256": "9ad9b37c188e8219f59f586f0fbf09d56a1a5ad81af96e6c20f9273194324a4c"
+    },
+    {
+     "name": "fc1",
+     "shape": [
+      64
+     ],
+     "file": "data/rf4-dev-c1066.fc1.f32",
+     "sha256": "0999224e768a62035e62bb17c9f78adb6d5bcebe6afc8efc635cdc95915feec1"
+    },
+    {
+     "name": "logits",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev-c1066.logits.f32",
+     "sha256": "6e45c0b9af87d4a751642ffb88f4e5596a77a5f06ec4b682e8a8cfda12f6051b"
+    }
+   ],
+   "probabilities": [
+    0.5648744106292725,
+    0.43512558937072754
+   ],
+   "correct": false
+  },
+  {
+   "id": "rf4-dev_neg-c1287",
+   "set": "rf4-dev_neg",
+   "crops": "data/rf4-dev_neg-c1287.crops.u8",
+   "strips": "data/rf4-dev_neg-c1287.strips.u8",
+   "layers": [
+    {
+     "name": "features",
+     "shape": [
+      35
+     ],
+     "file": "data/rf4-dev_neg-c1287.features.f32",
+     "sha256": "5537ae98761b1f6e4221ddd8fc81a4c9076a498388fff85c0bd75ce39770e62f"
+    },
+    {
+     "name": "strip.0",
+     "shape": [
+      4,
+      16,
+      12,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c1287.strip.0.f32",
+     "sha256": "b7c1f6851899187301301ecbee279e4fc2622bbde01e65a930b96cacdf778b5f"
+    },
+    {
+     "name": "strip.1",
+     "shape": [
+      4,
+      32,
+      6,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c1287.strip.1.f32",
+     "sha256": "b53f77c3850ed189332f19ce322a146beb481b07b664255dac7626531070f99c"
+    },
+    {
+     "name": "strip.2",
+     "shape": [
+      4,
+      64,
+      3,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c1287.strip.2.f32",
+     "sha256": "51bd480a92400dd104a040a11e9c8e247b04aef88e32ad6bd31646116c2e19f5"
+    },
+    {
+     "name": "strip.3",
+     "shape": [
+      4,
+      96,
+      1,
+      10
+     ],
+     "file": "data/rf4-dev_neg-c1287.strip.3.f32",
+     "sha256": "b466400fc6e344f64d713ad1053dbe76cc80eb413345c654f0dc49f3d8f0d2b7"
+    },
+    {
+     "name": "strips",
+     "shape": [
+      384
+     ],
+     "file": "data/rf4-dev_neg-c1287.strips.f32",
+     "sha256": "b6ea83d56c0491e107970670d3c042fcf3fb3883208a3bd1d2f78c515f9f8f1a"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c1287.conv.0.f32",
+     "sha256": "55fb3d5b178ea62a011b92ad652be10835991f837d1c4e22e3d0678416f0ae44"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c1287.conv.1.f32",
+     "sha256": "c72569c24067be22ef94bd26213dac45bb7d87640205fe1637b7bfe8712b6d45"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c1287.conv.2.f32",
+     "sha256": "45dc5232d408baf17f2b2bda7c00167d222ed31b5994b757d160b5cca635e5bb"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev_neg-c1287.conv.3.f32",
+     "sha256": "e3a843a4efb9734a488befb2637b06428ee30edadba089119a8d9778b957d996"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev_neg-c1287.conv.4.f32",
+     "sha256": "3c25dde246624ca36635f7ccdd13e93861cca06cf97724f3a21bd64d56a4f0c2"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev_neg-c1287.conv.5.f32",
+     "sha256": "09ccb2eab0ea370fdddc94769ba08f9da56b19f69cec1dcb8ddd15bdce2ea556"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev_neg-c1287.mean.f32",
+     "sha256": "09ccb2eab0ea370fdddc94769ba08f9da56b19f69cec1dcb8ddd15bdce2ea556"
+    },
+    {
+     "name": "fc1",
+     "shape": [
+      64
+     ],
+     "file": "data/rf4-dev_neg-c1287.fc1.f32",
+     "sha256": "735c6fc9d4af13f9135b319f8a7607da47d236ad84adfba96261b8872387959a"
+    },
+    {
+     "name": "logits",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev_neg-c1287.logits.f32",
+     "sha256": "04283f96c8ba38df616150620778082ad1170168c4f0c0fb2ded07bb08034405"
+    }
+   ],
+   "probabilities": [
+    1.0,
+    1.7820233136345287e-11
+   ],
+   "correct": false
+  },
+  {
+   "id": "rf4-dev_neg-c806",
+   "set": "rf4-dev_neg",
+   "crops": "data/rf4-dev_neg-c806.crops.u8",
+   "strips": "data/rf4-dev_neg-c806.strips.u8",
+   "layers": [
+    {
+     "name": "features",
+     "shape": [
+      35
+     ],
+     "file": "data/rf4-dev_neg-c806.features.f32",
+     "sha256": "2fc50c8897080a5a845941129c4a903c7f14b09b0f81bf203d3fda6a0479a4c5"
+    },
+    {
+     "name": "strip.0",
+     "shape": [
+      4,
+      16,
+      12,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c806.strip.0.f32",
+     "sha256": "9f210d413ae30f85e42fb215731df3ac9f4d5120b4691496abd0903e19bca099"
+    },
+    {
+     "name": "strip.1",
+     "shape": [
+      4,
+      32,
+      6,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c806.strip.1.f32",
+     "sha256": "04b811d9c0e347765ee117b22bb7e31fccf8a7613487edb3522835ad9ab08435"
+    },
+    {
+     "name": "strip.2",
+     "shape": [
+      4,
+      64,
+      3,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c806.strip.2.f32",
+     "sha256": "2dbd6f2644ed68902147081d1206be98f9f4e6d88f49912c0230a742aec87696"
+    },
+    {
+     "name": "strip.3",
+     "shape": [
+      4,
+      96,
+      1,
+      10
+     ],
+     "file": "data/rf4-dev_neg-c806.strip.3.f32",
+     "sha256": "c958e2476d1ae4d63cec38ee247fc0adf302a241337a5ca9b8c14d3a253731b0"
+    },
+    {
+     "name": "strips",
+     "shape": [
+      384
+     ],
+     "file": "data/rf4-dev_neg-c806.strips.f32",
+     "sha256": "868f6eb4f18bb7710d2806176328b8d2c1b1dc227d827fa73b18eb700facb42a"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c806.conv.0.f32",
+     "sha256": "3870d4b627570c64ce186b5fd2959c7c92060a74dd46b13c9aeca86b6acac4d0"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c806.conv.1.f32",
+     "sha256": "4f49e471828fde9262d03c36426b7faa015635e4136bd59793a078b80b67a1fb"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c806.conv.2.f32",
+     "sha256": "94ef2f65511cbb9932ed88e5d845655a5800fcc0c61a41f34563cd4bcedb0e7b"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev_neg-c806.conv.3.f32",
+     "sha256": "19ac575c8fc9b358b853a542faee540c40bad77396f0f8870f7492c7b5fffb4e"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev_neg-c806.conv.4.f32",
+     "sha256": "b6b0e9e3898b4452a57f6a5292db344969725c4d47da7c12f7a5697943df9639"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev_neg-c806.conv.5.f32",
+     "sha256": "e13a60e19a237ed90460208c9e4b46aa3b4e7ff5fc75ed0cd59a2e1e9ce1989f"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev_neg-c806.mean.f32",
+     "sha256": "e13a60e19a237ed90460208c9e4b46aa3b4e7ff5fc75ed0cd59a2e1e9ce1989f"
+    },
+    {
+     "name": "fc1",
+     "shape": [
+      64
+     ],
+     "file": "data/rf4-dev_neg-c806.fc1.f32",
+     "sha256": "4d247cdddc2e9894027c7852fb3ca1183b8b20e13a6510d8d9c9ba5e40745f9b"
+    },
+    {
+     "name": "logits",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev_neg-c806.logits.f32",
+     "sha256": "4d14286c0fac204f9e7e23a1031b8b328fff1660c2d8a41a6af914f80cc21b4a"
+    }
+   ],
+   "probabilities": [
+    0.011358185671269894,
+    0.9886417984962463
+   ],
+   "correct": false
+  }
+ ]
+}
