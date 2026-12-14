@@ -133,7 +133,7 @@ internal static class MsRun
             string outDir = Path.Combine(outRoot, set);
             Directory.CreateDirectory(outDir);
             var times = new List<(string Id, double Ms)>();
-            foreach (string path in Directory.GetFiles(pagesDir).Where(static f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).Take(limit))
+            foreach (string path in Directory.GetFiles(pagesDir).Where(static f => IsPage(f)).Order(StringComparer.Ordinal).Take(limit))
             {
                 string id = Path.GetFileNameWithoutExtension(path);
                 if (resume && File.Exists(Path.Combine(outDir, id + ".json")))
@@ -360,6 +360,11 @@ internal static class MsRun
         Console.WriteLine($"{set}: {done} lines on {pageNo} pages");
         return 0;
     }
+
+    // Every page format the evaluation sets use (the financial fax sets are TIFF); a page skipped here would score as empty output.
+    private static bool IsPage(string file) =>
+        file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+        || file.EndsWith(".tif", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".tiff", StringComparison.OrdinalIgnoreCase);
 
     // The language of each set, from the evaluation root's manifest.json when it has one, else from the set's name (ms-<language>-<category>).
     private static Dictionary<string, string> ReadLanguages(string root)
