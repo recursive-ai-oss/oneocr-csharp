@@ -29,8 +29,10 @@ for t, names in FIELDS.items():
     regions = {r["region_attributes"]["field_name"]: r for r in by_file[0]["regions"]}
     fields = []
     for n in names:
-        s = regions[n]["shape_attributes"]
-        fields.append({"name": n, "box": [round(s["x"] / w, 4), round(s["y"] / h, 4), round((s["x"] + s["width"]) / w, 4), round((s["y"] + s["height"]) / h, 4)], "singleLine": True, "margin": 0.5})
+        s = dict(regions[n]["shape_attributes"])
+        # the box of document 00 is as wide as its own value; the template takes the widest box of that field over all documents of the type
+        s["width"] = max(next(r for r in v["regions"] if r["region_attributes"]["field_name"] == n)["shape_attributes"]["width"] for v in by_file.values())
+        fields.append({"name": n, "box": [round(s["x"] / w, 4), round(s["y"] / h, 4), round((s["x"] + s["width"]) / w, 4), round((s["y"] + s["height"]) / h, 4)], "margin": 0.5})
     templates.append({"type": t, "name": "front", "aspectRatio": round(w / h, 4), "anchors": [{"text": a, "box": b} for a, b in ANCHORS[t]], "fields": fields})
     for rec in index:
         if rec["id"].startswith(f"midv_{t}_") and rec["corners"]:
