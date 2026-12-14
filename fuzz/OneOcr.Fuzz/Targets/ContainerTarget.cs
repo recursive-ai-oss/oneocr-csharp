@@ -54,6 +54,12 @@ internal static class ContainerTarget
                 return;
             }
 
+            if (container.Architecture == ModelContainer.DocVerifyArchitecture)
+            {
+                RunVerifier(container);
+                return;
+            }
+
             LineRecognizer recognizer = LineRecognizer.FromContainer(container, Limits);
             Built++;
             int width = 24;
@@ -74,6 +80,19 @@ internal static class ContainerTarget
         }
     }
 
+    private static void RunVerifier(ModelContainer container)
+    {
+        VerifierEngine engine = VerifierEngine.FromContainer(container, Limits);
+        Built++;
+        var crop = new byte[DocumentCrop.Size * DocumentCrop.Size];
+        for (int i = 0; i < crop.Length; i++)
+        {
+            crop[i] = (byte)((i * 37) & 255);
+        }
+
+        _ = engine.Probability(crop, 1.5, 1, System.Threading.CancellationToken.None);
+    }
+
     private static void RunOutline(ModelContainer container)
     {
         OutlineModel model = OutlineModel.FromContainer(container, Limits);
@@ -86,7 +105,7 @@ internal static class ContainerTarget
 
         OutlineMaps maps = OutlineForward.Run(
             model, Dispatch.Best, 1, new BufferPool<float>(1 << 20, sizeof(float)), pixels, Limits, null, System.Threading.CancellationToken.None);
-        _ = OutlineExtract.Run(maps, model.Canvas, new OutlineThresholds(0.2, 0.05, 0.01, 0.001));
+        _ = OutlineExtract.Run(maps, model.Canvas, new OutlineThresholds(0.2, 0.05, 0.01, 0.001, 0.5));
     }
 
     private static void RunDetector(ModelContainer container)

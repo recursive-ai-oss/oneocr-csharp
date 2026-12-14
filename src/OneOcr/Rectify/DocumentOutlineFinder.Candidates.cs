@@ -66,7 +66,11 @@ internal static partial class DocumentOutlineFinder
 
         // Best first; ties keep the search order, so the list is the same on every run.
         var order = Enumerable.Range(0, all.Count).OrderByDescending(i => all[i].Rank).ThenBy(i => i).ToArray();
+        // Suppression runs on the quadrilaterals as the lines make them (cheap); only the ones that survive are refitted, and a refitted outline
+        // that lands on an earlier one is dropped.
         var kept = new List<(FoundOutline Outline, double Quality, double Rank)>();
+        var seen = new List<FoundOutline>();
+        double distance = 0.03 * diagonal * work.Factor;
         foreach (int i in order)
         {
             if (kept.Count >= count)
@@ -75,11 +79,18 @@ internal static partial class DocumentOutlineFinder
             }
 
             (double rank, Quad q) = all[i];
+            FoundOutline raw = Order(q, work.Factor, q.Quality);
+            if (seen.Any(k => Near(k, raw, distance)))
+            {
+                continue;
+            }
+
+            seen.Add(raw);
             Quad refined = Refine(edges, lines, q, w, h);
             double refinedQuality = Score(work, refined, 0);
             Quad chosen = refinedQuality >= q.Quality - 0.02 ? refined : q;
             FoundOutline outline = Order(chosen, work.Factor, Math.Max(refinedQuality, q.Quality));
-            if (kept.Any(k => Near(k.Outline, outline, 0.03 * diagonal * work.Factor)))
+            if (kept.Any(k => Near(k.Outline, outline, distance)))
             {
                 continue;
             }

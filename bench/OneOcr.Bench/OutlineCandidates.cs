@@ -42,6 +42,7 @@ internal static class OutlineCandidates
         int pngs = int.Parse(o.GetValueOrDefault("png", "0"), CultureInfo.InvariantCulture);
         OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
 
+        OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierFile) ? OcrDocumentVerifier.Load(verifierFile) : null;
         IEnumerable<Pic> pics = o.ContainsKey("folder") ? FolderPics(o["set"]) : NpyPics(o["set"], stride, limit);
         using var crops = new FileStream(Path.Combine(outDir, "crops.u8"), FileMode.Create, FileAccess.Write);
         using var cw = new StreamWriter(Path.Combine(outDir, "cands.jsonl"), false, new UTF8Encoding(false));
@@ -72,7 +73,7 @@ internal static class OutlineCandidates
             Parallel.For(0, batch.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) }, i =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                List<Cand> c = Candidates(batch[i], model, k);
+                List<Cand> c = Candidates(batch[i], model, verifier, k);
                 done[i] = (batch[i], c, sw.Elapsed.TotalMilliseconds);
             });
             foreach ((Pic pic, List<Cand> cands, double ms) in done)
@@ -105,7 +106,7 @@ internal static class OutlineCandidates
                     string worst = c.Error is { } err ? err.ToString("0.#####", CultureInfo.InvariantCulture) : "null";
                     string score = c.Score is { } sc ? sc.ToString("0.####", CultureInfo.InvariantCulture) : "null";
                     string quality = c.Quality is { } qu ? qu.ToString("0.####", CultureInfo.InvariantCulture) : "null";
-                    cw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"cand\":{ci},\"source\":\"{c.Source}\",\"corners\":{corners},\"hough_score\":{(c.Source == "hough" ? score : "null")},\"hough_quality\":{quality},\"model_conf\":{(c.Source == "model" ? score : "null")},\"worst_corner\":{worst},\"label\":{(c.Label is { } l ? (l ? "1" : "0") : "null")},\"aspect\":{c.Aspect:0.####},\"crop\":{slot}}}\n"));
+                    cw.Write(string.Create(CultureInfo.InvariantCulture, $"{{\"pic\":{n},\"cand\":{ci},\"source\":\"{c.Source}\",\"corners\":{corners},\"hough_score\":{(c.Source == "hough" ? score : "null")},\"hough_quality\":{quality},\"model_conf\":{(c.Source == "model" ? score : "null")},\"worst_corner\":{worst},\"label\":{(c.Label is { } l ? (l ? "1" : "0") : "null")},\"aspect\":{c.Aspect:0.####},\"crop\":{slot},\"p\":{(c.P is { } pv ? pv.ToString("0.########", CultureInfo.InvariantCulture) : "null")}}}\n"));
                     candTotal++;
                 }
             }
@@ -114,9 +115,9 @@ internal static class OutlineCandidates
         }
     }
 
-    private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop);
+    private sealed record Cand(string Source, double[] Corners, double? Score, double? Quality, double? Error, bool? Label, double Aspect, byte[]? Crop, float? P);
 
-    private static List<Cand> Candidates(Pic pic, OcrDocumentOutlineModel? model, int k)
+    private static List<Cand> Candidates(Pic pic, OcrDocumentOutlineModel? model, OcrDocumentVerifier? verifier, int k)
     {
         var list = new List<(string Source, FoundOutline Outline, double? Quality, double? Rank)>();
         WorkImage? work = WorkImage.Create(pic.Image, pic.Width, pic.Height, CancellationToken.None);
@@ -152,60 +153,24 @@ internal static class OutlineCandidates
 
             byte[]? crop = null;
             double aspect = 0;
+            float? p = null;
             try
             {
-                crop = Crop(pic.Image, pic.Width, pic.Height, outline, out aspect);
+                crop = DocumentCrop.Make(pic.Image, pic.Width, pic.Height, outline, CancellationToken.None, out aspect);
+                if (crop is not null && verifier is not null)
+                {
+                    p = verifier.Engine.Probability(crop, aspect, 1, CancellationToken.None);
+                }
             }
             catch (ArgumentException)
             {
                 crop = null;
             }
 
-            result.Add(new Cand(source, corners, rank, quality, error, label, aspect, crop));
+            result.Add(new Cand(source, corners, rank, quality, error, label, aspect, crop, p));
         }
 
         return result;
-    }
-
-    /// <summary>The 96 x 96 gray crop of one outline: the quad plus a 15% margin on each side, straightened as the library does it, then resized with the automatic filter.</summary>
-    internal static byte[]? Crop(Image image, int width, int height, FoundOutline outline, out double aspect)
-    {
-        aspect = 0;
-        OcrDocumentQuad? quad = DocumentGeometry.Create(outline.Corners, outline.Confidence, width, height, null, OcrLimits.Default, scaleToLimit: true, out _);
-        if (quad is null)
-        {
-            return null;
-        }
-
-        aspect = quad.AspectRatio;
-        double w = quad.Width, h = quad.Height;
-        OcrPoint a = quad.ToImage(new OcrPoint(-Margin * w, -Margin * h)), b = quad.ToImage(new OcrPoint(w + (Margin * w), -Margin * h));
-        OcrPoint c = quad.ToImage(new OcrPoint(w + (Margin * w), h + (Margin * h))), d = quad.ToImage(new OcrPoint(-Margin * w, h + (Margin * h)));
-        OcrDocumentQuad? wide = DocumentGeometry.Create(new OcrQuad(a, b, c, d), 1, width, height, quad.AspectRatio, OcrLimits.Default, scaleToLimit: true, out _);
-        if (wide is null)
-        {
-            return null;
-        }
-
-        OcrRectifiedDocument rect = OcrDocuments.Rectify(image, wide);
-        int rw = rect.Image.Width, rh = rect.Image.Height;
-        var rgb = new Rgb24[checked(rw * rh)];
-        rect.Image.CopyPixelsTo<Rgb24>(rgb, new ImageRect(0, 0, rw, rh), useRegionCache: false, 0, CancellationToken.None);
-        var gray = new Gray8[rgb.Length];
-        for (int i = 0; i < gray.Length; i++)
-        {
-            gray[i] = new Gray8((byte)(((77 * rgb[i].R) + (150 * rgb[i].G) + (29 * rgb[i].B) + 128) >> 8));
-        }
-
-        var small = new Gray8[CropSize * CropSize];
-        new PixelResizer(maxDegree: 1).Resize<Gray8>(gray, rw, rh, small, CropSize, CropSize, ResamplingFilter.Auto, linear: false, cancellationToken: CancellationToken.None);
-        var bytes = new byte[small.Length];
-        for (int i = 0; i < bytes.Length; i++)
-        {
-            bytes[i] = small[i].V;
-        }
-
-        return bytes;
     }
 
     // Largest corner distance under the best of the four cyclic orders; both quads read clockwise (a counter-clockwise truth is reversed).

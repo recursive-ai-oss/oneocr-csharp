@@ -143,6 +143,24 @@ internal sealed class OutlineConfigDto
     public OutlinePostprocessDto? Postprocess { get; init; }
 }
 
+internal sealed class VerifyConfigDto
+{
+    public required List<ConvDto> Conv { get; init; }
+    public required int Classes { get; init; }
+
+    [JsonPropertyName("aspect_channel")]
+    public bool AspectChannel { get; init; }
+
+    public double Temperature { get; init; } = 1.0;
+    public VerifyPostprocessDto? Postprocess { get; init; }
+}
+
+internal sealed class VerifyPostprocessDto
+{
+    public double? Threshold { get; init; }
+    public Dictionary<string, double>? Thresholds { get; init; }
+}
+
 internal sealed class OutlinePostprocessDto
 {
     [JsonPropertyName("seg_threshold")]
@@ -254,6 +272,7 @@ internal sealed class DocExtractConfigDto
 [JsonSerializable(typeof(DbNetConfigDto))]
 [JsonSerializable(typeof(PostprocessDto))]
 [JsonSerializable(typeof(OutlineConfigDto))]
+[JsonSerializable(typeof(VerifyConfigDto))]
 [JsonSerializable(typeof(ManifestDto))]
 [JsonSerializable(typeof(CrnnConfigDto))]
 [JsonSerializable(typeof(ScriptIdConfigDto))]

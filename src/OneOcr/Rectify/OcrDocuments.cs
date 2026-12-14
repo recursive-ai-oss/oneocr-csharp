@@ -35,11 +35,27 @@ public sealed record OcrDocumentFindOptions
     /// </summary>
     public OcrDocumentOutlineModel? Model { get; init; }
 
+    /// <summary>
+    /// A trained candidate verifier, or null (the default) for the search without one. With a verifier the search proposes the classical finder's four best
+    /// quadrilaterals and <see cref="Model"/>'s outline (when a model is given, whatever its confidence), straightens each, and returns the one the verifier rates highest,
+    /// provided its probability reaches <see cref="VerifierThreshold"/> (else no outline). The outline's <see cref="OcrDocumentQuad.Confidence"/> is then that probability, which is
+    /// small for a correct outline by design, and <see cref="MinConfidence"/> is not used. The gate that <see cref="Model"/> applies without a verifier does not apply either.
+    /// </summary>
+    public OcrDocumentVerifier? Verifier { get; init; }
+
+    /// <summary>The verifier's probability threshold, 0 to 1, or null for the file's own (<see cref="OcrDocumentVerifier.Threshold"/>). Ignored without a <see cref="Verifier"/>.</summary>
+    public double? VerifierThreshold { get; init; }
+
     internal void Validate()
     {
         if (!(MinConfidence >= 0 && MinConfidence <= 1))
         {
             throw new ArgumentOutOfRangeException(nameof(MinConfidence), MinConfidence, "MinConfidence must be between 0 and 1.");
+        }
+
+        if (VerifierThreshold is double t && !(t > 0 && t < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(VerifierThreshold), t, "VerifierThreshold must be between 0 and 1.");
         }
 
         if (AspectRatio is double a && !(double.IsFinite(a) && a > 0.02 && a < 50))
@@ -181,8 +197,19 @@ public static class OcrDocuments
         }
 
         int width = ImageGuard.Run(() => image.Width), height = ImageGuard.Run(() => image.Height);
-        FoundOutline? found = OutlineSelection.Find(image, width, height, options.Model?.Engine ?? OutlineSelection.Bundled(), cancellationToken);
-        if (found is not { } f || f.Confidence < options.MinConfidence)
+        FoundOutline? found;
+        double minConfidence = options.MinConfidence;
+        if (options.Verifier is { } verifier)
+        {
+            found = OutlineSelection.FindVerified(image, width, height, options.Model?.Engine ?? OutlineSelection.Bundled(), verifier.Engine, (float)(options.VerifierThreshold ?? verifier.Threshold), cancellationToken);
+            minConfidence = 0;
+        }
+        else
+        {
+            found = OutlineSelection.Find(image, width, height, options.Model?.Engine ?? OutlineSelection.Bundled(), cancellationToken);
+        }
+
+        if (found is not { } f || f.Confidence < minConfidence)
         {
             return null;
         }

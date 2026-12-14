@@ -612,6 +612,7 @@ internal static class RectifyEval
         double maxTilt = double.Parse(o.GetValueOrDefault("maxtilt", "45"), CultureInfo.InvariantCulture);
         bool ocr = o.ContainsKey("ocr");
         OcrDocumentOutlineModel? outlineModel = o.TryGetValue("model", out string? modelFile) ? OcrDocumentOutlineModel.Load(modelFile) : null;
+        OcrDocumentVerifier? synthVerifier = o.TryGetValue("verifier", out string? synthVerifierFile) ? OcrDocumentVerifier.Load(synthVerifierFile) : null;
         string font = o.GetValueOrDefault("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
         string? dump = o.GetValueOrDefault("dump");
         if (dump is not null)
@@ -674,7 +675,7 @@ internal static class RectifyEval
             }
 
             clock.Restart();
-            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel });
+            OcrDocumentQuad? q = OcrDocuments.Find(c.Image, new OcrDocumentFindOptions { MinConfidence = 0.6, Model = outlineModel, Verifier = synthVerifier });
             findMs.Add(clock.Elapsed.TotalMilliseconds);
             double diag = Math.Sqrt(((double)c.Image.Width * c.Image.Width) + ((double)c.Image.Height * c.Image.Height));
             if (c.Kind == "full")
@@ -740,10 +741,10 @@ internal static class RectifyEval
                 templCases++;
                 string want = $"{c.Layout.Name}-{c.Layout.Face}";
                 clock.Restart();
-                OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off, DocumentOutlineModel = outlineModel });
+                OcrTemplateResult off = engine!.ReadTemplate(c.Image, set!, new OcrOptions { Rectification = OcrDocumentRectification.Off, DocumentOutlineModel = outlineModel, DocumentVerifier = synthVerifier });
                 double tOff = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
-                OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!, new OcrOptions { DocumentOutlineModel = outlineModel });
+                OcrTemplateResult auto = engine.ReadTemplate(c.Image, set!, new OcrOptions { DocumentOutlineModel = outlineModel, DocumentVerifier = synthVerifier });
                 double tAuto = clock.Elapsed.TotalMilliseconds;
                 if (c.Kind == "full")
                 {
@@ -1064,12 +1065,14 @@ internal static class RectifyEval
         }
 
         OcrDocumentOutlineModel? model = o.TryGetValue("model", out string? modelPath) ? OcrDocumentOutlineModel.Load(modelPath) : null;
+        OcrDocumentVerifier? verifier = o.TryGetValue("verifier", out string? verifierPath) ? OcrDocumentVerifier.Load(verifierPath) : null;
+        double? vthreshold = o.TryGetValue("vthreshold", out string? vt) ? double.Parse(vt, CultureInfo.InvariantCulture) : null;
 
         double totalMs = 0;
         foreach (OutlineEntry e in entries)
         {
             Image image = Image.Load(Path.Combine(dir, e.Id + ".jpg"));
-            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model };
+            var options = new OcrDocumentFindOptions { MinConfidence = minConf, Model = model, Verifier = verifier, VerifierThreshold = vthreshold };
             OcrDocumentQuad? q = null;
             var sw = Stopwatch.StartNew();
             for (int k = 0; k < repeat; k++)
