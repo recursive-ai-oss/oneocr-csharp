@@ -158,6 +158,14 @@ and placed in procedurally drawn scenes, with exact corners from the placement),
   development of the outline model. Projects, by workspace/project on https://universe.roboflow.com: freddiews/document-segmentation-tzzh7,
   maulvi-zm/document-segmentation-j6olp, jd-nbphc/document-segmentation-d355j (training) and cloudstar08-yandex-ru/document-segmentation-33gd3,
   segmentationmodel-zzb2i/document-segmentation-qjyrj (development, never trained on). The photos are not redistributed.
+- **Roboflow Universe projects under other licences**: occam/receipt-segmentation-z4vqo (MIT; project licence field "MIT"), used for training (receipt
+  photos with the author's polygons); receipts-nvxn4/receipt-segmentation-xdr0e, c-nguyn-s-workspace-s22b7/receipt-segmentation-yrfug and
+  oliver-verity-ky3zx/receipt-739sw (CC BY 4.0), used for development only; and the scene sets yolo-object-detection-custom-dataset/study-desk-items
+  (training) and patrickjamess-workspace/desk-items-segmentation (development), both CC BY 4.0, used only as real pictures with no document in them
+  (pictures whose annotations name a paper-like class are dropped). The photos are not redistributed.
+- **Kaggle: tiendq/dataset-document-scanner** (MIT; the dataset page's licence field reads "MIT"): photos of documents with the authors' corner
+  annotations, used for development only. **Kaggle: markcsizmadia/object-detection-batteries-dices-and-toy-cars** (the licence field reads
+  "CC0: Public Domain"): used for development only, as pictures with no document in them. The photos are not redistributed.
 - **Generated no-document photos**: 945 photographs of desks, tables, keyboards, plates, napkins, books and similar objects, generated
   from text prompts with OpenAI's image model, used only as examples of pictures with no document in them (they carry no corners and no
   other labels). Each was checked against its prompt, which asks for no paper, card or printed text; none was dropped. The images are not redistributed.

@@ -53,3 +53,13 @@ Checked 2026-10-23 from each dataset's own licence text and the source collectio
 - Labels: the authors' polygons, fitted by four vertices and kept only when the fit covers the polygon (IoU 0.93); nothing is labelled by us. Downloads need an account on the service; the key is read from the environment and never stored.
 - Exclusion: every picture is compared with every evaluation photo by a 64-bit difference hash (Hamming distance 10 or less drops it), and with the other projects (4 or less drops it).
 - Use: training and development of the document outline model; photos stay on the training machine.
+
+## Roboflow Universe receipt and scene projects, and two Kaggle sets (outline photos) — usable (MIT, CC BY 4.0, CC0)
+
+- Source, checked 2026-12-13 on each project's or dataset's own page and through its API licence field:
+  - occam/receipt-segmentation-z4vqo: "License: MIT" (training; the authors' receipt polygons, fitted to four vertices as above).
+  - receipts-nvxn4/receipt-segmentation-xdr0e, c-nguyn-s-workspace-s22b7/receipt-segmentation-yrfug, oliver-verity-ky3zx/receipt-739sw: "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)" (development only).
+  - yolo-object-detection-custom-dataset/study-desk-items (training) and patrickjamess-workspace/desk-items-segmentation (development): the same CC BY 4.0 sentence; used only as pictures with no document in them, and a picture is dropped when its annotations name a paper-like class.
+  - Kaggle tiendq/dataset-document-scanner: licence field "MIT" (development only; the authors' corner annotations). Kaggle markcsizmadia/object-detection-batteries-dices-and-toy-cars: licence field "CC0: Public Domain" (development only, no-document pictures).
+- The uploader's licence declaration is what the services state; neither says where the photos came from. Exclusion by difference hash against the evaluation photos applies as above.
+- Use: training and development of the document outline model; photos stay on the training machine. Attribution for the CC BY and MIT sets is in THIRD-PARTY-NOTICES.
