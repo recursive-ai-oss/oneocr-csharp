@@ -26,10 +26,18 @@ import torch.nn.functional as F
 import yaml
 
 from models.docrank import DEFAULT_CONFIG, DocRank
-from train.docrank_data import MAX_C, RankSet, ceiling, evaluate, is_pale_meta, tilt_deg
+from train.docrank_data import RankSet, ceiling, evaluate, is_pale_meta, tilt_deg
 from train.run import lr_at, run_manifest
 
 BASE = Path(__file__).resolve().parents[1]
+
+
+def rank_spec(cfg: dict) -> dict:
+    """The candidate-list rule of a config, or the one given as `--rank MAX,PALE_KEEP,PALE_LAST` on the command line."""
+    if "--rank" in sys.argv:
+        mc, pk, pl = (int(v) for v in sys.argv[sys.argv.index("--rank") + 1].split(","))
+        return {"max_c": mc, "pale_keep": pk, "pale_last": bool(pl)}
+    return cfg["data"].get("rank") or {}
 
 
 def pth(s: str) -> Path:
@@ -60,11 +68,13 @@ def augment(x: torch.Tensor, g: torch.Generator, aug: dict) -> torch.Tensor:
 
 
 class Pool:
-    def __init__(self, entries: list[dict], root: Path, device: str, alpha: float, use_crops: bool, use_strips: bool = False):
+    def __init__(self, entries: list[dict], root: Path, device: str, alpha: float, use_crops: bool, use_strips: bool = False, spec: dict | None = None):
+        spec = spec or {}
+        max_c = spec.get("max_c", 12)
         strips, crops, feats, worst, lab, mask, taus, slots, pw = [], [], [], [], [], [], [], [], []
         base = 0
         for e in entries:
-            cs = RankSet(root / e["set"])
+            cs = RankSet(root / e["set"], **spec)
             if use_crops:
                 crops.append(torch.from_numpy(np.stack([cs.crops[cs.crop], cs.wide[cs.crop]], 1)))
             if use_strips:
@@ -97,7 +107,7 @@ class Pool:
                 mp = Path(os.path.expandvars(e["meta"])) / "meta.jsonl"
                 meta = [json.loads(line) for line in mp.read_text().splitlines()]
             for p, v in by_pic.items():
-                row = (v + [-1] * MAX_C)[:MAX_C]
+                row = (v + [-1] * max_c)[:max_c]
                 slots.append(row)
                 # picture weight: the set's weight spread over its sources by count^(1-alpha), then evenly inside a source
                 s = cs.pics[p]["source"]
@@ -110,8 +120,9 @@ class Pool:
                 pw.append(boost * e.get("weight", 1.0) * (count[s] ** (1 - alpha) / wsum) / count[s])
             base += len(cs)
             print(f"{cs.name}: {len(by_pic)} pictures, {len(cs)} candidates, {int((cs.worst <= pt).sum())} correct", flush=True)
-        self.crops = torch.cat(crops).to(device) if use_crops else None
-        self.strips = torch.cat(strips).to(device) if use_strips else None
+        # the crops stay in host memory (the pale-source pool does not fit the 12 GB card next to a second run); a step gathers its own
+        self.crops = torch.cat(crops) if use_crops else None
+        self.strips = torch.cat(strips) if use_strips else None
         self.feat = torch.from_numpy(np.concatenate(feats)).to(device)
         self.worst = torch.from_numpy(np.concatenate(worst)).float().to(device)
         self.label = torch.from_numpy(np.concatenate(lab)).to(device)
@@ -134,7 +145,7 @@ def predict(model: DocRank, cs: RankSet, device: str = "cuda", batch: int = 1024
         x = None
         if model.conv:
             x = make_x(torch.from_numpy(np.stack([cs.crops[cs.crop[sl]], cs.wide[cs.crop[sl]]], 1)).to(device))
-        f = torch.from_numpy(cs.feat[sl]).to(device)
+        f = torch.from_numpy(cs.feat[sl, : model.config["features"]]).to(device)  # a v1 model (35 features) ignores the pale slot
         s = make_x(torch.from_numpy(cs.strips[cs.crop[sl]]).to(device)) if model.sconv else None
         out[sl] = torch.softmax(model(x, f, s).float(), -1)[:, 1].cpu().numpy()
     return out
@@ -152,8 +163,14 @@ def listwise(logit: torch.Tensor, worst: torch.Tensor, mask: torch.Tensor, valid
     return (loss * has).sum() / has.sum().clamp(min=1)
 
 
-def table(model: DocRank, dev: RankSet, neg: RankSet) -> dict:
-    return evaluate(dev, neg, predict(model, dev), predict(model, neg))
+def table(model: DocRank, dev: RankSet, neg: RankSet, easy: RankSet | None = None) -> dict:
+    pn = predict(model, neg)
+    res = evaluate(dev, neg, predict(model, dev), pn)
+    if easy is not None:  # the easy pictures are answered at the thresholds the document-free dev pictures set
+        for k, v in evaluate(easy, neg, predict(model, easy), pn).items():
+            res[k]["easy_s2"] = v["s2"]
+            res[k]["easy_s5"] = v["s5"]
+    return res
 
 
 def main() -> None:
@@ -163,8 +180,10 @@ def main() -> None:
         model = DocRank(ck["config"]).cuda()
         model.load_state_dict(ck["model"])
         root = pth(cfg["data"]["root"])
-        dev, neg = RankSet(root / cfg["data"]["dev"]), RankSet(root / cfg["data"]["dev_neg"])
-        res = table(model, dev, neg)
+        spec = rank_spec(cfg)
+        dev, neg = RankSet(root / cfg["data"]["dev"], **spec), RankSet(root / cfg["data"]["dev_neg"], **spec)
+        easy = RankSet(root / cfg["data"]["dev_easy"], **spec) if cfg["data"].get("dev_easy") else None
+        res = table(model, dev, neg, easy)
         res["ceiling"] = ceiling(dev)
         print(json.dumps(res, indent=1))
         if "--json" in sys.argv:
@@ -180,8 +199,10 @@ def main() -> None:
     mcfg = {**DEFAULT_CONFIG, **(cfg.get("model") or {})}
     model = DocRank(mcfg).to(dv)
     root = pth(d["root"])
-    pool = Pool(d["train"], root, dv, d.get("source_alpha", 0.5), mcfg.get("use_crops", True), mcfg.get("use_strips", False))
-    dev, neg = RankSet(root / d["dev"]), RankSet(root / d["dev_neg"])
+    spec = d.get("rank") or {}
+    pool = Pool(d["train"], root, dv, d.get("source_alpha", 0.5), mcfg.get("use_crops", True), mcfg.get("use_strips", False), spec)
+    dev, neg = RankSet(root / d["dev"], **spec), RankSet(root / d["dev_neg"], **spec)
+    easy = RankSet(root / d["dev_easy"], **spec) if d.get("dev_easy") else None
     print(f"dev {len(dev)} cands / {len(dev.doc_pics)} pics; dev_neg {len(neg)} / {len(neg.neg_pics)}; ceiling {ceiling(dev)}", flush=True)
     ema = copy.deepcopy(model).eval()
     opt = torch.optim.AdamW(model.parameters(), lr=tc["lr"], weight_decay=tc["weight_decay"])
@@ -221,10 +242,10 @@ def main() -> None:
             f = f + torch.randn(f.shape, device=dv, generator=g) * fj
         x = None
         if model.conv:
-            x = make_x(augment(pool.crops[idx[valid]].float() / 255.0, g, d["augment"]) * 255.0)
+            x = make_x(augment(pool.crops[idx[valid].cpu()].to(dv).float() / 255.0, g, d["augment"]) * 255.0)
         st = None
         if model.sconv:
-            sx = pool.strips[idx[valid]].float() / 255.0
+            sx = pool.strips[idx[valid].cpu()].to(dv).float() / 255.0
             sx = (sx - 0.5) / 0.5
             sg = torch.empty(sx.shape[0], 1, 1, 1, device=dv).uniform_(-0.35, 0.35, generator=g)
             sc = torch.empty(sx.shape[0], 1, 1, 1, device=dv).uniform_(0.6, 1.4, generator=g)
@@ -264,23 +285,25 @@ def main() -> None:
             print(f"step {step} loss {run_loss / tc['log_every']:.4f} {time.time() - t0:.0f}s", flush=True)
             run_loss = 0.0
         if step % tc["eval_every"] == 0 or step == end:
-            res = table(ema, dev, neg)
+            res = table(ema, dev, neg, easy)
             a, b = res["fp1"], res["fp2"]
             print(
-                f"  dev s1/s2/s5 fp1 {a['s1']:.1f}/{a['s2']:.1f}/{a['s5']:.1f}  fp2 {b['s1']:.1f}/{b['s2']:.1f}/{b['s5']:.1f}", flush=True
+                f"  dev s1/s2/s5 fp1 {a['s1']:.1f}/{a['s2']:.1f}/{a['s5']:.1f}  fp2 {b['s1']:.1f}/{b['s2']:.1f}/{b['s5']:.1f}  easy s2 {a.get('easy_s2', 0):.1f}/{b.get('easy_s2', 0):.1f}", flush=True
             )
             log.write(
                 json.dumps(
                     {
                         "step": step,
-                        "fp1": {k: a[k] for k in ("s1", "s2", "s5", "false", "threshold")},
-                        "fp2": {k: b[k] for k in ("s1", "s2", "s5", "false", "threshold")},
+                        "fp1": {k: a[k] for k in ("s1", "s2", "s5", "false", "threshold", "easy_s2") if k in a},
+                        "fp2": {k: b[k] for k in ("s1", "s2", "s5", "false", "threshold", "easy_s2") if k in b},
                     }
                 )
                 + "\n"
             )
             log.flush()
             crit = b["s2"] + b["s5"] * 0.5 + a["s2"]  # selection on dev only: fp2 s2, fp2 s5, fp1 s2
+            if easy is not None:  # the easy pictures must be kept (>= 98% within 2%) at the fp2 threshold: a shortfall costs three times its size
+                crit -= 3.0 * max(0.0, 98.0 - b["easy_s2"])
             if best is None or crit > best["crit"]:
                 best = {"step": step, "crit": crit}
                 torch.save({"model": ema.state_dict(), "config": mcfg, "step": step, "manifest": manifest}, run_dir / "best.pt")

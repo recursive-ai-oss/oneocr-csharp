@@ -19,7 +19,7 @@ import torch
 import yaml
 
 from models.docrank import DocRank
-from train.docrank import predict, pth
+from train.docrank import predict, pth, rank_spec
 from train.docrank_data import RankSet, best_per_pic, is_pale_meta, threshold_for, tilt_deg
 
 META = {  # pool set -> the picture set whose meta.jsonl carries its flags (ids are indexes into it)
@@ -28,6 +28,7 @@ META = {  # pool set -> the picture set whose meta.jsonl carries its flags (ids 
     "synth-val-pale": "val-pale",
     "synth-val-hard": "val-hard",
     "midv-dev": "midv/dev",
+    "synth-easy": "easy-val",
 }
 
 
@@ -61,7 +62,8 @@ def main() -> None:
     root = pth(cfg["data"]["root"])
     home = pth("${ONEOCR_HOME}/data/outline")
     sets = sys.argv[sys.argv.index("--sets") + 1].split(",") if "--sets" in sys.argv else list(META)
-    neg = RankSet(root / cfg["data"]["dev_neg"])
+    spec = rank_spec(cfg)
+    neg = RankSet(root / cfg["data"]["dev_neg"], **spec)
     pn = predict(model, neg)
     bn = best_per_pic(neg, pn)
     res: dict = {}
@@ -71,7 +73,7 @@ def main() -> None:
         for name in sets:
             if not (root / name / "cands.jsonl").exists():
                 continue
-            cs = RankSet(root / name)
+            cs = RankSet(root / name, **spec)
             p = predict(model, cs)
             bd = best_per_pic(cs, p)
             best: dict[int, float] = {}

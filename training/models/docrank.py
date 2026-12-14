@@ -20,8 +20,10 @@ from models.crnn import BN_EPS
 
 LABELS = ["not-document", "document"]
 SIZE = 96
-SOURCES = ["hough", "model-f", "model-e", "model-g", "model-g384", "guided-f", "guided-e", "guided-g", "guided-g384"]
-N_FEATURES = 35
+SOURCES = ["hough", "model-f", "model-e", "model-g", "model-g384", "guided-f", "guided-e", "guided-g", "guided-g384", "pale"]
+# feature index of each source slot's one-hot: the first nine keep their v1 positions, the pale slot is appended after the v1 features
+SOURCE_FEATURE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 35]
+N_FEATURES = 36
 
 DEFAULT_CONFIG = {
     "conv": [

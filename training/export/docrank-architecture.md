@@ -100,3 +100,47 @@ On the same candidate pool: rf4 dev fp2 s1/s2/s5 37.7/52.6/63.7 (0.1.0: 38.0/52.
 The parity fixtures in `testdata/parity/docrank-v1` were regenerated for these weights.
 Regenerate: `uv run python -m export.docrank fixtures --model docrank-0.1.1.onm --config configs/docrank-v3b.yaml --out testdata/parity/docrank-v1 --n 4`.
 Slice analysis tools: `train.docrank_slices` (pale / tilt / hidden groups, candidate recall next to the choice), `train.docrank_recall`, `train.docrank_compare`.
+
+
+## docrank-v1 with the pale source (docrank 0.2.0): contract changes
+
+The network, crops, strips and layer types are unchanged. Only the candidate list and the feature vector grow:
+
+- **Sources:** `config.sources` has ten slots, the nine above plus `pale` (the classical pale-sheet candidates, `DocumentOutlineFinder.PaleCandidates`).
+  `config.source_feature` gives the feature index of each slot's one-hot: slots 0-8 keep indices 0-8, `pale` is **index 35**, so features 9-34 keep their
+  meaning and `config.n_features` is 36. A model whose `n_features` is 35 (0.1.x) ignores index 35 and does not know the source.
+- **Candidate list** (`config.candidates`: `max` 16, `pale_keep` 8, `pale_last` true): the usable candidates in the 0.1.x order (classical top 4, then each
+  model's outline and its guided search; at most 12), followed by the usable pale candidates in the order the pale source returns them, at most 8;
+  at most 16 candidates in all, so the pale ones fill what the other sources leave of the 16.
+- **Feature changes:** 17 is `n / 12` with n up to 16 (not clamped); 21 is `min(1, families / 3)` where `pale` is a fourth family; 18-20 and 22-34 are
+  computed over the whole list, pale candidates included. 9 and 10 stay 0 for `pale`, 11 is the pale candidate's own rank value.
+- **Training reads the dump as the runtime will:** `rectify cands --pale N` dumps (N = 4 per pass, up to 8 pale rows a picture), reordered as above.
+
+Thresholds are picked on rf4 dev_neg read with this list. A runtime that gives the 0.1.x list (no pale candidates) to a 0.2.x model gets a
+weaker ranker but the same feature meanings.
+
+### docrank 0.2.0 (configs/docrank-v5.yaml)
+
+451,090 parameters, 0.90 MB fp16, 3.4 ms per candidate on one torch CPU thread. Trained from random initialisation on the 0.1.1 sets plus the pale
+candidates of every picture and 1,500 clean easy pictures (`gen.outline_easy`: one fully visible, light sheet, card or receipt on a flat darker surface,
+from a third of the frame to nearly full frame, tilt 0 or within 12 degrees, light camera chain; exact corners; train seed 8101, held-out val seed 8201,
+300 pictures, candidates dumped by the library's own `rectify cands --pale 4`, so crops match the runtime). 6000 steps, step 4000 selected on
+rf4 dev only (`fp2 s2 + fp2 s5 / 2 + fp1 s2`, minus three times any shortfall of the easy slice under 98% at fp2).
+Thresholds (fp16 weights, rf4 dev_neg): fp1 0.9443, fp2 0.8403 (default fp2).
+
+rf4 dev (819 pictures; 426 document-free), s1/s2/s5 in % within 1/2/5% of the diagonal:
+
+| chooser / pool | op | ceiling s2 | s1 | s2 | s5 | false | synth-easy s2 |
+|---|---|---|---|---|---|---|---|
+| 0.1.1, old pool (no pale source) | fp1 | 70.8 | 37.0 | 51.2 | 61.3 | 4 | 96.7 |
+| 0.1.1, old pool | fp2 | 70.8 | 37.7 | 52.6 | 63.7 | 8 | 98.0 |
+| 0.1.1, new pool (pale rows present, source unknown to it) | fp2 | 70.7 | 36.3 | 51.2 | 64.3 | 8 | 94.3 |
+| 0.2.0 recipe, old list (pale source dropped) | fp2 | 70.8 | 37.1 | 50.7 | 62.5 | 8 | 98.7 |
+| 0.2.0, new pool | fp1 | 74.4 | 35.9 | 50.1 | 60.4 | 4 | 96.7 |
+| 0.2.0, new pool | fp2 | 74.4 | 37.5 | 52.7 | 65.1 | 8 | 99.0 |
+
+The pale source lifts the ceiling by 3.6 points (s5 85.7 to 90.7) but the ranker turns little of it into answers: pale pictures 34.0 to 36.1 accepted
+(argmax 39.5 to 42.9, ceiling 51.0 to 55.8), tilt>10 75.3 to 74.7. Easy pictures that 0.1.1 lost completely (a letter at 66% of the frame, a receipt at 58%)
+are now found by pale candidates. Regenerate the fixtures (dev, dev_neg and easy candidates, floor <= 3.0e-6):
+`uv run python -m export.docrank fixtures --model docrank-0.2.0.onm --config configs/docrank-v5.yaml --out testdata/parity/docrank-v1-pale --n 9`.
+Tools: `train.docrank_ceiling` (candidate-list rules), `train.docrank_easy` (which easy pictures are missed and why), `--rank MAX,PALE,LAST` on `train.docrank table`.

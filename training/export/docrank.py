@@ -23,7 +23,7 @@ import torch
 import yaml
 
 from export.container import read_container, write_container
-from models.docrank import LABELS, N_FEATURES, SIZE, SOURCES, DocRank, container_forward, fold_batch_norm
+from models.docrank import LABELS, N_FEATURES, SIZE, SOURCE_FEATURE, SOURCES, DocRank, container_forward, fold_batch_norm
 from train.docrank import make_x, pth
 from train.docrank_data import RankSet, evaluate
 
@@ -48,10 +48,12 @@ def predict_container(config: dict, tensors: dict[str, torch.Tensor], cs: RankSe
     return out
 
 
-def load_sets(cfg_path: str) -> tuple[RankSet, RankSet]:
+def load_sets(cfg_path: str) -> tuple[RankSet, RankSet, RankSet | None, dict]:
     cfg = json.loads(os.path.expandvars(json.dumps(yaml.safe_load(Path(cfg_path).read_text()))))
     root = pth(cfg["data"]["root"])
-    return RankSet(root / cfg["data"]["dev"]), RankSet(root / cfg["data"]["dev_neg"])
+    spec = cfg["data"].get("rank") or {}
+    easy = RankSet(root / cfg["data"]["dev_easy"], **spec) if cfg["data"].get("dev_easy") else None
+    return RankSet(root / cfg["data"]["dev"], **spec), RankSet(root / cfg["data"]["dev_neg"], **spec), easy, spec
 
 
 def export(a) -> None:
@@ -61,10 +63,15 @@ def export(a) -> None:
     model.eval()
     config = {k: v for k, v in model.config.items() if k != "dropout"}
     tensors = {k: v.half().float() for k, v in fold_batch_norm(model).items()}
-    dev, neg = load_sets(a.config)
-    res = evaluate(dev, neg, predict_container(config, tensors, dev), predict_container(config, tensors, neg))
+    dev, neg, easy, spec = load_sets(a.config)
+    pn = predict_container(config, tensors, neg)
+    res = evaluate(dev, neg, predict_container(config, tensors, dev), pn)
+    if easy is not None:
+        for k, v in evaluate(easy, neg, predict_container(config, tensors, easy), pn).items():
+            res[k]["easy_s2"], res[k]["easy_s5"] = v["s2"], v["s5"]
     th = {"fp1": res["fp1"]["threshold"], "fp2": res["fp2"]["threshold"]}
-    config.update({"labels": list(LABELS), "temperature": 1.0, "crop": CROP, "sources": SOURCES, "n_features": N_FEATURES,
+    config.update({"labels": list(LABELS), "temperature": 1.0, "crop": CROP, "sources": SOURCES, "source_feature": SOURCE_FEATURE, "n_features": N_FEATURES,
+                   "candidates": {"max": spec.get("max_c", 12), "pale_keep": spec.get("pale_keep", 0), "pale_last": spec.get("pale_last", False)},
                    "postprocess": {"threshold": th[a.threshold], "thresholds": th}})  # fmt: skip
     manifest = {
         "architecture": "docrank-v1", "name": "document-ranker", "version": a.version, "license": "MIT OR Apache-2.0",
@@ -101,12 +108,12 @@ def fixtures(a) -> None:
     manifest, tensors = read_container(a.model)
     config = manifest["config"]
     t = {k: torch.from_numpy(v) for k, v in tensors.items()}
-    dev, neg = load_sets(a.config)
+    dev, neg, easy, _ = load_sets(a.config)
     out = Path(a.out)
     (out / "data").mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(11)
     pick = []
-    for cs, n in ((dev, (a.n + 1) // 2), (neg, a.n // 2)):
+    for cs, n in ((dev, (a.n + 2) // 3), (neg, (a.n + 2) // 3), *(((easy, a.n // 3),) if easy is not None else ())):
         good = np.nonzero(cs.worst <= 0.02)[0]
         bad = np.nonzero(cs.worst > 0.02)[0]
         for i in range(n):

@@ -13,11 +13,12 @@ from pathlib import Path
 
 import numpy as np
 
-from models.docrank import N_FEATURES, SIZE, SOURCES
+from models.docrank import N_FEATURES, SIZE, SOURCE_FEATURE, SOURCES
 
 TOLS = (0.01, 0.02, 0.05)
-FAMILY = {"hough": 0, "model": 1, "guided": 2}
-MAX_C = 12
+FAMILY = {"hough": 0, "model": 1, "guided": 2, "pale": 3}
+MAX_C = 12  # default cap on scored candidates
+N_NORM = 12  # feature 17 divides the candidate count by this
 
 
 def tilt_deg(q: list[float]) -> float:
@@ -99,7 +100,7 @@ def picture_features(cands: list[dict], w: int, h: int) -> np.ndarray:
     for i, c in enumerate(cands):
         q = P[i].reshape(4, 2)
         f = out[i]
-        f[SOURCES.index(c["source"])] = 1.0
+        f[SOURCE_FEATURE[SOURCES.index(c["source"])]] = 1.0
         if c["source"] == "hough":
             f[9] = min(c["hrank"], 3) / 3.0
             f[10] = c["hough_quality"] or 0.0
@@ -111,12 +112,12 @@ def picture_features(cands: list[dict], w: int, h: int) -> np.ndarray:
         f[14], f[15] = float(x.mean()) / w - 0.5, float(y.mean()) / h - 0.5
         edge = np.minimum.reduce([x, w - x, y, h - y]).min() / diag
         f[16] = max(-0.25, min(0.25, edge)) * 4.0
-        f[17] = n / MAX_C
+        f[17] = n / N_NORM
         others = np.array([j for j in range(n) if j != i], dtype=int)
         d = D[i, others] if len(others) else np.zeros(0)
         f[18], f[19], f[20] = (min(1.0, float((d <= t).sum()) / 8.0) for t in (0.02, 0.05, 0.10))
         near = {fam[j] for j, dd in zip(others, d, strict=True) if dd <= 0.03}
-        f[21] = len(near) / 3.0
+        f[21] = min(1.0, len(near) / 3.0)
         f[22] = 1.0 if not hough0 else (0.0 if i in hough0 else min(0.2, D[i, hough0[0]]) * 5.0)
         f[23] = 1.0 if not modelf else (0.0 if i in modelf else min(0.2, D[i, modelf[0]]) * 5.0)
         f[24:31] = shape_features(q)
@@ -133,7 +134,9 @@ def picture_features(cands: list[dict], w: int, h: int) -> np.ndarray:
 class RankSet:
     """One candidate directory: candidates with a crop, tight and wide crops, features, labels, and the per-picture index."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, max_c: int = MAX_C, pale_keep: int = 0, pale_last: bool = False):
+        """`pale_keep`: how many pale-source candidates (the first in dump order) a picture offers; `pale_last` moves them behind the others, so the
+        cap `max_c` drops pale candidates first. The defaults reproduce the v1 candidate list (no pale source, 12 candidates)."""
         self.root, self.name = root, root.name
         pics = {p["pic"]: p for p in map(json.loads, (root / "pics.jsonl").read_text().splitlines())}
         by_pic: dict[int, list[dict]] = {}
@@ -148,7 +151,15 @@ class RankSet:
         self.pics = pics
         rows, feats, corners = [], [], []
         for p in sorted(pics):
-            cs = by_pic.get(p, [])[:MAX_C]
+            cs = by_pic.get(p, [])
+            pale = [c for c in cs if c["source"] == "pale"][:pale_keep]
+            rest = [c for c in cs if c["source"] != "pale"]
+            if pale_last:
+                cs = rest + pale
+            else:  # dump order: the pale candidates sit right after the classical ones
+                keep = {id(c) for c in pale}
+                cs = [c for c in cs if c["source"] != "pale" or id(c) in keep]
+            cs = cs[:max_c]
             if not cs:
                 continue
             pi = pics[p]
