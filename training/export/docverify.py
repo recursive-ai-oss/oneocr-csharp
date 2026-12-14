@@ -1,14 +1,17 @@
 """Exports the candidate verifier to model container v1 (architecture `docverify-v1`) and writes its parity fixtures.
 
-    uv run python -m export.docverify --checkpoint best.pt --out docverify.onm --version 0.1.0 --thresholds fp1=0.93,fp2=0.88 [--threshold fp2]
+    uv run python -m export.docverify --checkpoint best.pt --out docverify.onm --version 0.1.0 \
+        --thresholds fp1=0.93,fp2=0.88 [--threshold fp2]
     uv run python -m export.docverify fixtures --model docverify.onm --cands DIR --out testdata/parity/docverify-v1 [--n 8]
 
 Container: the usual envelope with `input` `{"height": 96, "width": 96, "channels": 1 or 2, "mean": 0.5, "std": 0.5, "invert": false}`;
 `charset` is `<blank>` then the two class names (the class list, as in the script identifier); `config` is `{"conv": [...], "classes": 2,
 "aspect_channel": bool, "labels": [...], "temperature": 1.0, "crop": {...}, "postprocess": {"threshold": T, "thresholds": {...}}}`; tensors
-`conv.<i>.weight/bias` and `fc.weight/bias`, f16, batch norm folded in float64. The forward pass is the script identifier's: conv blocks (stride 1,
+`conv.<i>.weight/bias` and `fc.weight/bias`, f16, batch norm folded in float64. The forward pass is the script identifier's: conv blocks
+(stride 1,
 zero padding as listed, ReLU, max-pool), the mean over the remaining columns (one, after the last unpadded convolution), `fc`, softmax; the
-probability of class 1 is the candidate's score. When `aspect_channel` is true the second input plane is constant `clamp(ln(w / h), -2, 2) / 2`.
+probability of class 1 is the candidate's score. When `aspect_channel` is true the second input plane is constant
+`clamp(ln(w / h), -2, 2) / 2`.
 
 Fixtures: real candidate crops (uint8, as the library cuts them) with the network input, every layer's float32 output, the float64 floor and
 the probabilities. Raw little-endian float32, each file under 1 MB.
@@ -160,8 +163,8 @@ def main() -> None:
     ref = {k: v.half().float().numpy() for k, v in fold_batch_norm(model.eval()).items()}
     assert all((tensors[k] == ref[k]).all() for k in ref), "round trip mismatch"
     params = sum(v.size for v in tensors.values())
-    print(json.dumps({"file": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "bytes": out.stat().st_size, "parameters": params,
-                      "fp16_tensor_kb": round(params * 2 / 1e3, 1), "mmacs": round(macs(model) / 1e6, 1),
+    print(json.dumps({"file": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "bytes": out.stat().st_size,
+                      "parameters": params, "fp16_tensor_kb": round(params * 2 / 1e3, 1), "mmacs": round(macs(model) / 1e6, 1),
                       "cpu_ms_per_candidate_1thread": round(latency_ms(model), 3)}, indent=1))  # fmt: skip
 
 
