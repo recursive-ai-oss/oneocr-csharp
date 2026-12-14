@@ -55,13 +55,20 @@ class DocVerify(nn.Module):
             cin = c["out"]
         self.conv = nn.ModuleList(blocks)
         self.fc = nn.Linear(cin, self.config["classes"])
+        # training-time regulariser only: it is the identity in eval mode, so the exported network is unchanged
+        self.drop = nn.Dropout(self.config.get("dropout", 0.0))
+        # training-only auxiliary head: where the true corners lie relative to the candidate's (8 values); never exported
+        self.aux = nn.Linear(cin, 8) if self.config.get("aux") else None
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """x [B,C,96,96] normalised (C = 1 or 2); returns logits [B, classes]."""
+    def forward(self, x: torch.Tensor, with_aux: bool = False):
+        """x [B,C,96,96] normalised (C = 1 or 2); returns logits [B, classes] (and the auxiliary corner offsets [B, 8] when asked)."""
         for b in self.conv:
             x = b(x)
         assert x.shape[2] == 1, "the last convolution must reach one row"
-        return self.fc(x.squeeze(2).mean(-1))
+        m = self.drop(x.squeeze(2).mean(-1))
+        if with_aux:
+            return self.fc(m), self.aux(m)
+        return self.fc(m)
 
 
 def aspect_plane(aspect: torch.Tensor) -> torch.Tensor:

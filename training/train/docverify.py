@@ -41,7 +41,7 @@ class CandSet:
     def __init__(self, root: Path):
         self.root = root
         pics = {p["pic"]: p for p in map(json.loads, (root / "pics.jsonl").read_text().splitlines())}
-        rows, rank = [], {}
+        rows, rank, corn = [], {}, []
         for ln in (root / "cands.jsonl").read_text().splitlines():
             c = json.loads(ln)
             if c["source"] == "hough":
@@ -54,10 +54,12 @@ class CandSet:
             has_doc = p["truth"] is not None
             w = c["worst_corner"] if (has_doc and c["worst_corner"] is not None) else 9.0
             mc = c["model_conf"] if c["model_conf"] is not None else -1.0
+            corn.append(c["corners"] + (p["truth"] if has_doc else [0.0] * 8))
             rows.append((c["pic"], 1 if c["source"] == "model" else 0, r, c["crop"], w, c["aspect"], c["label"] if has_doc else 0, mc))
         a = np.array(rows, dtype=np.float64).reshape(-1, 8)
         self.pic, self.is_model, self.rank = a[:, 0].astype(np.int64), a[:, 1].astype(bool), a[:, 2].astype(np.int64)
         self.crop, self.worst, self.aspect = a[:, 3].astype(np.int64), a[:, 4], a[:, 5].astype(np.float32)
+        self.corners = np.array(corn, dtype=np.float64).reshape(-1, 16)  # candidate corners, then the dataset quad
         self.label, self.model_conf = a[:, 6].astype(np.int64), a[:, 7]
         self.pics = pics
         self.doc_pics = sorted(k for k, p in pics.items() if p["truth"] is not None)

@@ -25,3 +25,25 @@ The probabilities are very peaked (the thresholds are 0.025 and 0.006), so evalu
 **Labels and data.** A candidate is a positive when its worst corner is within 2% of the picture diagonal of the dataset's own quad
 (candidates of document-free pictures are negatives): rf4 train (Roboflow and Kaggle document projects), MIDV-2020 train types, synthetic scenes
 and pale synthetic scenes. Selection on rf4 dev and dev_neg only; evaluation sets are never read.
+
+## docverify 0.2.0 (same architecture, retrained)
+
+Same network and container (`architecture` `docverify-v1`, no aspect plane, 337,250 parameters, 0.68 MB, 34.7 MMACs, 1.7 ms per candidate on one torch
+CPU thread). Differences are in training only (`configs/docverify-v5.yaml`, `train.docverify2`): a step draws whole pictures and takes every candidate
+the runtime scores (Hough top 4 and the model outline), per-candidate cross entropy plus a listwise term over each picture's candidates, sources
+balanced inside a set, dropout 0.2 before the classifier (training only, not exported), blur/occlusion/gamma/noise augmentation, candidate sets
+added to the v1 mix (SmartDoc frames, generated no-document pictures, four more synthetic sets). All crops are regenerated with the current
+rectifier (warp capped at 192 x 192 area). Operating points `fp1`/`fp2` are picked on rf4 dev_neg as before (`config.postprocess.thresholds`).
+
+Result on rf4 dev (819 document pictures, Hough top 4 plus the model outline; false = share of 426 document-free pictures answered):
+
+| model | operating point | s1 | s2 | s5 | false |
+|---|---|---|---|---|---|
+| 0.1.0 | fp1 | 29.9 | 40.7 | 49.2 | 0.9% |
+| 0.1.0 | fp2 | 31.0 | 42.1 | 51.9 | 1.9% |
+| 0.2.0 | fp1 | 30.3 | 41.0 | 49.9 | 0.9% |
+| 0.2.0 | fp2 | 31.3 | 43.3 | 53.0 | 1.9% |
+
+The difference is within run-to-run spread (the same recipe under other seeds, with and without weight averaging, lands between 41 and 43.5 at
+fp2). Dev quads of the Roboflow and Kaggle projects are polygon fits (IoU >= 0.93 with the masks), so 2% of the diagonal is near their own noise:
+compare s5 for choice quality (perfect chooser over the same candidates: 75.2 at 5%, 56.4 at 2%).

@@ -40,7 +40,7 @@ CROP = {"size": SIZE, "margin": 0.15, "gray": "(77 R + 150 G + 29 B + 128) >> 8"
 def export(ck: dict, path: Path, version: str, thresholds: dict[str, float], default: str) -> dict:
     model = DocVerify(ck["config"])
     model.load_state_dict(ck["model"])
-    config = dict(model.config)
+    config = {k: v for k, v in model.config.items() if k not in ("dropout", "aux")}  # training-only options
     config["labels"] = list(LABELS)
     config["temperature"] = 1.0
     config["crop"] = CROP
@@ -96,23 +96,25 @@ def fixtures(a) -> None:
     t = {k: torch.from_numpy(v) for k, v in tensors.items()}
     out = Path(a.out)
     (out / "data").mkdir(parents=True, exist_ok=True)
-    cs = CandSet(Path(a.cands))
-    # a spread of candidates: positives and negatives, Hough and model, documents and document-free pictures
+    # a spread of candidates from each directory (comma separated): positives and negatives, Hough and model, documents and
+    # document-free pictures
     rng = np.random.default_rng(7)
-    pools = [np.nonzero((cs.label == 1) & ~cs.is_model)[0], np.nonzero((cs.label == 1) & cs.is_model)[0],
-             np.nonzero((cs.label == 0) & ~cs.is_model & (cs.worst < 9))[0], np.nonzero((cs.label == 0) & (cs.worst >= 9))[0]]  # fmt: skip
-    pick = []
-    for i in range(a.n):
-        p = pools[i % 4]
-        if len(p):
-            pick.append(int(rng.choice(p)))
+    sets = [CandSet(Path(c)) for c in a.cands.split(",")]
+    pick: list[tuple[CandSet, int]] = []
+    for cs in sets:
+        wrong = (cs.label == 0) & ~cs.is_model
+        pools = [np.nonzero((cs.label == 1) & ~cs.is_model)[0], np.nonzero((cs.label == 1) & cs.is_model)[0],
+                 np.nonzero(wrong & (cs.worst < 9))[0], np.nonzero(wrong & (cs.worst >= 9))[0]]  # fmt: skip
+        pools = [p for p in pools if len(p)]
+        for i in range(-(-a.n // len(sets))):
+            pick.append((cs, int(rng.choice(pools[i % len(pools)]))))
     rows, floor = [], {}
-    for i in pick:
+    for cs, i in pick:
         crop = torch.from_numpy(cs.crops[cs.crop[i]])[None]
         asp = torch.tensor([cs.aspect[i]])
         x = make_input(crop, asp, config)
         o32, o64 = reference_forward(config, t, x), reference_forward(config, t, x.double(), torch.float64)
-        name = f"c{i}"
+        name = f"{cs.name}-c{i}"
         (out / "data" / f"{name}.crop.u8").write_bytes(crop.numpy().tobytes())
         entries = []
         for lname, arr in [("input", x[0])] + list(o32.items()):
