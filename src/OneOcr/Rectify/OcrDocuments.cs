@@ -74,10 +74,10 @@ public sealed record OcrDocumentFindOptions
     public OcrDocumentFindMode Mode { get; init; } = OcrDocumentFindMode.Strict;
 
     /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Strict"/> for the models and ranker that ship with the models package: the lowest probability that gave at most one false outline on the pooled evaluation pictures without a document.</summary>
-    public const double StrictRankerThreshold = 0.853;
+    public const double StrictRankerThreshold = 0.85305;
 
     /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Permissive"/> for the models and ranker that ship with the models package: the lowest probability that gave at most twelve false outlines on the same pictures.</summary>
-    public const double PermissiveRankerThreshold = 0.0313;
+    public const double PermissiveRankerThreshold = 0.03135;
 
     /// <summary>
     /// Whether to use the outline models and ranker that ship with <c>RecursiveAI.OneOcr.Models</c> when <see cref="Model"/>, <see cref="ExtraModels"/> and <see cref="Ranker"/> are all unset. Default true. A build of the models
