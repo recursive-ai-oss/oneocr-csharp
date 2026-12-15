@@ -18,7 +18,7 @@ public class OutlineModelTests
     private static string Config(int canvas = Canvas, int margin = 4, int stem = 16, int fpn = 64, int head = 48, string? post = null) =>
         $"{{\"canvas\":{canvas},\"margin\":{margin},\"stem\":{stem},\"widths\":[{string.Join(',', Widths)}],\"depths\":[{string.Join(',', Depths)}],\"fpn\":{fpn},\"head\":{head}{(post is null ? "" : ",\"postprocess\":" + post)}}}";
 
-    private static List<TestTensor> Tensors(int seed, int stem = 16, int fpn = 64, int head = 48, int inChannels = 3)
+    private static List<TestTensor> Tensors(int seed, int stem = 16, int fpn = 64, int head = 48, int inChannels = 3, int trunkDepth = 1, int presHidden = 0)
     {
         var rng = new Random(seed);
         var list = new List<TestTensor>();
@@ -68,10 +68,24 @@ public class OutlineModelTests
         Dw("smooth8", fpn, fpn);
         Dw("smooth4", fpn, fpn);
         Dw("trunk", fpn, head);
+        for (int j = 1; j < trunkDepth; j++)
+        {
+            Dw($"trunk{j}", head, head);
+        }
         Plain("seg_out", head, 1);
         Plain("corner_out", head, 1);
         Plain("offset_out", head, 2);
-        Add("present.weight", 0.1, 0, 1, Widths[3]);
+        if (presHidden > 0)
+        {
+            Add("present_hidden.weight", 0.05, 0, presHidden, Widths[2] + Widths[3] + head + 2);
+            Add("present_hidden.bias", 0.1, 0.05, presHidden);
+            Add("present.weight", 0.2, 0, 1, presHidden);
+        }
+        else
+        {
+            Add("present.weight", 0.1, 0, 1, Widths[3]);
+        }
+
         Add("present.bias", 0.1, 0, 1);
         return list;
     }
@@ -111,6 +125,37 @@ public class OutlineModelTests
                 Assert.Fail($"{what}: element {i} differs: {a[i]:R} vs {b[i]:R}");
             }
         }
+    }
+
+    [Fact]
+    public void ADeeperTrunkAndAPresenceMlpGiveTheSameBitsOnEveryPathAndDegree()
+    {
+        string config = Config().TrimEnd('}') + ",\"trunk_depth\":3,\"presence\":\"mlp\",\"pres_hidden\":24}";
+        byte[] file = Container(6, config, Tensors(6, trunkDepth: 3, presHidden: 24));
+        var model = OutlineModel.FromContainer(ModelContainer.Parse(file), OcrLimits.Default);
+        Assert.Equal(2, model.TrunkExtra.Length);
+        Assert.Equal(24, model.PresentHidden);
+        float[] input = Picture(Canvas, 9);
+        OutlineMaps reference = Run(model, KernelPath.Scalar, 1, input);
+        Assert.NotEqual(0f, reference.Present);
+        foreach (KernelPath path in Dispatch.Available())
+        {
+            foreach (int degree in new[] { 1, 3 })
+            {
+                OutlineMaps m = Run(model, path, degree, input);
+                AssertBitEqual(reference.Seg, m.Seg, $"seg {path} d{degree}");
+                AssertBitEqual(reference.Corner, m.Corner, $"corner {path} d{degree}");
+                AssertBitEqual(reference.Offset, m.Offset, $"offset {path} d{degree}");
+                Assert.Equal(BitConverter.SingleToInt32Bits(reference.Present), BitConverter.SingleToInt32Bits(m.Present));
+            }
+        }
+
+        // The tensor count is checked: a file that lacks the extra trunk blocks or the hidden layer is not this graph.
+        byte[] missing = Container(6, config, Tensors(6, trunkDepth: 2, presHidden: 24));
+        Assert.Throws<OcrModelException>(() => OutlineModel.FromContainer(ModelContainer.Parse(missing), OcrLimits.Default));
+        string badPresence = Config().TrimEnd('}') + ",\"presence\":\"cnn\"}";
+        byte[] bad = Container(6, badPresence);
+        Assert.Throws<OcrModelException>(() => OutlineModel.FromContainer(ModelContainer.Parse(bad), OcrLimits.Default));
     }
 
     private static readonly string[] AllPlanes = ["rgb", "pale", "hough"];

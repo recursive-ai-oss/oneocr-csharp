@@ -59,7 +59,7 @@ internal static class OutlineForward
             var lateral = new float[4][];
             float[] current = stem;
             int h = h2, w = w2;
-            float[]? stage3 = null;
+            float[]? stage3 = null, means2 = null, means3 = null;
             for (int i = 0; i < 4; i++)
             {
                 for (int j = 0; j < model.Stages[i].Length; j++)
@@ -75,15 +75,23 @@ internal static class OutlineForward
                 DwBlock last = model.Stages[i][^1];
                 Trace(trace, $"stage{i}", current, h, w, last.Out, last.OutPadded);
                 lateral[i] = DbNetForward.Pointwise(model.Lateral[i], path, degree, arena, current, h * w, relu: false, model.Lateral[i].OutPadded, cancellationToken);
+                if (i == 2 && model.PresentHidden > 0)
+                {
+                    means2 = Means(path, current, h * w, last.Out, last.OutPadded);
+                }
+
                 if (i == 3)
                 {
                     stage3 = current;
+                    if (model.PresentHidden > 0)
+                    {
+                        means3 = Means(path, current, h * w, last.Out, last.OutPadded);
+                    }
                 }
             }
 
             int h3 = h, w3 = w;
-            float present = Present(model, path, stage3!, h3 * w3);
-            trace?.Add("present", [present], 1);
+            float present = model.PresentHidden > 0 ? 0f : Present(model, path, stage3!, h3 * w3);
             arena.Give(stage3);
 
             // Top-down: p16 = lat2 + up2(lat3); p8 = smooth8(lat1 + up2(p16)); p4 = smooth4(lat0 + up2(p8)). p16 is not smoothed.
@@ -103,7 +111,16 @@ internal static class OutlineForward
             Trace(trace, "p4", p4, g, g, model.Smooth4.Out, model.Smooth4.OutPadded);
             float[] trunk = DbNetForward.Block(model.Trunk, path, degree, arena, p4, g, g, 1, limits, cancellationToken, out _, out _);
             arena.Give(p4);
-            Trace(trace, "trunk", trunk, g, g, model.Trunk.Out, model.Trunk.OutPadded);
+            DwBlock trunkLast = model.Trunk;
+            foreach (DwBlock extra in model.TrunkExtra)
+            {
+                float[] next = DbNetForward.Block(extra, path, degree, arena, trunk, g, g, 1, limits, cancellationToken, out _, out _);
+                arena.Give(trunk);
+                trunk = next;
+                trunkLast = extra;
+            }
+
+            Trace(trace, "trunk", trunk, g, g, trunkLast.Out, trunkLast.OutPadded);
 
             int cells = g * g;
             var seg = new float[cells];
@@ -112,6 +129,12 @@ internal static class OutlineForward
             DbNetForward.PointwiseInto(model.SegOut, path, degree, trunk, cells, relu: false, seg, 1, cancellationToken);
             DbNetForward.PointwiseInto(model.CornerOut, path, degree, trunk, cells, relu: false, corner, 1, cancellationToken);
             DbNetForward.PointwiseInto(model.OffsetOut, path, degree, trunk, cells, relu: false, offsetInterleaved, 2, cancellationToken);
+            if (model.PresentHidden > 0)
+            {
+                present = PresentMlp(model, path, means2!, means3!, trunk, trunkLast, cells, seg, corner);
+            }
+
+            trace?.Add("present", [present], 1);
             var offset = new float[cells * 2];
             for (int i = 0; i < cells; i++)
             {
@@ -175,6 +198,45 @@ internal static class OutlineForward
         var means = new float[DetectKernels.Padded(c)];
         DetectKernels.ChannelMeans(path, stage3, pixels, DetectKernels.Padded(c), means);
         return Gemm.Dot(path, model.PresentWeight.AsSpan(0, c), means.AsSpan(0, c)) + model.PresentBias;
+    }
+
+    private static float[] Means(KernelPath path, float[] map, int pixels, int channels, int padded)
+    {
+        var means = new float[padded];
+        DetectKernels.ChannelMeans(path, map, pixels, padded, means);
+        return means.AsSpan(0, channels).ToArray();
+    }
+
+    // Presence with a hidden layer: the input is, in this order, the means of stage 2, of stage 3 and of the trunk output, then the mean of the seg
+    // probabilities and the mean of the corner probabilities (left-to-right float32 sums over the cells, the library's own sigmoid). One hidden layer
+    // with ReLU, then a linear output; every dot product is the library's 16-lane dot.
+    private static float PresentMlp(OutlineModel model, KernelPath path, float[] means2, float[] means3, float[] trunk, DwBlock trunkLast, int cells, float[] seg, float[] corner)
+    {
+        int head = trunkLast.Out;
+        float[] trunkMeans = Means(path, trunk, cells, head, trunkLast.OutPadded);
+        float segSum = 0, cornerSum = 0;
+        for (int i = 0; i < cells; i++)
+        {
+            segSum += FastMath.Sigmoid(seg[i]);
+            cornerSum += FastMath.Sigmoid(corner[i]);
+        }
+
+        int n = means2.Length + means3.Length + head + 2;
+        var v = new float[n];
+        means2.CopyTo(v, 0);
+        means3.CopyTo(v, means2.Length);
+        trunkMeans.CopyTo(v, means2.Length + means3.Length);
+        v[n - 2] = segSum / cells;
+        v[n - 1] = cornerSum / cells;
+        int hidden = model.PresentHidden;
+        var h = new float[hidden];
+        for (int j = 0; j < hidden; j++)
+        {
+            float a = Gemm.Dot(path, model.PresentHiddenWeight.AsSpan(j * n, n), v) + model.PresentHiddenBias![j];
+            h[j] = a > 0f ? a : 0f;
+        }
+
+        return Gemm.Dot(path, model.PresentWeight.AsSpan(0, hidden), h) + model.PresentBias;
     }
 
     private static void Trace(ForwardTrace? trace, string name, float[] data, int h, int w, int channels, int stride)

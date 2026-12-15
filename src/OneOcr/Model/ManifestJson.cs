@@ -147,6 +147,16 @@ internal sealed class OutlineConfigDto
     public required int Fpn { get; init; }
     public required int Head { get; init; }
     public OutlinePostprocessDto? Postprocess { get; init; }
+
+    /// <summary>Blocks of the trunk (1 when absent): the first maps the FPN width to the head width, the others keep it.</summary>
+    [JsonPropertyName("trunk_depth")]
+    public int? TrunkDepth { get; init; }
+
+    /// <summary>"linear" (absent): one linear layer on the stage-3 mean; "mlp": a hidden layer on pooled features.</summary>
+    public string? Presence { get; init; }
+
+    [JsonPropertyName("pres_hidden")]
+    public int? PresHidden { get; init; }
 }
 
 internal sealed class VerifyConfigDto

@@ -49,6 +49,17 @@ internal sealed class OutlineModel
     public required DwBlock Smooth8 { get; init; }
     public required DwBlock Smooth4 { get; init; }
     public required DwBlock Trunk { get; init; }
+
+    /// <summary>Further trunk blocks (head to head), empty for the first models.</summary>
+    public DwBlock[] TrunkExtra { get; init; } = [];
+
+    /// <summary>Hidden layer of a presence head with an MLP: <c>[hidden][in]</c> rows and biases, or null for the linear head.</summary>
+    public float[]? PresentHiddenWeight { get; init; }
+
+    public float[]? PresentHiddenBias { get; init; }
+
+    /// <summary>Hidden width of the presence MLP (0 for the linear head).</summary>
+    public int PresentHidden { get; init; }
     public required PointwiseConv SegOut { get; init; }
     public required PointwiseConv CornerOut { get; init; }
     public required PointwiseConv OffsetOut { get; init; }
@@ -131,6 +142,34 @@ internal sealed class OutlineModel
             throw new OcrLimitException(nameof(OcrLimits.MaxActivationElements), limits.MaxActivationElements, half * half * taps);
         }
 
+        int trunkDepth = config.TrunkDepth ?? 1;
+        if (trunkDepth < 1 || trunkDepth > 8)
+        {
+            throw new OcrModelException("config.trunk_depth must be between 1 and 8.");
+        }
+
+        bool mlp = config.Presence switch
+        {
+            null or "linear" => false,
+            "mlp" => true,
+            _ => throw new OcrModelException("config.presence must be 'linear' or 'mlp'."),
+        };
+        int hidden = config.PresHidden ?? 0;
+        if (mlp)
+        {
+            DbNetModel.CheckWidth(hidden, limits);
+        }
+        else if (config.PresHidden is not null)
+        {
+            throw new OcrModelException("config.pres_hidden needs config.presence 'mlp'.");
+        }
+
+        blocks += trunkDepth - 1;
+        if (blocks + 3 > limits.MaxConvBlocks)
+        {
+            throw new OcrLimitException(nameof(OcrLimits.MaxConvBlocks), limits.MaxConvBlocks, blocks + 3);
+        }
+
         OutlineThresholds post = OutlineThresholds.Default;
         if (config.Postprocess is { } pp)
         {
@@ -176,11 +215,23 @@ internal sealed class OutlineModel
         }
 
         // Every tensor of the graph has been read; a file with more is not this architecture.
-        long expected = 2 + (4 * blocks) + (2 * 4) + (4 * 3) + (2 * 3) + 2;
+        // blocks counts the stage blocks and the extra trunk blocks; the three fixed blocks and the heads are added on top.
+        long expected = 2 + (4 * blocks) + (2 * 4) + (4 * 3) + (2 * 3) + (mlp ? 4 : 2);
         if (container.Tensors.Count != expected)
         {
             throw new OcrModelException($"The model has {container.Tensors.Count} tensors; the graph needs exactly {expected}.");
         }
+
+        var trunkExtra = new DwBlock[trunkDepth - 1];
+        for (int j = 0; j < trunkExtra.Length; j++)
+        {
+            trunkExtra[j] = DbNetModel.ReadBlock(container, $"trunk{j + 1}", config.Head, config.Head);
+        }
+
+        // The MLP head reads the means of stage 2, stage 3 and the trunk output and the means of the seg and corner probabilities.
+        int presenceIn = config.Widths[2] + config.Widths[3] + config.Head + 2;
+        float[]? hiddenWeight = mlp ? DbNetModel.ReadChecked(container, "present_hidden.weight", hidden, presenceIn) : null;
+        float[]? hiddenBias = mlp ? DbNetModel.ReadChecked(container, "present_hidden.bias", hidden) : null;
 
         WordCalibration? curve = container.Calibration is { } cal && cal.HasCurve(CurveKey) ? cal : null;
         return new OutlineModel
@@ -202,7 +253,11 @@ internal sealed class OutlineModel
             SegOut = DbNetModel.ReadPointwise(container, "seg_out", config.Head, 1),
             CornerOut = DbNetModel.ReadPointwise(container, "corner_out", config.Head, 1),
             OffsetOut = DbNetModel.ReadPointwise(container, "offset_out", config.Head, 2),
-            PresentWeight = DbNetModel.ReadChecked(container, "present.weight", 1, config.Widths[3]),
+            TrunkExtra = trunkExtra,
+            PresentHiddenWeight = hiddenWeight,
+            PresentHiddenBias = hiddenBias,
+            PresentHidden = mlp ? hidden : 0,
+            PresentWeight = mlp ? DbNetModel.ReadChecked(container, "present.weight", 1, hidden) : DbNetModel.ReadChecked(container, "present.weight", 1, config.Widths[3]),
             PresentBias = DbNetModel.ReadChecked(container, "present.bias", 1)[0],
             Thresholds = post,
             Calibration = curve,
