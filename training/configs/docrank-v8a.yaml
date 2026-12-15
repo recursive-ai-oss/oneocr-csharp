@@ -1,0 +1,50 @@
+# Candidate ranker: two straightened crops (15% and 60% margin) plus candidate features, picture-grouped training with a listwise term.
+# Dumps are made by the library's own rectify code (`rectify cands --models ... --guided 1 --k 4`, which also writes the wide crops).
+# The v5 recipe (same inputs, features and candidate list) plus bare sheets with no print (generated, exact corners) as required positives and a second set
+# of pale-table pictures; no near-miss terms.
+# Run: uv run python -m train.docrank configs/docrank-v8a.yaml
+name: docrank-v8a
+seed: 3111
+run_dir: ${ONEOCR_HOME}/runs/docrank/v8a
+data:
+  root: ${ONEOCR_HOME}/u202/pool
+  train:
+    - {set: rf4-train, weight: 5, pos_tol: 0.04, ignore_tol: 0.07, tau: 0.02, meta: '${ONEOCR_HOME}/data/outline/rf4/train', pale_boost: 3, tilt_boost: 1.5, provenance: "dataset-provided quads"}
+    - {set: rf4-train_neg, weight: 1, provenance: "real photos without a document"}
+    - {set: ai-neg-train, weight: 1, provenance: "generated no-document pictures, keep or drop only"}
+    - {set: midv-train, weight: 2, tilt_boost: 2, provenance: "dataset-provided quads"}
+    - {set: smartdoc-train, weight: 1, provenance: "dataset-provided quads"}
+    - {set: synth-train, weight: 1, tilt_boost: 1.5, ignore_outside: true, provenance: "synthetic exact quads"}
+    - {set: synth-train-pale, weight: 2, tilt_boost: 1.5, ignore_outside: true, provenance: "synthetic exact quads"}
+    - {set: pale2-train, weight: 1, tilt_boost: 1.5, ignore_outside: true, provenance: "synthetic exact quads"}
+    - {set: easy-train, weight: 1.5, tilt_boost: 1.5, provenance: "synthetic exact quads"}
+    - {set: blank-train-0, weight: 0.25, tilt_boost: 1.5, provenance: "synthetic exact quads"}
+    - {set: blank-train-1, weight: 0.25, tilt_boost: 1.5, provenance: "synthetic exact quads"}
+    - {set: blank-train-2, weight: 0.25, tilt_boost: 1.5, provenance: "synthetic exact quads"}
+    - {set: blank-train-3, weight: 0.25, tilt_boost: 1.5, provenance: "synthetic exact quads"}
+  dev: rf4-dev
+  dev_neg: rf4-dev_neg
+  dev_easy: easy-val
+  # more dev slices answered at the same thresholds: bare sheets, and pale synthetic tables
+  dev_extra: {blank: blank-val, pale: synth-val-pale}
+  # candidate list: up to 16 candidates, the classical pale-sheet candidates (up to 8, first in dump order) behind the others
+  rank: {max_c: 16, pale_keep: 8, pale_last: true}
+  source_alpha: 0.5
+  augment: {gamma: 1.6, contrast: 0.5, brightness: 0.18, noise: 0.06, blur: 0.2, erase: 0.2}
+train:
+  steps: 6000
+  pictures: 96
+  listwise: 1.0
+  tau: 0.01
+  lr: 0.002
+  warmup: 300
+  weight_decay: 0.05
+  ema: 0.995
+  feature_jitter: 0.02
+  log_every: 200
+  eval_every: 500
+model:
+  dropout: 0.2
+  use_strips: true
+  col_pool: meanmax
+  side_pool: meanmax

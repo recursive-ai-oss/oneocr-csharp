@@ -1,0 +1,32 @@
+# Plane ablation on the real-photo sets that have library plane dumps; fine-tune of the presence model with the input planes chosen below.
+run_dir: ${ONEOCR_HOME}/runs/outline/planes-all
+train_data: ${ONEOCR_HOME}/data/outline/rf4/train
+extra_data:
+  - ${ONEOCR_HOME}/data/outline/rf4/train_neg
+extra_val:
+  rf_negdev: ${ONEOCR_HOME}/data/outline/rf4/dev_neg
+  rf_dev: ${ONEOCR_HOME}/data/outline/rf4/dev
+  easy_val: ${ONEOCR_HOME}/data/outline/easy-val
+extra_limit: 400
+real_weight: 0.6
+val_data: ${ONEOCR_HOME}/data/outline/rf4/dev
+seed: 11
+steps: 3000
+batch: 128
+lr: 0.0005
+weight_decay: 0.0001
+warmup: 100
+eval_every: 500
+ckpt_every: 1000
+present_weight: 1.0
+fp_penalty: 0.5
+init_from: ${ONEOCR_HOME}/runs/outline/big-pres/best.pt
+model:
+  widths: [48, 96, 192, 384]
+  depths: [2, 4, 6, 4]
+  stem: 32
+  fpn: 128
+  head: 96
+  trunk_depth: 2
+  presence: mlp
+  planes: ["rgb", "pale", "hough"]

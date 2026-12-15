@@ -1,0 +1,55 @@
+# Document outline network, round 12: wider network, real document photos (Roboflow and Kaggle), real no-document pictures, and synthetic pale paper on pale real surfaces (OUTLINE_PALE=1 scenes, drawn at pale_synth_share). Data: python -m gen.outline_scene make (train and val splits). (wider and deeper network, RGB only, presence MLP over pooled features and map statistics)
+run_dir: ${ONEOCR_HOME}/runs/outline/big-pres
+train_data: ${ONEOCR_HOME}/data/outline/train-h1
+extra_data:
+  - ${ONEOCR_HOME}/data/outline/museum-train
+  - ${ONEOCR_HOME}/data/outline/train-a
+  - ${ONEOCR_HOME}/data/outline/easy-train
+  - ${ONEOCR_HOME}/data/outline/blank-train-0
+real_data:
+  - ${ONEOCR_HOME}/data/outline/smartdoc/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/rf4/train
+  - ${ONEOCR_HOME}/data/outline/rf4/train
+  - ${ONEOCR_HOME}/data/outline/rf4/train_neg
+  - ${ONEOCR_HOME}/data/outline/ai-neg/train
+real_share: 0.45
+pale_synth_share: 0.15
+pale_synth:
+  - ${ONEOCR_HOME}/data/outline/train-pale
+pale_boost: 3
+extra_val:
+  real_dev: ${ONEOCR_HOME}/data/outline/smartdoc/dev
+  rf_negdev: ${ONEOCR_HOME}/data/outline/rf4/dev_neg
+  rf_dev: ${ONEOCR_HOME}/data/outline/rf4/dev
+  midv_dev: ${ONEOCR_HOME}/data/outline/midv/dev
+  ai_negatives: ${ONEOCR_HOME}/data/outline/ai-neg/val
+  plain_val: ${ONEOCR_HOME}/data/outline/val
+  sleeve: ${ONEOCR_HOME}/data/outline/sleeve
+  pale_synth_val: ${ONEOCR_HOME}/data/outline/val-pale
+  museum_val: ${ONEOCR_HOME}/data/outline/museum-val
+  easy_val: ${ONEOCR_HOME}/data/outline/easy-val
+  blank_val: ${ONEOCR_HOME}/data/outline/blank-val
+extra_limit: 400
+real_weight: 0.6
+val_data: ${ONEOCR_HOME}/data/outline/val-hard
+seed: 11
+steps: 16000
+batch: 128
+lr: 0.002
+weight_decay: 0.0001
+warmup: 500
+eval_every: 2000
+ckpt_every: 1000
+present_weight: 1.0
+fp_penalty: 0.5
+model:
+  widths: [48, 96, 192, 384]
+  depths: [2, 4, 6, 4]
+  stem: 32
+  fpn: 128
+  head: 96
+  trunk_depth: 2
+  presence: mlp

@@ -1,0 +1,42 @@
+# Document-candidate verifier, picture-grouped training: per-candidate cross entropy plus a listwise term over each picture's candidates,
+# sources balanced inside a set, crop augmentation, tolerance bands per source (dataset quads fitted to segmentation masks are only good to a
+# few percent of the diagonal, so their positives are within 4% and 4-7% is ignored; exact-truth sources keep 2%).
+# Candidate directories are made by the library's own rectify code (`rectify cands`, 96 x 96 crops, warp capped at 192 x 192 area).
+# Run: uv run python -m train.docverify2 configs/docverify-v6.yaml
+name: docverify-v6
+seed: 2106
+run_dir: ${ONEOCR_HOME}/runs/docverify/v6
+data:
+  root: ${ONEOCR_HOME}/u197/cands
+  train:
+    - {set: rf4-train, weight: 4, pos_tol: 0.04, ignore_tol: 0.07, tau: 0.02}
+    - {set: rf4-train_neg, weight: 1}
+    - {set: ai-neg-train, weight: 1}
+    - {set: midv-train, weight: 1}
+    - {set: smartdoc-train, weight: 1}
+    - {set: synth-train, weight: 1}
+    - {set: synth-train-pale, weight: 1}
+    - {set: synth-b, weight: 0.5}
+    - {set: synth-c, weight: 0.5}
+    - {set: synth-h1, weight: 0.5}
+    - {set: synth-h2, weight: 0.5}
+  dev: rf4-dev
+  dev_neg: rf4-dev_neg
+  monitor: [ai-neg-val, smartdoc-dev, midv-dev, synth-val, synth-val-pale, synth-val-hard]
+  source_alpha: 0.5
+  augment: {gamma: 1.6, contrast: 0.5, brightness: 0.18, noise: 0.06, blur: 0.2, erase: 0.2, invert: 0.0, shift: 0.01, scale: 0.01, rot: 0.5}
+train:
+  steps: 6000
+  pictures: 96
+  listwise: 1.0
+  tau: 0.01
+  lr: 0.002
+  warmup: 300
+  weight_decay: 0.05
+  log_every: 200
+  eval_every: 500
+model:
+  conv: [{out: 16, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}, {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}, {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}, {out: 96, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}, {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}, {out: 128, kernel: [3, 3], padding: [0, 0], pool: null}]
+  classes: 2
+  aspect_channel: false
+  dropout: 0.2
