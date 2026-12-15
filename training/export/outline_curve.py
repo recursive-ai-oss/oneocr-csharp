@@ -21,19 +21,22 @@ import torch
 from export.container import read_container
 from export.outline import Folded
 from models.outline import corner_error, extract
-from train.outline import canvas_of, load_set, normalize, scaled_wh
+from train.outline import canvas_of, canvas_of_dump, load_set, normalize, plane_channels, scaled_wh
 
 RATES = (0.005, 0.01, 0.02, 0.05)
 
 
-def score_set(net: Folded, cfg: dict, d: str, planes: bool) -> dict:
+def score_set(net: Folded, cfg: dict, d: str, planes: bool | str, sel: list[int] | None = None) -> dict:
     imgs, cors, pres, meta, whs, *pl = load_set(d, planes)
     C = cfg["canvas"]
     post = {**(cfg.get("postprocess") or {}), "present_threshold": 0.0}
     rows = []
     for i in range(0, len(imgs), 64):
         pk = torch.from_numpy(np.array(pl[0][i : i + 64])) if pl else None
-        xc, org = canvas_of(torch.from_numpy(np.array(imgs[i : i + 64])), whs[i : i + 64], C, pk)
+        if sel is not None:
+            xc, org = canvas_of_dump(pk, whs[i : i + 64], C, sel)
+        else:
+            xc, org = canvas_of(torch.from_numpy(np.array(imgs[i : i + 64])), whs[i : i + 64], C, pk)
         with torch.no_grad():
             out = {k: v.numpy() for k, v in net.forward(normalize(xc)).items()}
         org = org.numpy()
@@ -67,14 +70,15 @@ def main() -> None:
     manifest, tensors = read_container(a.model)
     cfg = manifest["config"]
     net = Folded({**cfg}, {k: torch.from_numpy(v) for k, v in tensors.items()})
-    planes = cfg.get("in_ch", 3) > 3
+    sel = plane_channels(cfg["planes"]) if cfg.get("planes") else None  # planes come from the library dumper: only sets that have a dump can be scored
+    planes = "dump" if sel is not None else cfg.get("in_ch", 3) > 3
     data, neg = {}, []
     for spec in a.sets:
         name, d = spec.split("=", 1)
         if d.endswith(":neg"):
             d = d[:-4]
             neg.append(name)
-        data[name] = score_set(net, cfg, d, planes)["rows"]
+        data[name] = score_set(net, cfg, d, planes, sel)["rows"]
     res: dict = {"model": str(a.model), "negatives": neg, "curves": {}}
     for key in ("pp", "conf"):
         allneg = sorted(r[key] for n in neg for r in data[n])

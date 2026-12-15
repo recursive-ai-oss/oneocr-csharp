@@ -137,7 +137,7 @@ def export(ck: dict, path: Path, version: str, provenance: dict, gate: float | N
         "name": "document-outline",
         "version": version,
         "license": "MIT OR Apache-2.0",
-        "input": {**INPUT, "height": cfg["canvas"], "channels": model.cfg["in_ch"]},
+        "input": {**INPUT, "height": cfg["canvas"], "channels": model.cfg["in_ch"], **({"planes": model.cfg["planes"], "contract": 1} if model.cfg.get("planes") else {})},
         "charset": [],  # no output alphabet (the spec allows it absent or empty)
         "config": cfg,
         "calibration": {"raw": "word-mean-max-run", "scripts": {}},  # the version-1 envelope needs the member; no confidence curve yet
