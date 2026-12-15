@@ -109,7 +109,7 @@ internal static class ContainerTarget
     {
         OutlineModel model = OutlineModel.FromContainer(container, Limits);
         Built++;
-        var pixels = new float[model.Canvas * model.Canvas * 3];
+        var pixels = new float[model.Canvas * model.Canvas * model.Channels];
         for (int i = 0; i < pixels.Length; i++)
         {
             pixels[i] = (((i * 37) & 255) / 127.5f) - 1f;

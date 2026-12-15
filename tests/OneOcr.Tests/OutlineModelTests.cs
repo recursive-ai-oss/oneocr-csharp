@@ -369,6 +369,19 @@ public class OutlineModelTests
 
     // Writes the small model the fuzz corpus starts from (when asked to): ONEOCR_WRITE_OUTLINE_SEED names the file.
     [Fact]
+    public void WritesTheWideFuzzSeeds()
+    {
+        if (Environment.GetEnvironmentVariable("ONEOCR_WRITE_OUTLINE_WIDE_SEEDS") is not { Length: > 0 } dir)
+        {
+            return;
+        }
+
+        string config = Config().TrimEnd('}') + ",\"trunk_depth\":2,\"presence\":\"mlp\",\"pres_hidden\":8}";
+        File.WriteAllBytes(Path.Combine(dir, "outline-wide-mlp"), Container(3, config, Tensors(3, trunkDepth: 2, presHidden: 8)));
+        File.WriteAllBytes(Path.Combine(dir, "outline-planes"), Container(3, null, null, channels: 10, planes: AllPlanes));
+    }
+
+    [Fact]
     public void WritesTheFuzzSeed()
     {
         if (Environment.GetEnvironmentVariable("ONEOCR_WRITE_OUTLINE_SEED") is not { Length: > 0 } file)
