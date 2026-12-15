@@ -1,5 +1,7 @@
 # OneOcr
 
+[Website](https://recursiveai.org/oneocr/) · [Docs](https://recursiveai.org/oneocr/docs/) · [Cookbook](https://recursiveai.org/oneocr/cookbook/)
+
 **Local OCR and document understanding for .NET: a pure-managed, deterministic reader with
 small models of our own, a page model with boxes and calibrated confidences, invoices and
 receipts as fields, and optional LLM vision that is checked against the page.** Pure C# with no
