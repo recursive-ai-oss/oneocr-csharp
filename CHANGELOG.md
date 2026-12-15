@@ -25,7 +25,7 @@ On 464 documents and 199 pictures without one, all real photographs the models w
 | `Permissive` | 63.1% | 1.16% | 32 |
 | Apple document detection, confidence 0.3 | 60.1% | 1.33% | 23 |
 
-Where Apple's detection is ahead: on the set the thresholds were not fitted to (94 documents, 45 pictures without one) it finds 78.7% within 2% against 61.7% for `Permissive` and 50.0% for `Strict`; on museum and archive backdrops 75.0% against 69.6% (`Permissive`); on pale paper on pale surfaces 43.2% against 32.4%; and on blank sheets 37.5% against 25.0%. The search is ahead on corner precision (median error) and on false outlines in `Strict`. The check set contains no documents in plastic sleeves. A search takes about 90 ms per picture of a few megapixels at four threads on a desktop CPU, more for larger pictures.
+Where Apple's detection is ahead: on the set the thresholds were not fitted to (94 documents, 45 pictures without one) it finds 78.7% within 2% against 61.7% for `Permissive` and 50.0% for `Strict`; on museum and archive backdrops 75.0% against 69.6% (`Permissive`); on pale paper on pale surfaces 43.2% against 32.4%; and on blank sheets 37.5% against 25.0%. The search is ahead on corner precision (median error) and on false outlines in `Strict`. The check set contains no documents in plastic sleeves. A search takes about 90 ms per picture at four threads (230 ms at one), and about 280 ms (1 s at one thread) for larger pictures, on a 32-thread desktop CPU; the result is identical at every thread count and on every instruction path.
 
 ## [1.3.0] - 2026-12-12
 
