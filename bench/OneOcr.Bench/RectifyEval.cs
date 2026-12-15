@@ -1090,6 +1090,8 @@ internal static class RectifyEval
             OneOcr.Rectify.OutlineSelection.RankSourceFilter = keep.Contains;
         }
 
+        // --probe FILE: also runs this model alone on every picture and writes its own outline, confidence and presence probability ("model_quad", "model_conf", "present").
+        OcrDocumentOutlineModel? probe = o.TryGetValue("probe", out string? probePath) ? OcrDocumentOutlineModel.Load(probePath) : null;
         double totalMs = 0;
         foreach (OutlineEntry e in entries)
         {
@@ -1106,6 +1108,15 @@ internal static class RectifyEval
             string json = q is null
                 ? "{\"quad\":null,\"confidence\":0}"
                 : string.Create(CultureInfo.InvariantCulture, $"{{\"quad\":[[{q.Corners.P0.X:0.###},{q.Corners.P0.Y:0.###}],[{q.Corners.P1.X:0.###},{q.Corners.P1.Y:0.###}],[{q.Corners.P2.X:0.###},{q.Corners.P2.Y:0.###}],[{q.Corners.P3.X:0.###},{q.Corners.P3.Y:0.###}]],\"confidence\":{q.Confidence:0.####}}}");
+            if (probe is not null)
+            {
+                var found = probe.Engine.Find(image, image.Width, image.Height, 1, out double present, System.Threading.CancellationToken.None);
+                string mq = found is not { } f
+                    ? "null"
+                    : string.Create(CultureInfo.InvariantCulture, $"[[{f.Corners.P0.X:0.###},{f.Corners.P0.Y:0.###}],[{f.Corners.P1.X:0.###},{f.Corners.P1.Y:0.###}],[{f.Corners.P2.X:0.###},{f.Corners.P2.Y:0.###}],[{f.Corners.P3.X:0.###},{f.Corners.P3.Y:0.###}]]");
+                json = json.TrimEnd('}') + string.Create(CultureInfo.InvariantCulture, $",\"model_quad\":{mq},\"model_conf\":{found?.Confidence ?? 0:0.####},\"present\":{present:0.######}}}");
+            }
+
             File.WriteAllText(Path.Combine(outDir, e.Id + ".json"), json);
         }
 
