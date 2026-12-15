@@ -316,6 +316,42 @@ def _quad_from_rect(w: int, h: int, hm: np.ndarray) -> np.ndarray:
     return sp.apply_h(hm, np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float64))
 
 
+def museum_backdrop(W: int, H: int, nrng: np.random.Generator, rng: random.Random) -> np.ndarray:
+    """A plain photographic backdrop: black, grey, white, cloth in blue, green or beige, with a slow lighting gradient, fabric grain and sometimes a scale strip or colour patches
+    along one edge (copy-stand habit)."""
+    base = np.array(rng.choice([(12, 12, 14), (40, 40, 44), (96, 96, 100), (150, 150, 152), (235, 235, 235), (30, 50, 90), (40, 80, 60), (190, 176, 150), (70, 60, 52), (120, 20, 30)]), np.float32)
+    base = np.clip(base * rng.uniform(0.85, 1.15) + nrng.uniform(-6, 6, 3), 0, 255)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    ang = rng.uniform(0, 2 * math.pi)
+    grad = ((xx / W - 0.5) * math.cos(ang) + (yy / H - 0.5) * math.sin(ang)) * rng.uniform(-0.25, 0.25)
+    vig = -rng.uniform(0, 0.3) * (((xx / W - 0.5) ** 2 + (yy / H - 0.5) ** 2) * 2)
+    grain = gaussian_filter(nrng.standard_normal((H, W, 1)).astype(np.float32), rng.uniform(0.4, 1.2)) * rng.uniform(0.5, 5.0)
+    img = base[None, None, :] * (1 + grad + vig)[..., None] + grain
+    if rng.random() < 0.3:  # a ruler or colour-patch strip along an edge
+        t = max(3, int(rng.uniform(0.03, 0.06) * min(W, H)))
+        patches = np.array([[rng.randint(0, 255)] * 3 if rng.random() < 0.5 else [rng.randint(0, 255) for _ in range(3)] for _ in range(12)], np.float32)
+        strip = np.repeat(patches[np.minimum((np.arange(W) * 12 // W), 11)][None], t, 0) if rng.random() < 0.5 else np.full((t, W, 3), rng.choice([20, 235]), np.float32)
+        if rng.random() < 0.5:
+            img[:t] = strip
+        else:
+            img[H - t :] = strip
+    return np.clip(img, 1, 254)
+
+
+def age_paper(warped: np.ndarray, alpha: np.ndarray, W: int, H: int, nrng: np.random.Generator, rng: random.Random) -> tuple[np.ndarray, np.ndarray]:
+    low = gaussian_filter(nrng.standard_normal((H, W, 1)).astype(np.float32), rng.uniform(6, 20))
+    low = low / (np.abs(low).max() + 1e-6)
+    warped = warped * (1 + low * rng.uniform(0.02, 0.12))  # stains and uneven yellowing
+    spots = (gaussian_filter(nrng.random((H, W, 1)).astype(np.float32), 1.0) > rng.uniform(0.93, 0.995)).astype(np.float32)
+    warped = warped * (1 - gaussian_filter(spots, 1.2) * rng.uniform(0.2, 0.6))  # foxing
+    edge = 1 - gaussian_filter(alpha, rng.uniform(3, 8))
+    warped = warped * (1 - np.clip(edge, 0, 1)[..., None] * rng.uniform(0.0, 0.25))  # darkened edges
+    if rng.random() < 0.4:  # deckle: wobble the edge
+        n = gaussian_filter(nrng.standard_normal((H, W)).astype(np.float32), 1.5)
+        alpha = np.clip((gaussian_filter(alpha, 1.0) - 0.5 + n * rng.uniform(0.05, 0.25)) * 4 + 0.5, 0, 1)
+    return warped, alpha
+
+
 def make_scene(seed: int, idx: int, split: str = "train", force: str | None = None, sleeve: bool = False) -> tuple[np.ndarray, np.ndarray, dict]:
     rng = random.Random(seed * 1_000_003 + idx)
     nrng = np.random.default_rng(seed * 1_000_003 + idx + 7)
@@ -326,8 +362,11 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
     from gen.seg7_scene import procedural_background
 
     hard = os.environ.get("OUTLINE_HARD") == "1"
+    museum = os.environ.get("OUTLINE_MUSEUM") == "1"  # archive and museum photography: an aged sheet or card on a plain backdrop, shot flat, some of it near the backdrop's tone
     pale_mode = os.environ.get("OUTLINE_PALE") == "1"  # pale paper on pale real surfaces: soft edges, faint shadows, folds, paper texture
-    if real_backgrounds() and rng.random() < (0.92 if pale_mode else 0.7):
+    if museum:
+        bg, meta_bg = museum_backdrop(W, H, nrng, rng), "museum"
+    elif real_backgrounds() and rng.random() < (0.92 if pale_mode else 0.7):
         bg = real_background(W, H, nrng, rng)
         meta_bg = "real"
     else:
@@ -341,8 +380,8 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
     elif meta_bg == "procedural" and rng.random() < 0.7:  # most tables, desks and cloths are not saturated
         grey = bg.mean(2, keepdims=True)
         bg = grey + (bg - grey) * rng.uniform(0.0, 0.45)
-    kind = force or rng.choices(["doc", "empty", "fullframe", "distractor", "lookalike"], [0.94, 0.02, 0.0, 0.0, 0.04] if pale_mode else [0.66, 0.06, 0.06, 0.08, 0.14])[0]
-    doc_kind = rng.choices(KINDS, [0.03, 0.27, 0.40, 0.30] if pale_mode else [0.15, 0.40, 0.25, 0.20] if hard else [0.26, 0.30, 0.24, 0.20])[0]
+    kind = force or rng.choices(["doc", "empty", "fullframe", "distractor", "lookalike"], [0.88, 0.07, 0.0, 0.05, 0.0] if museum else [0.94, 0.02, 0.0, 0.0, 0.04] if pale_mode else [0.66, 0.06, 0.06, 0.08, 0.14])[0]
+    doc_kind = rng.choices(KINDS, [0.08, 0.12, 0.50, 0.30] if museum else [0.03, 0.27, 0.40, 0.30] if pale_mode else [0.15, 0.40, 0.25, 0.20] if hard else [0.26, 0.30, 0.24, 0.20])[0]
     if sleeve:
         kind, doc_kind = "doc", "card"
     if kind == "lookalike":
@@ -351,6 +390,8 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
     paper = tuple(int(c) for c in np.clip(nrng.uniform(225, 255, 3) * np.array([1, 1, rng.uniform(0.9, 1)]), 0, 255))
     if pale_mode:  # the paper is nearly the surface's own colour, a few levels lighter or darker
         paper = tuple(int(c) for c in np.clip(bg.reshape(-1, 3).mean(0) * rng.uniform(0.97, 1.1) + nrng.uniform(-3, 6, 3), 195, 255))
+    if museum:  # paper that has aged: cream, tan or grey, rarely bright white
+        paper = tuple(int(c) for c in np.clip(np.array(rng.choice([(236, 226, 200), (222, 205, 168), (205, 190, 160), (240, 236, 224), (214, 210, 200), (196, 176, 140), (248, 246, 240)])) + nrng.uniform(-8, 8, 3), 120, 255))
     corners = np.zeros((4, 2), dtype=np.float32)
     presence = 0.0
     img = bg.copy()
@@ -373,7 +414,7 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
         img = rgba[..., :3] * a + bg * (1 - a)
         meta["frame_fill"] = True
     elif kind in ("doc", "distractor", "lookalike"):
-        if kind == "distractor" or rng.random() < 0.2:
+        if kind == "distractor" or rng.random() < (0.04 if museum else 0.2):
             for _ in range(rng.randint(1, 3)):
                 m, col = place_rect(nrng.uniform(30, 235, 3), rng.uniform(0.2, 0.55))
                 img = img * (1 - m[..., None]) + col[None, None, :] * m[..., None]
@@ -386,8 +427,12 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
             meta.update(dp)
             dw, dh = im.size
             frac = math.sqrt(rng.uniform(0.04, 0.8) if rng.random() < 0.8 else rng.uniform(0.02, 0.1))
+            if museum:
+                frac = math.sqrt(rng.uniform(0.08, 0.75))
             scale = frac * math.sqrt(W * H) / math.sqrt(dw * dh) * (1.0 if doc_kind != "receipt" else 1.35)
             strength = rng.choice([0.02, 0.06, 0.12, 0.2, 0.3]) if rng.random() < 0.8 else rng.uniform(0.3, 0.42)
+            if museum:  # copy-stand photography: nearly fronto-parallel
+                strength = rng.choice([0.0, 0.01, 0.02, 0.04, 0.08])
             src = np.array([[0, 0], [dw, 0], [dw, dh], [0, dh]], dtype=np.float64)
             dst = src * scale
             dst = dst + nrng.uniform(-strength, strength, (4, 2)) * np.array([dw, dh]) * scale
@@ -415,6 +460,15 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
                 warped, alpha, moved = curl(warped, alpha, corners, nrng, rng.uniform(0.15, 0.5))
                 corners = moved.astype(np.float32)
                 meta["curled"] = True
+            if museum:  # foxing, stains, darkened edges and a deckle edge: the surface of an old sheet, drawn before any camera effect
+                warped, alpha = age_paper(warped, alpha, W, H, nrng, rng)
+                if rng.random() < 0.4:
+                    alpha = gaussian_filter(alpha, rng.uniform(0.4, 1.4))
+                if rng.random() < 0.35:  # near the backdrop's tone
+                    k = rng.uniform(0.6, 0.95)
+                    img = img * (1 - k) + np.array(paper, np.float32)[None, None, :] * rng.uniform(0.8, 1.0) * k
+                    meta["pale_bg"] = round(float(k), 2)
+                meta["museum"] = True
             if pale_mode:
                 alpha = gaussian_filter(alpha, rng.uniform(0.4, 1.6))  # a soft, low-contrast edge
                 tex = gaussian_filter(nrng.standard_normal((H, W, 1)).astype(np.float32), 1.3) * rng.uniform(0.01, 0.03)  # paper grain
@@ -470,7 +524,7 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
                 g = np.exp(-(((xx - rng.uniform(0, W)) * math.cos(a) + (yy - rng.uniform(0, H)) * math.sin(a)) / rng.uniform(10, 40)) ** 2)
                 img = img + (g * alpha * rng.uniform(40, 130))[..., None]
             # occluders: fingers and objects over edges and corners, truth stays at the real corners
-            if rng.random() < (0.22 if pale_mode else 0.55 if hard else 0.3):
+            if rng.random() < (0.05 if museum else 0.22 if pale_mode else 0.55 if hard else 0.3):
                 for _ in range(rng.randint(1, 3)):
                     c = corners[rng.randrange(4)] if rng.random() < 0.6 else (corners[rng.randrange(4)] + corners[rng.randrange(4)]) / 2
                     c = np.clip(c, 0, [W, H])
@@ -485,7 +539,7 @@ def make_scene(seed: int, idx: int, split: str = "train", force: str | None = No
                 img = img * (1 - m[..., None]) + nrng.uniform(20, 230, 3)[None, None, :] * m[..., None]
                 meta["object"] = True
     # camera chain at scene size
-    sev = rng.choices(["clean", "light", "photo", "heavy"], [0.1, 0.3, 0.4, 0.2])[0]
+    sev = rng.choices(["clean", "light", "photo", "heavy"], [0.4, 0.4, 0.15, 0.05] if museum else [0.1, 0.3, 0.4, 0.2])[0]
     img, ph = sp.photo(np.clip(img, 0, 255).astype(np.float32), nrng, sev, extent=0.8)
     meta["photo"] = ph
     out = np.full((SIZE, SIZE, 3), 128, dtype=np.uint8)  # the scene sits top-left in a neutral square; meta.size holds its real width and height

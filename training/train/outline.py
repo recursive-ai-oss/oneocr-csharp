@@ -33,14 +33,51 @@ def path(s: str) -> Path:
     return Path(os.path.expandvars(s)).expanduser()
 
 
-def load_set(d: str | Path):
+def load_set(d: str | Path, planes: bool | str = False):
+    """(images, corners, presence, meta, sizes), plus with `planes` the extra input planes `planes.npy` [N, K, S, S] uint8 written beside the
+    images by the library's plane dumper (the same code the runtime uses, so training sees exactly the runtime's inputs)."""
     d = path(str(d))
     imgs = np.load(d / "images.npy", mmap_mode="r")
     cors = np.load(d / "corners.npy")
     meta = [json.loads(line) for line in open(d / "meta.jsonl")]
     pres = np.array([m["presence"] for m in meta], dtype=np.float32)
     wh = np.array([m["size"] for m in meta], dtype=np.int64)
+    if planes == "dump":  # planes come from the library dumper; images.npy is not used for the input
+        return imgs, cors, pres, meta, wh, load_dump(d)
+    if planes:
+        return imgs, cors, pres, meta, wh, np.load(d / "planes.npy", mmap_mode="r")
     return imgs, cors, pres, meta, wh
+
+
+PLANE_GROUPS = {"rgb": [0, 1, 2], "pale": [3, 4, 5, 6, 7, 8], "hough": [9]}  # channel indices in the library's 10-plane dump (input contract 1)
+
+
+def plane_channels(planes: list[str]) -> list[int]:
+    return [c for g in ("rgb", "pale", "hough") if g in planes for c in PLANE_GROUPS[g]]
+
+
+def dump_dir(d: str | Path) -> Path:
+    """Where the library's plane dumper wrote the canvas planes of a stored set: `$ONEOCR_HOME/u206/planes/<set>-c320`, set = `<parent>-<name>` for rf4."""
+    d = path(str(d))
+    name = f"{d.parent.name}-{d.name}" if d.parent.name == "rf4" else d.name
+    return path("${ONEOCR_HOME}/u206/planes") / f"{name}-c320"
+
+
+def load_dump(d: str | Path) -> np.ndarray:
+    dd = dump_dir(d)
+    info = json.load(open(dd / "planes.json"))
+    return np.memmap(dd / "planes.u8", dtype=np.uint8, mode="r", shape=(info["count"], info["channels"], info["canvas"], info["canvas"]))
+
+
+def canvas_of_dump(dump: torch.Tensor, wh: np.ndarray, canvas: int, sel: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
+    """Canvas tensor from the library's own planes (uint8 [B, 10, S, S], already placed): colour and pale planes map to (q/255 - 0.5)/0.5 after
+    `normalize`; the line plane is q/255 in the runtime, so it is stored as 0.5 + 0.5 q/255, which `normalize` turns into q/255. `org` is the
+    placed picture's top-left, the same centring as `canvas_of`."""
+    x = dump.float() / 255.0
+    x[:, 9] = 0.5 + 0.5 * x[:, 9]
+    sw = scaled_wh(wh, canvas)
+    org = torch.from_numpy(np.stack([(canvas - sw[:, 0]) // 2, (canvas - sw[:, 1]) // 2], 1)).float().to(dump.device)
+    return x[:, sel], org
 
 
 def dihedral(x: torch.Tensor, c: torch.Tensor, k: torch.Tensor, flip: torch.Tensor):
@@ -76,6 +113,8 @@ def augment(x: torch.Tensor, c: torch.Tensor, gen: torch.Generator):
     theta = torch.cat([M, t[:, :, None]], 2)
     grid = torch.nn.functional.affine_grid(theta, list(x.shape), align_corners=False)
     x = torch.nn.functional.grid_sample(x - 0.5, grid, mode="bilinear", padding_mode="zeros", align_corners=False) + 0.5  # neutral fill, like the canvas
+    # Photometric changes touch the colour planes only: the extra planes are re-expressions that are already normalised for lighting.
+    x, xp = x[:, :3], x[:, 3:]
     cn = c * 2 - 1
     cn = torch.linalg.solve(M[:, None].expand(-1, 4, -1, -1), (cn - t[:, None, :])[..., None])[..., 0]  # x_out = M^-1 (x_in - t)
     c = (cn + 1) / 2
@@ -86,7 +125,7 @@ def augment(x: torch.Tensor, c: torch.Tensor, gen: torch.Generator):
     gam = torch.exp((torch.rand(B, 1, 1, 1, device=dev, generator=gen) - 0.5) * 0.6)
     x = x.clamp(0, 1) ** gam
     x = x + torch.randn(x.shape, device=dev, generator=gen) * (torch.rand(B, 1, 1, 1, device=dev, generator=gen) * 0.04)
-    return x.clamp(0, 1), c
+    return torch.cat([x.clamp(0, 1), xp], 1), c
 
 
 STORED_LONG = 288  # long side of every stored scene
@@ -104,12 +143,13 @@ def scaled_wh(wh: np.ndarray, canvas: int) -> np.ndarray:
     return wh if s == 1.0 else np.maximum(1, np.rint(wh * s)).astype(np.int64)
 
 
-def canvas_of(u8: torch.Tensor, wh: np.ndarray, canvas: int) -> tuple[torch.Tensor, torch.Tensor]:
+def canvas_of(u8: torch.Tensor, wh: np.ndarray, canvas: int, planes: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     """Places each stored scene (top-left in a square array) at the centre of the neutral canvas, as the library does when it letterboxes a
     picture. Returns the canvas [B, 3, C, C] in 0..1 and each scene's top-left offset [B, 2] in canvas pixels. `wh` are the stored sizes;
     the scene is enlarged by scene_scale(canvas), so callers measure corners against scaled_wh(wh, canvas)."""
     B = u8.shape[0]
-    x = torch.full((B, 3, canvas, canvas), 0.5, device=u8.device)
+    K = 0 if planes is None else planes.shape[1]
+    x = torch.full((B, 3 + K, canvas, canvas), 0.5, device=u8.device)  # planes hold 128 (0.5) outside the placed picture
     org = torch.zeros(B, 2, device=u8.device)
     sw = scaled_wh(wh, canvas)
     for i in range(B):
@@ -117,9 +157,11 @@ def canvas_of(u8: torch.Tensor, wh: np.ndarray, canvas: int) -> tuple[torch.Tens
         w, h = int(sw[i, 0]), int(sw[i, 1])
         ox, oy = (canvas - w) // 2, (canvas - h) // 2
         src = u8[i, :h0, :w0].permute(2, 0, 1).float()[None] / 255.0
+        if K:
+            src = torch.cat([src, planes[i, :, :h0, :w0].float()[None] / 255.0], 1)
         if (w, h) != (w0, h0):
             src = torch.nn.functional.interpolate(src, size=(h, w), mode="bilinear", align_corners=False)
-        x[i, :, oy : oy + h, ox : ox + w] = src[0]
+        x[i, : 3 + K, oy : oy + h, ox : ox + w] = src[0]
         org[i, 0], org[i, 1] = ox, oy
     return x, org
 
@@ -129,13 +171,17 @@ def normalize(x: torch.Tensor) -> torch.Tensor:
 
 
 @torch.no_grad()
-def evaluate(model, val, device, batch: int = 48) -> dict:
-    imgs, cors, pres, meta, whs = val
+def evaluate(model, val, device, batch: int = 48, sel: list[int] | None = None) -> dict:
+    imgs, cors, pres, meta, whs, *pl = val
     C = model.cfg["canvas"]
     model.eval()
     rows = []
     for i in range(0, len(imgs), batch):
-        xc, org = canvas_of(torch.from_numpy(np.array(imgs[i : i + batch])).to(device), whs[i : i + batch], C)
+        pk = torch.from_numpy(np.array(pl[0][i : i + batch])).to(device) if pl else None
+        if sel is not None:
+            xc, org = canvas_of_dump(pk, whs[i : i + batch], C, sel)
+        else:
+            xc, org = canvas_of(torch.from_numpy(np.array(imgs[i : i + batch])).to(device), whs[i : i + batch], C, pk)
         out = {k: v.float().cpu().numpy() for k, v in model(normalize(xc)).items()}
         org = org.cpu().numpy()
         for j in range(xc.shape[0]):
@@ -195,7 +241,13 @@ def main() -> None:
     run.mkdir(parents=True, exist_ok=True)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg["seed"])
-    sets = [load_set(d) for d in [cfg["train_data"], *cfg.get("extra_data", []), *cfg.get("real_data", []), *cfg.get("pale_synth", [])]]
+    mcfg = cfg.get("model") or {}
+    sel = None
+    if mcfg.get("planes"):  # input planes from the library's dumper (contract 1): the model takes the chosen groups of the 10-plane dump
+        sel = plane_channels(mcfg["planes"])
+        mcfg["in_ch"] = len(sel)
+    use_pl = ("dump" if sel is not None else True) if mcfg.get("in_ch", 3) > 3 or sel is not None else False  # extra input planes: every directory then needs them
+    sets = [load_set(d, use_pl) for d in [cfg["train_data"], *cfg.get("extra_data", []), *cfg.get("real_data", []), *cfg.get("pale_synth", [])]]
     n_pale_syn = sum(len(load_set(d)[0]) for d in cfg.get("pale_synth", []))  # synthetic pale-on-pale scenes: drawn at `pale_synth_share` of each batch
     # real_data (real photos and generated negatives) is a small pool: it is drawn at `real_share` of each batch, not at its size share
     n_syn = sum(len(s[0]) for s in sets[: 1 + len(cfg.get("extra_data", []))])
@@ -203,14 +255,15 @@ def main() -> None:
     train_c = np.concatenate([s[1] for s in sets])
     train_p = np.concatenate([s[2] for s in sets])
     train_wh = np.concatenate([s[4] for s in sets])
+    train_pl = np.concatenate([np.array(s[5]) for s in sets]) if use_pl else None
     # real pictures whose document is close to its surroundings in brightness (flagged `pale` by the loader) are drawn `pale_boost` times as often
     pale = np.nonzero(np.concatenate([[bool(m.get("pale")) for m in s[3]] for s in sets]))[0]
     n_real_end = len(train_imgs) - n_pale_syn
     pale = pale[pale < n_real_end]
     real_pool = np.concatenate([np.arange(n_syn, n_real_end), *([pale] * (cfg.get("pale_boost", 1) - 1))]) if n_real_end > n_syn else np.zeros(0, int)
-    val = tuple(v[: cfg["val_limit"]] for v in load_set(cfg["val_data"])) if cfg.get("val_limit") else load_set(cfg["val_data"])
-    extra_val = {k: tuple(x[:: max(1, len(x) // cfg.get("extra_limit", 400))] for x in load_set(d)) for k, d in cfg.get("extra_val", {}).items()}
-    model = DocOutline(cfg.get("model")).to(dev)
+    val = tuple(v[: cfg["val_limit"]] for v in load_set(cfg["val_data"], use_pl)) if cfg.get("val_limit") else load_set(cfg["val_data"], use_pl)
+    extra_val = {k: tuple(x[:: max(1, len(x) // cfg.get("extra_limit", 400))] for x in load_set(d, use_pl)) for k, d in cfg.get("extra_val", {}).items()}
+    model = DocOutline(mcfg).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     steps = cfg["steps"]
     step = 0
@@ -223,11 +276,18 @@ def main() -> None:
         step, best = st["step"], st["best"]
         print("resumed at step", step)
     elif cfg.get("init_from"):  # a fine-tune of one of our own earlier outline checkpoints: weights only, fresh optimiser and schedule
-        model.load_state_dict(torch.load(path(cfg["init_from"]), map_location=dev, weights_only=False)["model"])
+        init = torch.load(path(cfg["init_from"]), map_location=dev, weights_only=False)["model"]
+        own = model.state_dict()
+        for k, v in init.items():  # a model with more input planes starts from the colour-only one: its stem keeps the colour taps, new planes start at zero
+            if k in own and own[k].shape != v.shape and own[k].ndim == v.ndim == 4 and own[k].shape[1] >= v.shape[1]:
+                z = torch.zeros_like(own[k])
+                z[:, : v.shape[1]] = v
+                init[k] = z
+        model.load_state_dict({k: v for k, v in init.items() if k in own and own[k].shape == v.shape}, strict=False)
         print("initialised from", cfg["init_from"])
     print(f"params {count_params(model)} (fp16 {2 * count_params(model) / 1e6:.2f} MB), {count_macs(model) / 1e6:.1f} MMACs at {model.cfg['canvas']}")
     if a.eval_only:
-        print(json.dumps({"val": evaluate(model, val, dev), **{k: evaluate(model, v, dev) for k, v in extra_val.items()}}, indent=1))
+        print(json.dumps({"val": evaluate(model, val, dev, sel=sel), **{k: evaluate(model, v, dev, sel=sel) for k, v in extra_val.items()}}, indent=1))
         return
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
@@ -250,7 +310,10 @@ def main() -> None:
             idx = np.where(is_ps, rng.integers(n_real_end, len(train_imgs), B), idx)
         idx = np.sort(idx)
         C = model.cfg["canvas"]
-        x, org = canvas_of(torch.from_numpy(train_imgs[idx]).to(dev), train_wh[idx], C)
+        if sel is not None:
+            x, org = canvas_of_dump(torch.from_numpy(train_pl[idx]).to(dev), train_wh[idx], C, sel)
+        else:
+            x, org = canvas_of(torch.from_numpy(train_imgs[idx]).to(dev), train_wh[idx], C, torch.from_numpy(train_pl[idx]).to(dev) if use_pl else None)
         wh = torch.from_numpy(scaled_wh(train_wh[idx], C)).float().to(dev)
         c = (org[:, None, :] + torch.from_numpy(train_c[idx]).to(dev) * wh[:, None, :]) / C  # canvas fractions
         p = torch.from_numpy(train_p[idx]).to(dev)
@@ -261,7 +324,7 @@ def main() -> None:
         tgt = make_targets(c * C, p, C)
         with torch.autocast(dev.type, dtype=torch.bfloat16, enabled=dev.type == "cuda"):
             out = model(normalize(x))
-        loss, parts = loss_fn({k: v.float() for k, v in out.items()}, tgt)
+        loss, parts = loss_fn({k: v.float() for k, v in out.items()}, tgt, cfg.get("present_weight", 0.5))
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
@@ -272,8 +335,8 @@ def main() -> None:
             log.write(json.dumps({"step": step, "loss": loss.item(), "lr": lr, **parts, "sec": round(time.time() - t0)}) + "\n")
             log.flush()
         if step % cfg["eval_every"] == 0 or step == steps:
-            r = evaluate(model, val, dev)
-            extra = {k: evaluate(model, v, dev) for k, v in extra_val.items()}
+            r = evaluate(model, val, dev, sel=sel)
+            extra = {k: evaluate(model, v, dev, sel=sel) for k, v in extra_val.items()}
             log.write(json.dumps({"step": step, "val": r, "extra": extra}) + "\n")
             log.flush()
             s = r["all"]["success2"]
@@ -282,6 +345,9 @@ def main() -> None:
             if devs:
                 w = cfg.get("real_weight", 0.3)
                 s = (1 - w) * s + w * sum(devs) / len(devs)
+            negk = [k for k in ("rf_negdev", "ai_negatives") if k in extra]
+            if negk and cfg.get("fp_penalty"):  # selection also pays for false outlines on real no-document pictures at the 0.5 presence threshold
+                s -= cfg["fp_penalty"] * sum(extra[k]["negatives"]["false_positive"] for k in negk) / len(negk)
             print(f"step {step} val success@2% {s:.3f} mean err {r['all']['mean_err'] or 0:.4f} fp {r['negatives']['false_positive']:.3f}", flush=True)
             if s > best:
                 best = s

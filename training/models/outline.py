@@ -28,7 +28,11 @@ from scipy.ndimage import label
 
 from models.dbnet import DW, conv_bn, up2
 
-DEFAULT = {"canvas": 320, "margin": 16, "stem": 16, "widths": [24, 48, 96, 192], "depths": [1, 2, 2, 2], "fpn": 64, "head": 48}
+# in_ch: input planes (3 colour, plus extra re-expressions of the picture); presence: "linear" (one linear layer on the pooled last stage) or
+# "mlp" (a small two-layer classifier over pooled features of three levels and the mean seg and corner probabilities, so the picture-level
+# decision is made from what the map heads found, not from the backbone alone).
+DEFAULT = {"canvas": 320, "margin": 16, "stem": 16, "widths": [24, 48, 96, 192], "depths": [1, 2, 2, 2], "fpn": 64, "head": 48,
+           "in_ch": 3, "presence": "linear", "pres_hidden": 64, "trunk_depth": 1}  # fmt: skip
 POST = {"seg_threshold": 0.5, "corner_threshold": 0.3, "present_threshold": 0.5, "min_area": 0.01}
 
 
@@ -37,7 +41,7 @@ class DocOutline(nn.Module):
         super().__init__()
         c = {**DEFAULT, **(cfg or {})}
         self.cfg = c
-        self.stem = conv_bn(3, c["stem"], 3, 2)
+        self.stem = conv_bn(c["in_ch"], c["stem"], 3, 2)
         stages, cin = [], c["stem"]
         for w, d in zip(c["widths"], c["depths"], strict=True):
             stages.append(nn.Sequential(DW(cin, w, 2), *[DW(w, w) for _ in range(d - 1)]))
@@ -48,10 +52,15 @@ class DocOutline(nn.Module):
         self.smooth8 = DW(f, f)
         self.smooth4 = DW(f, f)
         self.trunk = DW(f, c["head"])
+        self.trunk_extra = nn.ModuleList([DW(c["head"], c["head"]) for _ in range(c["trunk_depth"] - 1)])  # more refinement at the stride-4 grid, where corner offsets are read
         self.seg_out = nn.Conv2d(c["head"], 1, 1)
         self.corner_out = nn.Conv2d(c["head"], 1, 1)
         self.offset_out = nn.Conv2d(c["head"], 2, 1)
-        self.present = nn.Linear(c["widths"][-1], 1)
+        if c["presence"] == "mlp":
+            self.present_hidden = nn.Linear(c["widths"][-2] + c["widths"][-1] + c["head"] + 2, c["pres_hidden"])
+            self.present = nn.Linear(c["pres_hidden"], 1)
+        else:
+            self.present = nn.Linear(c["widths"][-1], 1)
         with torch.no_grad():
             self.corner_out.bias.fill_(-2.2)  # corner peaks are rare: start the map low
 
@@ -66,7 +75,15 @@ class DocOutline(nn.Module):
         p8 = self.smooth8(l8 + up2(p16))
         p4 = self.smooth4(l4 + up2(p8))
         t = self.trunk(p4)
-        return {"seg": self.seg_out(t), "corner": self.corner_out(t), "offset": self.offset_out(t), "present": self.present(feats[3].mean((2, 3)))[:, 0]}
+        for blk in self.trunk_extra:
+            t = blk(t)
+        seg, corner = self.seg_out(t), self.corner_out(t)
+        if self.cfg["presence"] == "mlp":
+            v = torch.cat([feats[2].mean((2, 3)), feats[3].mean((2, 3)), t.mean((2, 3)), torch.sigmoid(seg).mean((2, 3)), torch.sigmoid(corner).mean((2, 3))], 1)
+            pres = self.present(F.relu(self.present_hidden(v)))[:, 0]
+        else:
+            pres = self.present(feats[3].mean((2, 3)))[:, 0]
+        return {"seg": seg, "corner": corner, "offset": self.offset_out(t), "present": pres}
 
 
 def count_params(model: DocOutline) -> int:
@@ -97,7 +114,7 @@ def count_macs(model: DocOutline) -> int:
     model.eval()
     s = model.cfg["canvas"]
     with torch.no_grad():
-        model(torch.zeros(1, 3, s, s, device=next(model.parameters()).device))
+        model(torch.zeros(1, model.cfg["in_ch"], s, s, device=next(model.parameters()).device))
     model.train(was)
     for hk in hooks:
         hk.remove()
@@ -153,7 +170,7 @@ def focal(pred_logit: torch.Tensor, gt: torch.Tensor) -> torch.Tensor:
     return (pl.sum() + nl.sum()) / pos.sum().clamp(min=1.0)
 
 
-def loss_fn(out: dict, tgt: dict) -> tuple[torch.Tensor, dict]:
+def loss_fn(out: dict, tgt: dict, present_weight: float = 0.5) -> tuple[torch.Tensor, dict]:
     m = F.binary_cross_entropy_with_logits(out["seg"], tgt["seg"])
     pm = torch.sigmoid(out["seg"])
     inter = (pm * tgt["seg"]).sum((1, 2, 3))
@@ -164,7 +181,7 @@ def loss_fn(out: dict, tgt: dict) -> tuple[torch.Tensor, dict]:
     w = tgt["offw"]
     o = (F.smooth_l1_loss(out["offset"], tgt["offset"], reduction="none", beta=0.1) * w).sum() / (w.sum() * 2).clamp(min=1)
     pr = F.binary_cross_entropy_with_logits(out["present"], present)
-    total = m + dice + h + 2 * o + 0.5 * pr
+    total = m + dice + h + 2 * o + present_weight * pr
     return total, {"seg": m.item(), "dice": dice.item(), "corner": h.item(), "offset": o.item(), "present": pr.item()}
 
 

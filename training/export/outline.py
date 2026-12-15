@@ -27,6 +27,7 @@ import torch.nn.functional as F
 from PIL import Image
 
 from export.container import read_container, write_container
+from models.outline import DEFAULT
 from models.outline import POST as POSTPROCESS
 from models.outline import DocOutline, count_macs, count_params, extract
 from train.outline import scaled_wh
@@ -62,9 +63,13 @@ def fold(model: DocOutline) -> OrderedDict[str, torch.Tensor]:
     dw("smooth8", model.smooth8)
     dw("smooth4", model.smooth4)
     dw("trunk", model.trunk)
+    for j, blk in enumerate(model.trunk_extra):
+        dw(f"trunk{j + 1}", blk)
     plain("seg_out", model.seg_out)
     plain("corner_out", model.corner_out)
     plain("offset_out", model.offset_out)
+    if model.cfg["presence"] == "mlp":
+        plain("present_hidden", model.present_hidden)
     plain("present", model.present)
     return out
 
@@ -102,10 +107,18 @@ class Folded:
         o["p8"] = p8 = self.block("smooth8", l8 + up2(p16))
         o["p4"] = p4 = self.block("smooth4", l4 + up2(p8))
         o["trunk"] = t = self.block("trunk", p4)
+        for j in range(self.cfg.get("trunk_depth", 1) - 1):
+            t = self.block(f"trunk{j + 1}", t)
+        o["trunk"] = t
         o["seg"] = self.conv("seg_out", t, relu=False)
         o["corner"] = self.conv("corner_out", t, relu=False)
         o["offset"] = self.conv("offset_out", t, relu=False)
-        o["present"] = F.linear(feats[3].mean((2, 3)), self.t["present.weight"], self.t["present.bias"])
+        if self.cfg.get("presence", "linear") == "mlp":
+            v = torch.cat([feats[2].mean((2, 3)), feats[3].mean((2, 3)), t.mean((2, 3)), torch.sigmoid(o["seg"]).mean((2, 3)), torch.sigmoid(o["corner"]).mean((2, 3))], 1)
+            hid = F.relu(F.linear(v, self.t["present_hidden.weight"], self.t["present_hidden.bias"]))
+            o["present"] = F.linear(hid, self.t["present.weight"], self.t["present.bias"])
+        else:
+            o["present"] = F.linear(feats[3].mean((2, 3)), self.t["present.weight"], self.t["present.bias"])
         return o
 
 
@@ -113,6 +126,9 @@ def export(ck: dict, path: Path, version: str, provenance: dict, gate: float | N
     model = DocOutline(ck["cfg"])
     model.load_state_dict(ck["model"])
     cfg = {k: model.cfg[k] for k in ("canvas", "margin", "stem", "widths", "depths", "fpn", "head")}
+    for k in ("in_ch", "presence", "pres_hidden", "planes", "trunk_depth"):  # additive keys, written only when the model uses them
+        if k in model.cfg and model.cfg[k] != DEFAULT.get(k):
+            cfg[k] = model.cfg[k]
     cfg["postprocess"] = dict(POSTPROCESS)
     if gate is not None:  # the least confidence at which the outline is trusted by the guided search; picked on real document-free dev pictures
         cfg["postprocess"]["gate"] = gate
@@ -121,7 +137,7 @@ def export(ck: dict, path: Path, version: str, provenance: dict, gate: float | N
         "name": "document-outline",
         "version": version,
         "license": "MIT OR Apache-2.0",
-        "input": {**INPUT, "height": cfg["canvas"]},
+        "input": {**INPUT, "height": cfg["canvas"], "channels": model.cfg["in_ch"]},
         "charset": [],  # no output alphabet (the spec allows it absent or empty)
         "config": cfg,
         "calibration": {"raw": "word-mean-max-run", "scripts": {}},  # the version-1 envelope needs the member; no confidence curve yet
@@ -136,7 +152,7 @@ def latency_ms(model: DocOutline, reps: int = 30) -> float:
     torch.set_num_threads(1)
     m = model.cpu().eval()
     s = m.cfg["canvas"]
-    x = torch.randn(1, 3, s, s)
+    x = torch.randn(1, m.cfg["in_ch"], s, s)
     with torch.no_grad():
         for _ in range(3):
             m(x)
@@ -166,7 +182,7 @@ def fixtures(a) -> None:
     ref32, ref64 = Folded(cfg, t), Folded(cfg, t, torch.float64)
     g = torch.Generator().manual_seed(197)
     small = 96
-    x = torch.randn(1, 3, small, small, generator=g).clamp(-1, 1)
+    x = torch.randn(1, cfg.get("in_ch", 3), small, small, generator=g).clamp(-1, 1)
     o32, o64 = ref32.forward(x), ref64.forward(x.double())
     layers, floor = [], {}
     layers.append({"name": "input", **write_f32(out, "small.input.f32", x[0].numpy())})
@@ -178,6 +194,8 @@ def fixtures(a) -> None:
     meta = [json.loads(line) for line in open(Path(a.val) / "meta.jsonl")]
     cors = np.load(Path(a.val) / "corners.npy")
     picked = [i for i, m in enumerate(meta) if m["presence"]][:: max(1, len(meta) // 40)][:2] + [i for i, m in enumerate(meta) if m["scene"] == "empty"][:1]
+    if cfg.get("in_ch", 3) > 3:  # plane models: the runtime builds the planes, so only the small random input is a fixture here
+        picked = []
     C = cfg["canvas"]
     for i in picked:
         w0, h0 = meta[i]["size"]
