@@ -176,7 +176,14 @@ internal sealed class CrnnModel
     /// Reads the convolution blocks of a classifier or recognizer: checks every size against the limits, reorders weights to the kernels'
     /// tap order, and requires the stack to reduce the declared input height to exactly one row.
     /// </summary>
-    internal static ConvBlock[] ReadConvBlocks(ModelContainer container, IReadOnlyList<ConvDto> conv, OcrLimits limits)
+    internal static ConvBlock[] ReadConvBlocks(ModelContainer container, IReadOnlyList<ConvDto> conv, OcrLimits limits) =>
+        ReadConvBlocks(container, conv, limits, container.Input.Channels, container.Input.Height, "conv");
+
+    /// <summary>
+    /// As above for a stack with its own input size and tensor names (a model with two trunks over different inputs): <paramref name="inChannels"/> and <paramref name="inHeight"/>
+    /// describe the stack's input and the tensors are <c>&lt;prefix&gt;.&lt;i&gt;.weight</c> and <c>.bias</c>.
+    /// </summary>
+    internal static ConvBlock[] ReadConvBlocks(ModelContainer container, IReadOnlyList<ConvDto> conv, OcrLimits limits, int inChannels, int inHeight, string prefix)
     {
         if (conv.Count == 0)
         {
@@ -189,8 +196,8 @@ internal sealed class CrnnModel
         }
 
         var blocks = new ConvBlock[conv.Count];
-        int channels = container.Input.Channels;
-        int height = container.Input.Height;
+        int channels = inChannels;
+        int height = inHeight;
         for (int i = 0; i < blocks.Length; i++)
         {
             ConvDto d = conv[i];
@@ -229,7 +236,7 @@ internal sealed class CrnnModel
 
             int k = checked(channels * kh * kw);
             int kPadded = (k + 15) & ~15;
-            float[] weight = ReadChecked(container, $"conv.{i}.weight", d.Out, channels, kh, kw);
+            float[] weight = ReadChecked(container, $"{prefix}.{i}.weight", d.Out, channels, kh, kw);
             float[] padded = new float[checked(d.Out * kPadded)];
             for (int o = 0; o < d.Out; o++)
             {
@@ -261,7 +268,7 @@ internal sealed class CrnnModel
             blocks[i] = new ConvBlock
             {
                 In = channels, Out = d.Out, KernelH = kh, KernelW = kw, PadH = ph, PadW = pw, PoolH = poolH, PoolW = poolW,
-                K = k, KPadded = kPadded, Weights = padded, WeightsT = transposed, Bias = ReadChecked(container, $"conv.{i}.bias", d.Out),
+                K = k, KPadded = kPadded, Weights = padded, WeightsT = transposed, Bias = ReadChecked(container, $"{prefix}.{i}.bias", d.Out),
                 FiniteWeights = AllFinite(padded),
             };
             channels = d.Out;
@@ -269,7 +276,7 @@ internal sealed class CrnnModel
 
         if (height != 1)
         {
-            throw new OcrModelException($"The convolution stack leaves {height} rows for input height {container.Input.Height}; it must leave exactly 1.");
+            throw new OcrModelException($"The convolution stack leaves {height} rows for input height {inHeight}; it must leave exactly 1.");
         }
 
         return blocks;

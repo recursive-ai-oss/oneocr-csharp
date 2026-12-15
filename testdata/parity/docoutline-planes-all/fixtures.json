@@ -1,0 +1,325 @@
+{
+ "architecture": "docoutline-v1",
+ "model": "model.onm",
+ "model_sha256": "a0d55f1e4bfe6a1e2cfc595f222fc99f10c091d5ab42f575fc3e5ee6e506c8ff",
+ "dtype": "float32 little-endian, row-major, CHW",
+ "small_canvas": 96,
+ "fp32_vs_fp64_floor_max_abs": {
+  "stem": 2.8566218759351614e-06,
+  "stage0": 1.2818809487225025e-06,
+  "stage1": 2.316457903051017e-06,
+  "stage2": 1.2216638300421856e-06,
+  "stage3": 8.792357543141449e-07,
+  "p8": 1.5989250113923603e-06,
+  "p4": 2.5378937376085986e-06,
+  "trunk": 2.7620009683815283e-06,
+  "seg": 5.7518290121905125e-06,
+  "corner": 2.4074494935355517e-06,
+  "offset": 2.8370118553000534e-07,
+  "present": 5.734945602853259e-07
+ },
+ "layers": [
+  {
+   "name": "input",
+   "file": "data/small.input.f32",
+   "shape": [
+    10,
+    96,
+    96
+   ],
+   "sha256": "5a74b50b60aaa8232097e5c7148a201d668c242deb8aade65617a1c0a2d1e2e7"
+  },
+  {
+   "name": "stem",
+   "file": "data/small.stem.f32",
+   "shape": [
+    32,
+    48,
+    48
+   ],
+   "sha256": "c9410ff5dfa54f890afdd825b53f252586a7cd600ef94138b4e6b95f94fc0712"
+  },
+  {
+   "name": "stage0",
+   "file": "data/small.stage0.f32",
+   "shape": [
+    48,
+    24,
+    24
+   ],
+   "sha256": "810cdf2d6d563c966f81548b9d5079620423a046df5982b261ce01c1887a48e6"
+  },
+  {
+   "name": "stage1",
+   "file": "data/small.stage1.f32",
+   "shape": [
+    96,
+    12,
+    12
+   ],
+   "sha256": "c0506d78a32eaf8ceed1d850bdc416b46eaae2fdf4f6bfc0af8cace494ace132"
+  },
+  {
+   "name": "stage2",
+   "file": "data/small.stage2.f32",
+   "shape": [
+    192,
+    6,
+    6
+   ],
+   "sha256": "83d3e7a05a25752ce5efb04733898967128c7931f310fee0e46cc75ab65269af"
+  },
+  {
+   "name": "stage3",
+   "file": "data/small.stage3.f32",
+   "shape": [
+    384,
+    3,
+    3
+   ],
+   "sha256": "7fdf73861795cdcb12f7af04a6d3810893f7b7491256b46b1f9a92c96b385211"
+  },
+  {
+   "name": "p8",
+   "file": "data/small.p8.f32",
+   "shape": [
+    128,
+    12,
+    12
+   ],
+   "sha256": "13bba1c67495f8ecfeee32f4604456da22373de91acd9646c5e3ab72418372ce"
+  },
+  {
+   "name": "p4",
+   "file": "data/small.p4.f32",
+   "shape": [
+    128,
+    24,
+    24
+   ],
+   "sha256": "107da94a282e4662889734f753d366ceec56b6e230a46ea8e645fafde59ef1d2"
+  },
+  {
+   "name": "trunk",
+   "file": "data/small.trunk.f32",
+   "shape": [
+    96,
+    24,
+    24
+   ],
+   "sha256": "91085be79413d3db6ca06128c6bee2d464af10ffa022f483c51ef5261315e9a4"
+  },
+  {
+   "name": "seg",
+   "file": "data/small.seg.f32",
+   "shape": [
+    1,
+    24,
+    24
+   ],
+   "sha256": "18a4278bcaa9c4d8a7af1ceb967cec597f17cfa7b2ea3119e983f59cd9f9550a"
+  },
+  {
+   "name": "corner",
+   "file": "data/small.corner.f32",
+   "shape": [
+    1,
+    24,
+    24
+   ],
+   "sha256": "c8fe2c0b275b5c42c1930e5cfc264ef844b92d625b0e7f5624bebbb889fde44d"
+  },
+  {
+   "name": "offset",
+   "file": "data/small.offset.f32",
+   "shape": [
+    2,
+    24,
+    24
+   ],
+   "sha256": "423cf51873acb321ff07dad666665aa4105e3c01ad281dda1981518f781c1a1e"
+  },
+  {
+   "name": "present",
+   "file": "data/small.present.f32",
+   "shape": [
+    1
+   ],
+   "sha256": "c22a18e2fc79cc9d162d6f5870aff6726e55c88cdb86fc9446681e3b35d83a8f"
+  }
+ ],
+ "pictures": [
+  {
+   "id": 0,
+   "planes_u8": [
+    "data/pic0.planes_a.u8",
+    "data/pic0.planes_b.u8"
+   ],
+   "planes_shape": [
+    10,
+    320,
+    320
+   ],
+   "used_channels": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "outputs": [
+    {
+     "name": "seg",
+     "file": "data/pic0.seg.f32",
+     "shape": [
+      1,
+      80,
+      80
+     ],
+     "sha256": "20d9cbb5bba1e71b7c0bddf323f532abf3015fed12250229f921422e729cd371"
+    },
+    {
+     "name": "corner",
+     "file": "data/pic0.corner.f32",
+     "shape": [
+      1,
+      80,
+      80
+     ],
+     "sha256": "b172a250b7d23ed91c50a12f1c698a82943a80b0eed3bdb6bf95a06592bdd4b3"
+    },
+    {
+     "name": "offset",
+     "file": "data/pic0.offset.f32",
+     "shape": [
+      2,
+      80,
+      80
+     ],
+     "sha256": "6e2d3219eba2cb1db0508939b2ccbce91468f557363ef67954245c8436b70e0b"
+    },
+    {
+     "name": "present",
+     "file": "data/pic0.present.f32",
+     "shape": [
+      1
+     ],
+     "sha256": "95db6a7505408139ec5a9a62940437e879ee4a9e5019229cf80fcac277c70ba6"
+    }
+   ],
+   "extraction": {
+    "quad_canvas_px": [
+     [
+      70.46098357439041,
+      50.208497390151024
+     ],
+     [
+      245.86535869538784,
+      63.39335286617279
+     ],
+     [
+      229.7530069053173,
+      256.43975281715393
+     ],
+     [
+      59.13267934322357,
+      247.207981467247
+     ]
+    ],
+    "confidence": 0.8490086545286156,
+    "supported": 4
+   }
+  },
+  {
+   "id": 20,
+   "planes_u8": [
+    "data/pic20.planes_a.u8",
+    "data/pic20.planes_b.u8"
+   ],
+   "planes_shape": [
+    10,
+    320,
+    320
+   ],
+   "used_channels": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "outputs": [
+    {
+     "name": "seg",
+     "file": "data/pic20.seg.f32",
+     "shape": [
+      1,
+      80,
+      80
+     ],
+     "sha256": "c4e07292b11ec2171f4e9a1dbd3a7a822937f9562e8abca9f0b4ae9910e0e466"
+    },
+    {
+     "name": "corner",
+     "file": "data/pic20.corner.f32",
+     "shape": [
+      1,
+      80,
+      80
+     ],
+     "sha256": "19dcb4a84adf73d10560da183a69e83237ab5bc11f402cfe1044d227ccb8c6ab"
+    },
+    {
+     "name": "offset",
+     "file": "data/pic20.offset.f32",
+     "shape": [
+      2,
+      80,
+      80
+     ],
+     "sha256": "19a1c4696d038282ff7af5c5df47b176b8847ae915dbda39b9cd9c66e37f8b7d"
+    },
+    {
+     "name": "present",
+     "file": "data/pic20.present.f32",
+     "shape": [
+      1
+     ],
+     "sha256": "2cd58bfa148d7fe56abda6bebedf12d128be7adf3b7ad8ea8b96228d3d17be8d"
+    }
+   ],
+   "extraction": {
+    "quad_canvas_px": [
+     [
+      71.22796189785004,
+      89.44892507791519
+     ],
+     [
+      234.39171043038368,
+      85.85459019243717
+     ],
+     [
+      251.5033632516861,
+      247.0899556875229
+     ],
+     [
+      62.74855464696884,
+      251.31330525875092
+     ]
+    ],
+    "confidence": 0.8730996489610047,
+    "supported": 4
+   }
+  }
+ ]
+}

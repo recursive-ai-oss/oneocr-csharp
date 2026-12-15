@@ -152,6 +152,12 @@ internal static class DocumentWarp
     {
         var source = new Rgb24[checked(imageWidth * imageHeight)];
         ImageGuard.Run(() => image.CopyPixelsTo<Rgb24>(source, new ImageRect(0, 0, imageWidth, imageHeight), useRegionCache: false, 0, cancellationToken));
+        return Warp(source, imageWidth, imageHeight, quad, cancellationToken);
+    }
+
+    /// <summary>As <see cref="Warp(Image, int, int, OcrDocumentQuad, CancellationToken)"/> over pixels that are already copied out, so several outlines of one picture share one copy.</summary>
+    public static Image Warp(Rgb24[] source, int imageWidth, int imageHeight, OcrDocumentQuad quad, CancellationToken cancellationToken)
+    {
         int w = quad.Width, h = quad.Height;
         var output = new Rgb24[checked(w * h)];
         Homography m = quad.ToImageMap;

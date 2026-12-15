@@ -17,6 +17,19 @@ public enum OcrDocumentRectification
     Off = 1,
 }
 
+/// <summary>How readily the search with the trained candidate ranker returns an outline. It changes nothing for the classical search alone (no models installed, or <see cref="OcrDocumentFindOptions.UseBundledModels"/> false).</summary>
+public enum OcrDocumentFindMode
+{
+    /// <summary>The ranker file's own operating point: an outline only when the best candidate is very likely the document. Almost no picture without a document gets an outline. This is the default.</summary>
+    Strict = 0,
+
+    /// <summary>
+    /// A lower probability threshold (see <see cref="OcrDocumentFindOptions.Mode"/>): outlines for more pictures that hold a document, in exchange for some outlines on pictures that hold none, the way a confidence threshold works.
+    /// The threshold is tuned for the ranker that ships with the models package; with another ranker set <see cref="OcrDocumentFindOptions.RankerThreshold"/> instead.
+    /// </summary>
+    Permissive = 1,
+}
+
 /// <summary>Tunes the search for a document's outline.</summary>
 public sealed record OcrDocumentFindOptions
 {
@@ -29,11 +42,60 @@ public sealed record OcrDocumentFindOptions
     /// </summary>
     public double? AspectRatio { get; init; }
 
+    /// <summary>
+    /// A trained outline model to use, or null (the default). With a <see cref="Ranker"/> it is the first of the outline models the ranker is given; without one the search is the model's
+    /// own: it decides whether a document is there and gives a first outline, and the classical search places it. With neither this nor <see cref="Ranker"/>, the models that ship
+    /// with <c>RecursiveAI.OneOcr.Models</c> are used when that package carries them (see <see cref="UseBundledModels"/>).
+    /// </summary>
+    public OcrDocumentOutlineModel? Model { get; init; }
+
+    /// <summary>
+    /// Further outline models for the ranker (<see cref="Model"/> comes first). Each model adds its own outline and the classical search seeded with it to the candidates. Used only with a
+    /// <see cref="Ranker"/>. Null or empty (the default) adds none.
+    /// </summary>
+    public IReadOnlyList<OcrDocumentOutlineModel>? ExtraModels { get; init; }
+
+    /// <summary>
+    /// A trained candidate ranker, or null (the default). With a ranker the search proposes the classical finder's four best quadrilaterals and, for <see cref="Model"/> and each of
+    /// <see cref="ExtraModels"/> in that order, the model's outline whatever its confidence and the classical search seeded with it; the i-th model takes the ranker's i-th model slot (so give the
+    /// models in the order the ranker was trained with, at most as many as it has slots). The ranker scores every candidate and the best one is returned, provided its probability reaches
+    /// <see cref="RankerThreshold"/> (else no outline). The outline's <see cref="OcrDocumentQuad.Confidence"/> is then that probability, and <see cref="MinConfidence"/> is not used.
+    /// </summary>
+    public OcrDocumentRanker? Ranker { get; init; }
+
+    /// <summary>The ranker's probability threshold, 0 to 1, or null for the file's own (<see cref="OcrDocumentRanker.Threshold"/>; <see cref="OcrDocumentRanker.StrictThreshold"/> is the stricter point). Ignored without a ranker.</summary>
+    public double? RankerThreshold { get; init; }
+
+    /// <summary>
+    /// How readily a ranked search returns an outline: <see cref="OcrDocumentFindMode.Strict"/> (the default) uses the ranker file's own threshold, <see cref="OcrDocumentFindMode.Permissive"/> a lower, fixed one
+    /// (probability <see cref="PermissiveRankerThreshold"/>, never above the file's own). An explicit <see cref="RankerThreshold"/> wins over the mode. Ignored without a ranker.
+    /// </summary>
+    public OcrDocumentFindMode Mode { get; init; } = OcrDocumentFindMode.Strict;
+
+    /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Permissive"/> for the ranker that ships with the models package. Fixed once on the pooled evaluation pictures and never re-picked.</summary>
+    public const double PermissiveRankerThreshold = 0.0408;
+
+    /// <summary>
+    /// Whether to use the outline models and ranker that ship with <c>RecursiveAI.OneOcr.Models</c> when <see cref="Model"/>, <see cref="ExtraModels"/> and <see cref="Ranker"/> are all unset. Default true. A build of the models
+    /// package without them, and false here, both give the classical search alone, with <see cref="MinConfidence"/> as the least confidence.
+    /// </summary>
+    public bool UseBundledModels { get; init; } = true;
+
     internal void Validate()
     {
         if (!(MinConfidence >= 0 && MinConfidence <= 1))
         {
             throw new ArgumentOutOfRangeException(nameof(MinConfidence), MinConfidence, "MinConfidence must be between 0 and 1.");
+        }
+
+        if (RankerThreshold is double rt && !(rt > 0 && rt < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(RankerThreshold), rt, "RankerThreshold must be between 0 and 1.");
+        }
+
+        if (!Enum.IsDefined(Mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(Mode), Mode, "Mode is not a defined OcrDocumentFindMode.");
         }
 
         if (AspectRatio is double a && !(double.IsFinite(a) && a > 0.02 && a < 50))
@@ -145,7 +207,7 @@ public sealed class OcrDocumentResult
 }
 
 /// <summary>
-/// Finds the outline of a card or sheet lying in a larger photo and straightens it. Local geometry on the pixels: no model, no network.
+/// Finds the outline of a card or sheet lying in a larger photo and straightens it. Local: classical geometry on the pixels, plus the small outline models and candidate ranker of the models package when it carries them. No network.
 /// </summary>
 public static class OcrDocuments
 {
@@ -153,7 +215,7 @@ public static class OcrDocuments
     /// Looks for the outline of one document in the image: the convex quadrilateral whose four sides have the strongest colour step across them.
     /// The image is averaged down to at most 480 pixels on a side first, lines are found with a Hough transform, and the best quadrilateral that four of them
     /// make is refitted to the edge pixels along its sides. Deterministic and the same on every platform. A picture that is only a document, or has no
-    /// clear outline, gives null.
+    /// clear outline, gives null. When the models package carries the outline models and the ranker and the options name none (see <see cref="OcrDocumentFindOptions.UseBundledModels"/>), the classical search's best candidates and the models' outlines are ranked by the learned ranker instead, with <see cref="OcrDocumentQuad.Confidence"/> its probability.
     /// </summary>
     /// <param name="image">The image; one frame.</param>
     /// <param name="options">Options; null for the defaults.</param>
@@ -175,8 +237,39 @@ public static class OcrDocuments
         }
 
         int width = ImageGuard.Run(() => image.Width), height = ImageGuard.Run(() => image.Height);
-        FoundOutline? found = DocumentOutlineFinder.Find(image, width, height, cancellationToken);
-        if (found is not { } f || f.Confidence < options.MinConfidence)
+        FoundOutline? found;
+        double minConfidence = options.MinConfidence;
+        OcrDocumentRanker? ranker = options.Ranker;
+        var engines = new List<OutlineEngine>();
+        if (ranker is null && options.Model is null && options.ExtraModels is null && options.UseBundledModels && BundledDocumentModels.Get() is { } bundled)
+        {
+            ranker = bundled.Ranker;
+            engines.AddRange(bundled.Outlines.Select(m => m.Engine));
+        }
+        else
+        {
+            if (options.Model is { } first)
+            {
+                engines.Add(first.Engine);
+            }
+
+            if (options.ExtraModels is { } extra)
+            {
+                engines.AddRange(extra.Select(m => m.Engine));
+            }
+        }
+
+        if (ranker is not null)
+        {
+            found = OutlineSelection.FindRanked(image, width, height, engines, ranker.Engine, (float)(options.RankerThreshold ?? (options.Mode == OcrDocumentFindMode.Permissive ? Math.Min(ranker.Threshold, OcrDocumentFindOptions.PermissiveRankerThreshold) : ranker.Threshold)), cancellationToken);
+            minConfidence = 0;
+        }
+        else
+        {
+            found = OutlineSelection.Find(image, width, height, options.Model?.Engine, cancellationToken);
+        }
+
+        if (found is not { } f || f.Confidence < minConfidence)
         {
             return null;
         }

@@ -39,6 +39,11 @@ public sealed class ModelContainer
 
     internal const string DocExtractArchitecture = "docextract-v0";
 
+    internal const string DocOutlineArchitecture = "docoutline-v1";
+
+    /// <summary>The architecture id of a candidate ranker (scores every candidate outline of a picture from two crops, four edge strips and candidate features).</summary>
+    internal const string DocRankArchitecture = "docrank-v1";
+
     private const int HeaderSize = 16;
     private const int Alignment = 64;
     private static ReadOnlySpan<byte> Magic => "ONEOCRM\0"u8;
@@ -63,6 +68,8 @@ public sealed class ModelContainer
         WordInput = manifest.Architecture == DocExtractArchitecture
             ? new WordModelInput(manifest.Input.MaxWords ?? 0, manifest.Input.MaxChars ?? 0, manifest.Input.Bins ?? 0, manifest.Input.Features ?? 0)
             : null;
+        InputPlanes = manifest.Input.Planes is null ? null : [.. manifest.Input.Planes];
+        InputContract = manifest.Input.Contract;
         Charset = manifest.Charset;
         Tensors = tensors;
         ConfigElement = manifest.Config;
@@ -90,6 +97,12 @@ public sealed class ModelContainer
 
     /// <summary>Input preprocessing parameters.</summary>
     public ModelInput Input { get; }
+
+    /// <summary>The input planes an outline model declares (<c>input.planes</c>), or null for the plain colour model.</summary>
+    internal IReadOnlyList<string>? InputPlanes { get; }
+
+    /// <summary>The version of the input-plane contract (<c>input.contract</c>), or null.</summary>
+    internal int? InputContract { get; }
 
     /// <summary>Featurization limits of a word-based model (<c>docextract-v0</c>); null for models that read pixels.</summary>
     internal WordModelInput? WordInput { get; }
@@ -401,7 +414,19 @@ public sealed class ModelContainer
             throw new OcrModelException("The input height and channel count must be positive.");
         }
 
-        if (input.Height > limits.MaxInputHeight)
+        // The outline model's square canvas is far larger than a text line's height; its own limit applies (the reader checks the config against it too).
+        if (m.Architecture == DocOutlineArchitecture)
+        {
+            if (input.Height > limits.MaxOutlineCanvas)
+            {
+                throw new OcrLimitException(nameof(OcrLimits.MaxOutlineCanvas), limits.MaxOutlineCanvas, input.Height.Value);
+            }
+        }
+        else if (m.Architecture == DocRankArchitecture)
+        {
+            // A candidate ranker reads fixed 96 x 96 crops; its reader checks the height.
+        }
+        else if (input.Height > limits.MaxInputHeight)
         {
             throw new OcrLimitException(nameof(OcrLimits.MaxInputHeight), limits.MaxInputHeight, input.Height.Value);
         }
@@ -490,7 +515,9 @@ public sealed class ModelContainer
         }
 
         ValidateScripts(m);
-        if (m.Charset.Count == 0)
+
+        // An outline model finds a quadrilateral, not characters: its charset is empty.
+        if (m.Charset.Count == 0 && m.Architecture != DocOutlineArchitecture)
         {
             throw new OcrModelException("The charset is empty.");
         }

@@ -27,6 +27,11 @@
     <!-- Minimized reproducers of fuzz findings. -->
     <Content Include="../../testdata/fuzz/**" Link="testdata/fuzz/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../testdata/fax/**" Link="testdata/fax/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/parity/docrank-v1-pale/**" Link="testdata/parity/docrank-v1-pale/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/parity/docoutline-v1/**" Link="testdata/parity/docoutline-v1/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/parity/docoutline-wide-rgb/**" Link="testdata/parity/docoutline-wide-rgb/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/parity/docoutline-wide-pres/**" Link="testdata/parity/docoutline-wide-pres/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/parity/docoutline-planes-all/**" Link="testdata/parity/docoutline-planes-all/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../testdata/pages/**" Link="testdata/pages/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -157,13 +157,13 @@ internal static class CrnnForward
     /// </summary>
     public static float[]? ConvStack(
         ConvBlock[] conv, int height, Action<int> checkSequence, KernelPath path, int degree, BufferPool<float> pool, float[] input, int width,
-        OcrLimits limits, ForwardTrace? trace, out int steps, CancellationToken cancellationToken)
+        OcrLimits limits, ForwardTrace? trace, out int steps, CancellationToken cancellationToken, int inputChannels = 1)
     {
-        trace?.Add("input", input.AsSpan(0, height * width), 1, height, width);
+        trace?.Add("input", input.AsSpan(0, height * width * inputChannels), inputChannels, height, width);
 
         int h = height, w = width;
         ConvBlock first = conv[0];
-        CheckElements(limits, (long)(h + (2 * first.PadH)) * (w + (2 * first.PadW)));
+        CheckElements(limits, (long)(h + (2 * first.PadH)) * (w + (2 * first.PadW)) * inputChannels);
         foreach (ConvBlock b in conv)
         {
             int ch = h + (2 * b.PadH) - b.KernelH + 1;
@@ -204,15 +204,16 @@ internal static class CrnnForward
         try
         {
             // The input image with the first block's zero border, one channel.
-            int c = 1;
+            int c = inputChannels;
             h = height;
             w = width;
             {
+                // The input is channels-last, [row][column][channel]; with one channel that is the plain image.
                 int hp = h + (2 * first.PadH), wp = w + (2 * first.PadW);
-                current = Rent(pool, (long)hp * wp);
+                current = Rent(pool, (long)hp * wp * inputChannels);
                 for (int y = 0; y < h; y++)
                 {
-                    input.AsSpan(y * w, w).CopyTo(current.AsSpan(((y + first.PadH) * wp) + first.PadW, w));
+                    input.AsSpan(y * w * inputChannels, w * inputChannels).CopyTo(current.AsSpan((((y + first.PadH) * wp) + first.PadW) * inputChannels, w * inputChannels));
                 }
             }
 
