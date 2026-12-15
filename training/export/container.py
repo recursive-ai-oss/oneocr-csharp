@@ -83,6 +83,7 @@ def read_container(path: str | Path, max_manifest: int = 1 << 24) -> tuple[dict,
             raise ValueError("overlapping tensors")
     if spans and spans[-1][1] != len(data):
         raise ValueError("bytes after the last tensor")
-    if len(set(manifest["charset"])) != len(manifest["charset"]) or manifest["charset"][0] != "<blank>":
+    cs = manifest["charset"]
+    if cs and (len(set(cs)) != len(cs) or cs[0] != "<blank>"):  # an empty charset is allowed for models without an output alphabet
         raise ValueError("bad charset")
     return manifest, tensors

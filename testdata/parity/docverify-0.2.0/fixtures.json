@@ -1,0 +1,803 @@
+{
+ "architecture": "docverify-v1",
+ "model": "model.onm",
+ "model_sha256": "4a3d865a9e7d9fba6e385482e1307ace98256426fca8e9484359aac335222d7a",
+ "dtype": "float32 little-endian, row-major, CHW",
+ "crop_bytes": "uint8 gray, 96 rows of 96",
+ "fp32_vs_fp64_floor_max_abs": {
+  "conv.0": 1.0020594345405698e-06,
+  "conv.1": 2.0905441378005207e-06,
+  "conv.2": 1.3517287507092135e-06,
+  "conv.3": 9.285355354604619e-07,
+  "conv.4": 2.109060666111162e-06,
+  "conv.5": 1.2911486351185886e-06,
+  "mean": 1.2911486351185886e-06,
+  "fc": 1.3552699495988918e-06
+ },
+ "candidates": [
+  {
+   "id": "rf4-dev-c3357",
+   "crop": "data/rf4-dev-c3357.crop.u8",
+   "aspect": 0.7121000289916992,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev-c3357.input.f32",
+     "sha256": "bb986d33f739981d749e52954eef82beb5f401f09e9c310ade3ccb9f635aa5f6"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev-c3357.conv.0.f32",
+     "sha256": "c0344a8efe5eabb6185270631b6c0fb8059bcc5c27acb5dccf087b9b5a71183d"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev-c3357.conv.1.f32",
+     "sha256": "ea6ff47b30c5893ff5d51db74fcd78592c38982cf357a0c2d5c65f9455f00242"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev-c3357.conv.2.f32",
+     "sha256": "a7e86bbe1dcbb7f5b36c376e4030497318174b1c6ba3fb4f5eb338ecc592da8f"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev-c3357.conv.3.f32",
+     "sha256": "af45e5242809b73c9998087d4e501aac85af9f681b73d64f251a6163e05bc887"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev-c3357.conv.4.f32",
+     "sha256": "cf88fcb2d3107a2cb0896465adff85a8db50b371dc4a3ed69308427b21f57f12"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev-c3357.conv.5.f32",
+     "sha256": "25c07c5299135f74fb4bcd1b73e3e7b441f84a5afdeb5a98fceb104bf4c47ad9"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev-c3357.mean.f32",
+     "sha256": "25c07c5299135f74fb4bcd1b73e3e7b441f84a5afdeb5a98fceb104bf4c47ad9"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev-c3357.fc.f32",
+     "sha256": "2c90bde5a67cee29e68a6832b5f5d31ac75afa22b3b159553d62697443602b73"
+    }
+   ],
+   "probabilities": [
+    0.9222663044929504,
+    0.07773366570472717
+   ],
+   "label": 1
+  },
+  {
+   "id": "rf4-dev-c2411",
+   "crop": "data/rf4-dev-c2411.crop.u8",
+   "aspect": 0.6880999803543091,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev-c2411.input.f32",
+     "sha256": "9fcc7ea3b6e015a627062765a2c9fe525a933dee42074a265f519e17cc941c5e"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev-c2411.conv.0.f32",
+     "sha256": "6928ab3c06bfca2cde8d630ebdfee56d8be50a7d7253f0cb1d29e58890f739f4"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev-c2411.conv.1.f32",
+     "sha256": "a2ced3d0ed739eb0f86756154501b8c6abcb253dcbd96512daadf13ebf2fb144"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev-c2411.conv.2.f32",
+     "sha256": "9347164c7fcff02876fdf802cb927bd209cfd3b335dc736df8f3a6b70a8748e4"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev-c2411.conv.3.f32",
+     "sha256": "f73d9a7ec5ef1aa70927bf280f4a6e946e80e0fd84780d79cbff9fbbac701271"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev-c2411.conv.4.f32",
+     "sha256": "c18be02d46338b8f9667351f4a7d8831ba09ee97f4916673f4f3c95f1499cf8e"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev-c2411.conv.5.f32",
+     "sha256": "44d3029abc7faaf832da9ecb14a79667e0f56e77c3bea6b5666ede959188e044"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev-c2411.mean.f32",
+     "sha256": "44d3029abc7faaf832da9ecb14a79667e0f56e77c3bea6b5666ede959188e044"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev-c2411.fc.f32",
+     "sha256": "3a967b0367e66ed63fd554279ab88b2f71cc0152d77032860e07eb3778d94efe"
+    }
+   ],
+   "probabilities": [
+    0.05207163840532303,
+    0.9479284286499023
+   ],
+   "label": 1
+  },
+  {
+   "id": "rf4-dev-c2580",
+   "crop": "data/rf4-dev-c2580.crop.u8",
+   "aspect": 0.35040000081062317,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev-c2580.input.f32",
+     "sha256": "c0119c6a915fd7c025193be45f9c41c2c0ce360a997eb29c16ed942a4780be66"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev-c2580.conv.0.f32",
+     "sha256": "d9340a4c026fc763f1dde8c231df11185aa49e41acd764729f631dd490d98a53"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev-c2580.conv.1.f32",
+     "sha256": "311e20dd1d2c6971044c6613407e54be6a5778bdfdd43e01d445274789ee9c81"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev-c2580.conv.2.f32",
+     "sha256": "0b58e45ea4205d6732b282057fecc0935c50bb52f1818605ab29b6c69218593a"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev-c2580.conv.3.f32",
+     "sha256": "b3b2927d7d2ce46861e1a22f90f3319f490db22af24865bcbeb27e8cde5b8837"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev-c2580.conv.4.f32",
+     "sha256": "7e0f13f2b809fbf119171532fe09b5beb6866a7dd2d22f6e44877ac02c8edd0b"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev-c2580.conv.5.f32",
+     "sha256": "c5ac045306691409743da70d176d89029b5d2aa76f05b2f41ab1f40720230087"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev-c2580.mean.f32",
+     "sha256": "c5ac045306691409743da70d176d89029b5d2aa76f05b2f41ab1f40720230087"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev-c2580.fc.f32",
+     "sha256": "9b2285cabfcc27fb67f2ca978e7e98c9f3bded65c82210b7a92d3a7e626e265d"
+    }
+   ],
+   "probabilities": [
+    0.9999914169311523,
+    8.613039426563773e-06
+   ],
+   "label": 0
+  },
+  {
+   "id": "rf4-dev-c3106",
+   "crop": "data/rf4-dev-c3106.crop.u8",
+   "aspect": 0.6894000172615051,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev-c3106.input.f32",
+     "sha256": "9d9d0ff154aa15e5f3c2cc3dde94f439746e722781ebce17dc724fcc6d14a1b1"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev-c3106.conv.0.f32",
+     "sha256": "33c8cbebc500052e2dc87423546d215dc9c790820f5a9b544262e6a71bb061fc"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev-c3106.conv.1.f32",
+     "sha256": "8f0865d1badc647996d1ee4ccb4b6cc178c994d28cc9ed2d1d9ae5e332d4f1ed"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev-c3106.conv.2.f32",
+     "sha256": "968bfd62c758b2f345e8df408d9f6ac3806bf9a9337cdbf8b42d45cc5c48f1d7"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev-c3106.conv.3.f32",
+     "sha256": "7f342631f631cfc43a55a892b23770780275a66a0b63e4273f91781e9c1579af"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev-c3106.conv.4.f32",
+     "sha256": "107fe609f4b50192bc52f37ee5020ab220c149057e94c255621d1fff920d5b83"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev-c3106.conv.5.f32",
+     "sha256": "b9c2c5e9fcdfda4f14d4a7ed156907413d5e43915f1000958e826412572136df"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev-c3106.mean.f32",
+     "sha256": "b9c2c5e9fcdfda4f14d4a7ed156907413d5e43915f1000958e826412572136df"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev-c3106.fc.f32",
+     "sha256": "5c3333b0692db3303f54a82d2b3288d0bb7b56223bf62099c5564b67f8673989"
+    }
+   ],
+   "probabilities": [
+    0.9934476017951965,
+    0.006552425213158131
+   ],
+   "label": 1
+  },
+  {
+   "id": "rf4-dev_neg-c431",
+   "crop": "data/rf4-dev_neg-c431.crop.u8",
+   "aspect": 3.4516000747680664,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev_neg-c431.input.f32",
+     "sha256": "92674fb5c7a75f8b1a55ca10fffe0bb52f27cab1685f99568c7d58fb11ffbd63"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c431.conv.0.f32",
+     "sha256": "a1d0905523cdafa49c305ab6390d229ad5e9618490cf74bdee00d3c735d041a9"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c431.conv.1.f32",
+     "sha256": "4c8260b18f5578c7a5329843b7971dc78551022fe738eaa4ce2de0c61cf67531"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c431.conv.2.f32",
+     "sha256": "b9fe482af1d26f4a9811889e7cf33a040bebc08cf2f22f6bb343218aafd1ef5c"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev_neg-c431.conv.3.f32",
+     "sha256": "805f5af1037b01d050b30e5e6c1f86cf6a79a909f5029cb89383d5f23d833970"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev_neg-c431.conv.4.f32",
+     "sha256": "203df744a9a9127c02e45a5da544e39ebd79ecb1bff57f4eff304c54fffc14f8"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev_neg-c431.conv.5.f32",
+     "sha256": "5b15fefa7e62a9b52ee9406a40239d774ff4843c9d1fc5c384b10e0e8e06a653"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev_neg-c431.mean.f32",
+     "sha256": "5b15fefa7e62a9b52ee9406a40239d774ff4843c9d1fc5c384b10e0e8e06a653"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev_neg-c431.fc.f32",
+     "sha256": "b38b201e13a7ccaa46422b189f3f25ad62370a81e14668fb91cdafd8d0cb3469"
+    }
+   ],
+   "probabilities": [
+    0.9999980926513672,
+    1.8987867633768474e-06
+   ],
+   "label": 0
+  },
+  {
+   "id": "rf4-dev_neg-c582",
+   "crop": "data/rf4-dev_neg-c582.crop.u8",
+   "aspect": 3.3261001110076904,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev_neg-c582.input.f32",
+     "sha256": "5c4c9704b144483fc4ca379607e346f97920e4f270d33b91c98470d86bbc5608"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c582.conv.0.f32",
+     "sha256": "5a2d9322e2b52b10761bf478363c6a8f062b1a18ff2b503e327bfc5ad548f566"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c582.conv.1.f32",
+     "sha256": "3fa03352abd760fbed173d88c346e4ed708b794ef1f67a9ab22cc2a7382e5984"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c582.conv.2.f32",
+     "sha256": "34fe5847a3d33ffae7eb45eba7d5b71d87f7728dc8207dc7d31909bbed1259db"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev_neg-c582.conv.3.f32",
+     "sha256": "8e37e2911e667c713a5594b3a1c474287183118e82c57b4289a54afab43ca481"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev_neg-c582.conv.4.f32",
+     "sha256": "0204e90651805d90f3efecfe67a7ba27cad6e856ab306fa015dc2e8696fa821f"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev_neg-c582.conv.5.f32",
+     "sha256": "c4b9db33e5b4efa7339b3c9b0095831cae670d4fa814476e954a9b85d4f9338b"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev_neg-c582.mean.f32",
+     "sha256": "c4b9db33e5b4efa7339b3c9b0095831cae670d4fa814476e954a9b85d4f9338b"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev_neg-c582.fc.f32",
+     "sha256": "b955af6ee1d82cbe8978535f9fe43d09379025f1fa80ff1e58c453e72e266c84"
+    }
+   ],
+   "probabilities": [
+    0.9999996423721313,
+    3.171471689711325e-07
+   ],
+   "label": 0
+  },
+  {
+   "id": "rf4-dev_neg-c621",
+   "crop": "data/rf4-dev_neg-c621.crop.u8",
+   "aspect": 1.266700029373169,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev_neg-c621.input.f32",
+     "sha256": "210b2223b9e84bb7d8a1dec614855914b9190994aa8565b1b9dd8005899b2172"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c621.conv.0.f32",
+     "sha256": "a4501a87f550437cb15282ead6736070d51de9ee18b9efe6d8b1ca5f5574e9bf"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c621.conv.1.f32",
+     "sha256": "7c02bc9dde0aed2330e4b6071641f1284dadafb305ff6e3bad8349894386a6e0"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c621.conv.2.f32",
+     "sha256": "bea2b6c1beb739ce03741ee77167df31f211db0d5b76a94eacc09bed3aa7c4e9"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev_neg-c621.conv.3.f32",
+     "sha256": "49dcc5267e109a05da15fab4240b994fa33e244c2ca27c0cadaa032e4becb5cb"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev_neg-c621.conv.4.f32",
+     "sha256": "a3f8502c712afd7a3be369064266b95459e9860fb99163db5b04af1e4f852e79"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev_neg-c621.conv.5.f32",
+     "sha256": "81ff4b9e8f2ff237f88a164f3b6082b650aaf46960fb86b35d8a5869fd214709"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev_neg-c621.mean.f32",
+     "sha256": "81ff4b9e8f2ff237f88a164f3b6082b650aaf46960fb86b35d8a5869fd214709"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev_neg-c621.fc.f32",
+     "sha256": "8320d623bf9b75850182ad4595c5fdb9804bccf6bd570e6d12f469376919524e"
+    }
+   ],
+   "probabilities": [
+    0.9999624490737915,
+    3.7518762837862596e-05
+   ],
+   "label": 0
+  },
+  {
+   "id": "rf4-dev_neg-c168",
+   "crop": "data/rf4-dev_neg-c168.crop.u8",
+   "aspect": 0.9714000225067139,
+   "layers": [
+    {
+     "name": "input",
+     "shape": [
+      1,
+      96,
+      96
+     ],
+     "file": "data/rf4-dev_neg-c168.input.f32",
+     "sha256": "7d343f691283b0f121da4f22e147af59abc45e558d4a898e5901ef49d44b2535"
+    },
+    {
+     "name": "conv.0",
+     "shape": [
+      16,
+      48,
+      48
+     ],
+     "file": "data/rf4-dev_neg-c168.conv.0.f32",
+     "sha256": "f6e18ade73a433628aefe630c8872356d53f967f8cb7aaf7f0318cf8d3f29617"
+    },
+    {
+     "name": "conv.1",
+     "shape": [
+      32,
+      24,
+      24
+     ],
+     "file": "data/rf4-dev_neg-c168.conv.1.f32",
+     "sha256": "e085b7e743ed4cac181ea0cfa487a81f2d781e24223c8de86cafdec823a03971"
+    },
+    {
+     "name": "conv.2",
+     "shape": [
+      64,
+      12,
+      12
+     ],
+     "file": "data/rf4-dev_neg-c168.conv.2.f32",
+     "sha256": "52dde28038fa1c5c206dc772892dede1d109dbd1a6cdecde22cb87572bbb0b5a"
+    },
+    {
+     "name": "conv.3",
+     "shape": [
+      96,
+      6,
+      6
+     ],
+     "file": "data/rf4-dev_neg-c168.conv.3.f32",
+     "sha256": "cb9a912fd8e361f1af6733e66da7c6acf50ac8d7a3fe170b5b25a260452af1b7"
+    },
+    {
+     "name": "conv.4",
+     "shape": [
+      128,
+      3,
+      3
+     ],
+     "file": "data/rf4-dev_neg-c168.conv.4.f32",
+     "sha256": "30af7a45671c3ca27ab511e600fb5dc73b563b8549d84cf5cf6b2c365df2b29b"
+    },
+    {
+     "name": "conv.5",
+     "shape": [
+      128,
+      1,
+      1
+     ],
+     "file": "data/rf4-dev_neg-c168.conv.5.f32",
+     "sha256": "2254b4a5cc2b2f4c8c3b5283c74f402cf6740498e7c3af3c6793940492564e05"
+    },
+    {
+     "name": "mean",
+     "shape": [
+      128
+     ],
+     "file": "data/rf4-dev_neg-c168.mean.f32",
+     "sha256": "2254b4a5cc2b2f4c8c3b5283c74f402cf6740498e7c3af3c6793940492564e05"
+    },
+    {
+     "name": "fc",
+     "shape": [
+      2
+     ],
+     "file": "data/rf4-dev_neg-c168.fc.f32",
+     "sha256": "f2e4a2cc786a3894ae5bb4dc4cac94d0cb0fd3d207e854bc4b18024b888e964d"
+    }
+   ],
+   "probabilities": [
+    0.9999954700469971,
+    4.470867224881658e-06
+   ],
+   "label": 0
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "midv-2020",
+  "version": "zenodo-18786808",
+  "licence": "CC-BY-SA-2.5",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/2.5/",
+  "source": "https://zenodo.org/records/18786808",
+  "citation": "Bulatov et al., MIDV-2020: A Comprehensive Benchmark Dataset for Identity Document Analysis, Computer Optics 46(2), 2022, doi:10.18287/2412-6179-CO-1006",
+  "archives": {
+    "photo": {"url": "https://zenodo.org/api/records/18786808/files/photo.tar/content", "size": 4002467840, "md5": "e716b2044a0af872cb21c9dc2f51d752", "sha256": ""}
+  }
+}

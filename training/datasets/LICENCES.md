@@ -34,3 +34,33 @@ Checked 2026-10-23 from each dataset's own licence text and the source collectio
 - What it is: receipt photographs generated with Google Gemini 3.1 Flash Image from short free-text prompts (store, occasion, setting, camera conditions; fictional receipts), and transcribed line by line by Anthropic Claude Sonnet. The transcription is the truth; photos it cannot read confidently are dropped, and lines it marks unsure are never used as labels.
 - Use: the images and the transcriptions train and evaluate our own recognizer. The images, the transcriptions and the prompts stay on the training machine and are not redistributed or published.
 - Everything that reads these files (`gen/receipt_photos.py`) takes a local directory of images and a directory of label JSON; neither is tracked here. Splits are by image hash (`dev`, `calib`, `train`); `dev` is never trained on and `calib` fits the confidence map only.
+
+## SmartDoc 2015 challenge 1, v2.0.0 (document outlines in phone video frames) — usable (CC BY 4.0)
+
+- Source: https://github.com/jchazalon/smartdoc15-ch1-dataset (README): "The associated dataset, like this new version, are licensed under a Creative Commons Attribution 4.0 International License <http://creativecommons.org/licenses/by/4.0/>." The original record, https://zenodo.org/records/1230218, states the same. Attribution: Burie et al., "ICDAR2015 Competition on Smartphone Document Capture and OCR (SmartDoc)", ICDAR 2015.
+- What it is: 150 tablet video clips (about 25,000 frames) of 30 printed A4 pages on 5 backgrounds, with the document quadrilateral annotated in every frame by the dataset authors. Those quadrilaterals are the training and evaluation labels; nothing is labelled by us.
+- Use: training and development of the document outline model, split by background (one whole background is held out). Frames stay on the training machine and are not redistributed. Checked 2026-12-13.
+
+## MIDV-2020 photos (document outlines in phone photos of identity documents) — usable (CC BY-SA 2.5)
+
+- Source: Zenodo record 18786808, `license.txt`: "This work is licensed under the Creative Commons Attribution-ShareAlike 2.5 Generic License." It adds: "The images of faces were obtained using Generated Photos (https://generated.photos/), the users are encouraged to include the Generated Photos attribution in any derivative works." Citation: Bulatov et al., "MIDV-2020: A Comprehensive Benchmark Dataset for Identity Document Analysis", Computer Optics 46(2), 2022.
+- What it is: 1000 mock documents of 10 types, each photographed once with a quadrilateral annotated by the authors (the labels we train on; nothing is labelled by us). The documents are mock, with generated faces, so no personal data.
+- Use: training and development of the document outline model from the photos of seven types; alb_id, fin_id and grc_passport are held out for a real-photo evaluation and skipped everywhere, and one more type is a development slice. Photos stay on the training machine. Weights trained on the photos carry the attribution above in THIRD-PARTY-NOTICES. Checked 2026-12-13.
+
+## Roboflow Universe document-segmentation projects (document outlines in photos) — usable (CC BY 4.0, per project)
+
+- Source: each project's page on https://universe.roboflow.com, checked 2026-12-13: "License: CC BY 4.0" and "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)"; the project API reports the same licence field. Projects used are listed in `manifests/roboflow_outline.json`. Projects whose page states no licence (DOCAI "Document Segmentation") and the box-only "Document Scanner" set were not used.
+- Labels: the authors' polygons, fitted by four vertices and kept only when the fit covers the polygon (IoU 0.93); nothing is labelled by us. Downloads need an account on the service; the key is read from the environment and never stored.
+- Exclusion: every picture is compared with every evaluation photo by a 64-bit difference hash (Hamming distance 10 or less drops it), and with the other projects (4 or less drops it).
+- Use: training and development of the document outline model; photos stay on the training machine.
+
+## Roboflow Universe receipt and scene projects, and two Kaggle sets (outline photos) — usable (MIT, CC BY 4.0, CC0)
+
+- Source, checked 2026-12-13 on each project's or dataset's own page and through its API licence field:
+  - occam/receipt-segmentation-z4vqo: "License: MIT" (training; the authors' receipt polygons, fitted to four vertices as above).
+  - receipts-nvxn4/receipt-segmentation-xdr0e, c-nguyn-s-workspace-s22b7/receipt-segmentation-yrfug, oliver-verity-ky3zx/receipt-739sw: "This dataset is available under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)" (development only).
+  - yolo-object-detection-custom-dataset/study-desk-items (training) and patrickjamess-workspace/desk-items-segmentation (development): the same CC BY 4.0 sentence; used only as pictures with no document in them, and a picture is dropped when its annotations name a paper-like class.
+  - Kaggle tiendq/dataset-document-scanner: licence field "MIT" (development only; the authors' corner annotations). Kaggle markcsizmadia/object-detection-batteries-dices-and-toy-cars: licence field "CC0: Public Domain" (development only, no-document pictures).
+  - Kaggle mdarobinislam/document-image-segmentation-yolo-masks: licence field "Attribution 4.0 International (CC BY 4.0)", checked 2026-12-13 through the dataset API (620 phone photos with one four-point polygon each; training and development, one shooting session held out). Checked and not used: mudamanchuguru/receipt-detection-dataset-yolo (Apache 2.0, axis-aligned boxes only, so no corners), sordi-ai/office-dataset (MIT, rendered office scenes with boxes), the NC/ND/unknown-licence sets in the search results.
+- The uploader's licence declaration is what the services state; neither says where the photos came from. Exclusion by difference hash against the evaluation photos applies as above.
+- Use: training and development of the document outline model; photos stay on the training machine. Attribution for the CC BY and MIT sets is in THIRD-PARTY-NOTICES.

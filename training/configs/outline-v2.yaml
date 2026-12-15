@@ -1,0 +1,30 @@
+# Document outline network, second run: real photos drawn more often. Data: python -m gen.outline_scene make (train and val splits).
+run_dir: ${ONEOCR_HOME}/runs/outline/v2
+train_data: ${ONEOCR_HOME}/data/outline/train-a
+extra_data:
+  - ${ONEOCR_HOME}/data/outline/train-b
+  - ${ONEOCR_HOME}/data/outline/train-c
+real_data:
+  - ${ONEOCR_HOME}/data/outline/smartdoc/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/midv/train
+  - ${ONEOCR_HOME}/data/outline/ai-neg/train
+real_share: 0.4
+extra_val:
+  real_dev: ${ONEOCR_HOME}/data/outline/smartdoc/dev
+  midv_dev: ${ONEOCR_HOME}/data/outline/midv/dev
+  ai_negatives: ${ONEOCR_HOME}/data/outline/ai-neg/val
+  sleeve: ${ONEOCR_HOME}/data/outline/sleeve
+extra_limit: 400
+real_weight: 0.5
+val_data: ${ONEOCR_HOME}/data/outline/val
+seed: 2
+steps: 20000
+batch: 128
+lr: 0.002
+weight_decay: 0.0001
+warmup: 500
+eval_every: 2000
+ckpt_every: 1000
+model: {}

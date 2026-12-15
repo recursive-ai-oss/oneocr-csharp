@@ -1,0 +1,11 @@
+# The previous ranker's recipe (v3b, docrank 0.1.1) read on the pale-source pool: evaluation only, with the easy dev slice.
+# Pass `--rank 12,0,0` to read the pool as the previous release does (no pale candidates).
+name: docrank-v3b-eval
+seed: 3103
+run_dir: ${ONEOCR_HOME}/runs/docrank/v3b
+data:
+  root: ${ONEOCR_HOME}/u202/pool
+  dev: rf4-dev
+  dev_neg: rf4-dev_neg
+  dev_easy: easy-val
+  rank: {max_c: 12, pale_keep: 4, pale_last: false}

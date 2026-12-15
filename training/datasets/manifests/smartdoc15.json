@@ -1,0 +1,11 @@
+{
+  "name": "smartdoc15-ch1",
+  "version": "2.0.0",
+  "licence": "CC-BY-4.0",
+  "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+  "source": "https://github.com/jchazalon/smartdoc15-ch1-dataset (releases, v2.0.0); original: https://zenodo.org/records/1230218",
+  "citation": "Burie et al., ICDAR2015 Competition on Smartphone Document Capture and OCR (SmartDoc), ICDAR 2015",
+  "archives": {
+    "frames": {"url": "https://github.com/jchazalon/smartdoc15-ch1-dataset/releases/download/v2.0.0/frames.tar.gz", "size": 1019404933, "sha256": "3acb8be143fc86c507d90d298097cba762e91a3abf7e2d35ccd5303e13a79eae"}
+  }
+}
