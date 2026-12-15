@@ -51,6 +51,9 @@ public sealed class OcrLimits
     /// <summary>Tallest line image a model may declare as its input height. Default 256.</summary>
     public int MaxInputHeight { get; init; } = 256;
 
+    /// <summary>Largest square input, in pixels, a document outline model may declare. Checked before anything is allocated from the model's configuration. Default 1024.</summary>
+    public int MaxOutlineCanvas { get; init; } = 1024;
+
     /// <summary>Longest side, in pixels, of the padded input the page detector will run on. Default 4096.</summary>
     public int MaxDetectorSide { get; init; } = 4096;
 

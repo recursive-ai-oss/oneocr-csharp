@@ -448,7 +448,7 @@ internal static class DbNetForward
         return logits;
     }
 
-    private static float[] Block(
+    internal static float[] Block(
         DwBlock block, KernelPath path, int degree, Arena arena, float[] source, int h, int w, int stride,
         OcrLimits limits, CancellationToken cancellationToken, out int oh, out int ow)
     {
@@ -484,7 +484,7 @@ internal static class DbNetForward
         }
     }
 
-    private static float[] Pointwise(
+    internal static float[] Pointwise(
         PointwiseConv conv, KernelPath path, int degree, Arena arena, float[] source, int pixels, bool relu, int outStride,
         CancellationToken cancellationToken)
     {
@@ -493,7 +493,7 @@ internal static class DbNetForward
         return destination;
     }
 
-    private static void PointwiseInto(
+    internal static void PointwiseInto(
         PointwiseConv conv, KernelPath path, int degree, float[] source, int pixels, bool relu, float[] destination, int outStride,
         CancellationToken cancellationToken)
     {
@@ -519,7 +519,7 @@ internal static class DbNetForward
         StageClock.Stop("d.pointwise+relu", pwc);
     }
 
-    private static void AddUp(
+    internal static void AddUp(
         float[] destination, int h, int w, int c, float[] source, KernelPath path, int degree, CancellationToken cancellationToken) =>
         Rows(h, Spread(h, Math.Max(1, PositionsPerTask / w), degree, 1), degree, (y0, y1) =>
             DetectKernels.AddUpsampled(path, destination, h, w, c, source, y0, y1), cancellationToken);
@@ -527,7 +527,7 @@ internal static class DbNetForward
     // A smaller chunk when the layer is too small to give every thread a few tasks (the late, low-resolution layers): about three
     // tasks per thread, in whole multiples of `multiple` (the GEMM row tile) so no tile is half empty. Chunks write disjoint
     // outputs and every output is its own sum, so the chunk size never changes a value.
-    private static int Spread(int count, int chunk, int degree, int multiple)
+    internal static int Spread(int count, int chunk, int degree, int multiple)
     {
         if (degree <= 1)
         {
@@ -540,13 +540,13 @@ internal static class DbNetForward
     }
 
     // Splits [0, count) into chunks of `chunk` and runs them on up to `degree` threads. Chunks write disjoint outputs.
-    private static void Rows(int count, int chunk, int degree, Action<int, int> body, CancellationToken cancellationToken)
+    internal static void Rows(int count, int chunk, int degree, Action<int, int> body, CancellationToken cancellationToken)
     {
         int tasks = (count + chunk - 1) / chunk;
         ParallelRun.For(tasks, degree, t => body(t * chunk, Math.Min(count, (t + 1) * chunk)), cancellationToken);
     }
 
-    private static void CheckElements(OcrLimits limits, long elements)
+    internal static void CheckElements(OcrLimits limits, long elements)
     {
         if (elements > limits.MaxActivationElements)
         {

@@ -363,7 +363,7 @@ internal sealed class DbNetModel
         };
     }
 
-    private static DwBlock ReadBlock(ModelContainer c, string path, int cin, int cout)
+    internal static DwBlock ReadBlock(ModelContainer c, string path, int cin, int cout)
     {
         int cinP = DetectKernels.Padded(cin);
         float[] raw = ReadChecked(c, $"{path}.dw.weight", cin, 1, 3, 3);
@@ -386,7 +386,7 @@ internal sealed class DbNetModel
         };
     }
 
-    private static PointwiseConv ReadPointwise(ModelContainer c, string path, int cin, int cout)
+    internal static PointwiseConv ReadPointwise(ModelContainer c, string path, int cin, int cout)
     {
         int cinP = DetectKernels.Padded(cin);
         float[] raw = ReadChecked(c, $"{path}.weight", cout, cin, 1, 1);
@@ -399,14 +399,14 @@ internal sealed class DbNetModel
         return new PointwiseConv { In = cin, Out = cout, Weights = weights, Bias = ReadChecked(c, $"{path}.bias", cout) };
     }
 
-    private static float[] Pad(float[] values, int length)
+    internal static float[] Pad(float[] values, int length)
     {
         var padded = new float[length];
         values.CopyTo(padded, 0);
         return padded;
     }
 
-    private static void CheckWidth(int value, OcrLimits limits)
+    internal static void CheckWidth(int value, OcrLimits limits)
     {
         if (value < 1)
         {
@@ -419,7 +419,7 @@ internal sealed class DbNetModel
         }
     }
 
-    private static float[] ReadChecked(ModelContainer c, string name, params int[] shape)
+    internal static float[] ReadChecked(ModelContainer c, string name, params int[] shape)
     {
         TensorInfo info = c.FindTensor(name) ?? throw new OcrModelException($"The model has no tensor named '{name}'.");
         if (!info.Shape.SequenceEqual(shape))

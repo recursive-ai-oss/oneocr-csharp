@@ -493,15 +493,40 @@ for (int y = 0; y < 300; y++)
     for (int x = 0; x < 400; x++)
     {
         bool onSheet = x >= 80 && x < 330 && y >= 60 && y < 240;
-        sheetPixels[(y * 400) + x] = onSheet ? new OneImage.Rgb24(235, 230, 222) : new OneImage.Rgb24(70, 62, 55);
+        // Printed lines on the sheet, as on any document.
+        bool printed = onSheet && x >= 100 && x < 310 && y >= 80 && y < 220 && (y / 4) % 2 == 0 && (x / 3) % 7 < 5;
+        sheetPixels[(y * 400) + x] = printed ? new OneImage.Rgb24(95, 90, 84) : onSheet ? new OneImage.Rgb24(235, 230, 222) : new OneImage.Rgb24(70, 62, 55);
     }
 }
 
 OneImage.Image sheetPicture = OneImage.Image.FromPixels<OneImage.Rgb24>(sheetPixels, 400, 300);
+// The default search: the ranked one when the models package carries the document models, else the classical one.
 OneOcr.OcrDocumentQuad? sheet = OneOcr.OcrDocuments.Find(sheetPicture);
 if (sheet is null || OneOcr.OcrDocuments.Rectify(sheetPicture, sheet).Image.Width != sheet.Width || sheet.Confidence < 0.6 || engine.OcrDocument(sheetPicture, sheet).Page.Width != 400)
 {
     Console.Error.WriteLine("document outline or rectification differs");
+    return 1;
+}
+
+// The ranked finder: a random-weight candidate ranker scores the classical candidates; at a tiny threshold it answers, and it answers the same twice.
+OneOcr.OcrDocumentRanker rankerModel = OneOcr.OcrDocumentRanker.FromContainer(ModelContainer.Parse(TestRankerModels.Container(1)));
+var rankedOptions = new OneOcr.OcrDocumentFindOptions { Ranker = rankerModel, RankerThreshold = 1e-6 };
+OneOcr.OcrDocumentQuad? ranked = OneOcr.OcrDocuments.Find(sheetPicture, rankedOptions);
+OneOcr.OcrDocumentQuad? rankedAgain = OneOcr.OcrDocuments.Find(sheetPicture, rankedOptions);
+if (ranked is null || rankedAgain is null || ranked.Corners != rankedAgain.Corners || ranked.Confidence != rankedAgain.Confidence || ranked.Confidence <= 0 || ranked.Confidence > 1)
+{
+    Console.Error.WriteLine("ranked document outline differs");
+    return 1;
+}
+
+// The permissive operating point is a plain option: a lower threshold never changes the answer it gives when strict answers too.
+var permissiveOptions = new OneOcr.OcrDocumentFindOptions { Ranker = rankerModel, Mode = OneOcr.OcrDocumentFindMode.Permissive };
+var strictOptions = new OneOcr.OcrDocumentFindOptions { Ranker = rankerModel };
+OneOcr.OcrDocumentQuad? permissiveFound = OneOcr.OcrDocuments.Find(sheetPicture, permissiveOptions);
+OneOcr.OcrDocumentQuad? strictFound = OneOcr.OcrDocuments.Find(sheetPicture, strictOptions);
+if (strictFound is not null && (permissiveFound is null || permissiveFound.Corners != strictFound.Corners))
+{
+    Console.Error.WriteLine("permissive document outline differs from strict");
     return 1;
 }
 

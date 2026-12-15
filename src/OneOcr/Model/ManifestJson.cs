@@ -131,6 +131,100 @@ internal sealed class DbNetConfigDto
     public PostprocessDto? Postprocess { get; init; }
 }
 
+internal sealed class OutlineConfigDto
+{
+    public required int Canvas { get; init; }
+    public required int Margin { get; init; }
+    public required int Stem { get; init; }
+    public required List<int> Widths { get; init; }
+    public required List<int> Depths { get; init; }
+    public required int Fpn { get; init; }
+    public required int Head { get; init; }
+    public OutlinePostprocessDto? Postprocess { get; init; }
+}
+
+internal sealed class VerifyConfigDto
+{
+    public required List<ConvDto> Conv { get; init; }
+    public required int Classes { get; init; }
+
+    [JsonPropertyName("aspect_channel")]
+    public bool AspectChannel { get; init; }
+
+    public double Temperature { get; init; } = 1.0;
+    public VerifyPostprocessDto? Postprocess { get; init; }
+}
+
+internal sealed class RankConfigDto
+{
+    public required List<ConvDto> Conv { get; init; }
+
+    [JsonPropertyName("strip_conv")]
+    public List<ConvDto>? StripConv { get; init; }
+
+    [JsonPropertyName("use_strips")]
+    public bool UseStrips { get; init; }
+
+    [JsonPropertyName("use_crops")]
+    public bool UseCrops { get; init; } = true;
+
+    [JsonPropertyName("col_pool")]
+    public string? ColPool { get; init; }
+
+    [JsonPropertyName("side_pool")]
+    public string? SidePool { get; init; }
+
+    public required int Hidden { get; init; }
+    public required int Classes { get; init; }
+
+    [JsonPropertyName("n_features")]
+    public required int NFeatures { get; init; }
+
+    public double Temperature { get; init; } = 1.0;
+    public List<string>? Sources { get; init; }
+
+    [JsonPropertyName("source_feature")]
+    public List<int>? SourceFeature { get; init; }
+
+    public RankCandidatesDto? Candidates { get; init; }
+    public VerifyPostprocessDto? Postprocess { get; init; }
+}
+
+internal sealed class RankCandidatesDto
+{
+    public int Max { get; init; }
+
+    [JsonPropertyName("pale_keep")]
+    public int PaleKeep { get; init; }
+
+    [JsonPropertyName("pale_last")]
+    public bool PaleLast { get; init; }
+}
+
+internal sealed class VerifyPostprocessDto
+{
+    public double? Threshold { get; init; }
+    public Dictionary<string, double>? Thresholds { get; init; }
+}
+
+internal sealed class OutlinePostprocessDto
+{
+    [JsonPropertyName("seg_threshold")]
+    public double? SegThreshold { get; init; }
+
+    [JsonPropertyName("corner_threshold")]
+    public double? CornerThreshold { get; init; }
+
+    [JsonPropertyName("present_threshold")]
+    public double? PresentThreshold { get; init; }
+
+    [JsonPropertyName("min_area")]
+    public double? MinArea { get; init; }
+
+    [JsonPropertyName("gate")]
+    public double? Gate { get; init; }
+}
+
 internal sealed class PostprocessDto
 {
     [JsonPropertyName("text_threshold")]
@@ -223,6 +317,10 @@ internal sealed class DocExtractConfigDto
 [JsonSerializable(typeof(DocExtractConfigDto))]
 [JsonSerializable(typeof(DbNetConfigDto))]
 [JsonSerializable(typeof(PostprocessDto))]
+[JsonSerializable(typeof(OutlineConfigDto))]
+[JsonSerializable(typeof(VerifyConfigDto))]
+[JsonSerializable(typeof(RankConfigDto))]
+[JsonSerializable(typeof(RankCandidatesDto))]
 [JsonSerializable(typeof(ManifestDto))]
 [JsonSerializable(typeof(CrnnConfigDto))]
 [JsonSerializable(typeof(ScriptIdConfigDto))]

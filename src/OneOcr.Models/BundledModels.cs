@@ -26,6 +26,9 @@ public static class BundledModels
     private static readonly Lazy<BundledModel> s_wordFrequencies = new(() => ReadPin("word-frequencies"));
     private static readonly Lazy<BundledModel> s_scriptIdentifier = new(() => ReadPin("script-identifier"));
 
+    private static readonly Lazy<IReadOnlyList<BundledModel>> s_documentOutlines = new(() => ReadPins("document-outline-"));
+    private static readonly Lazy<BundledModel?> s_documentRanker = new(() => ReadPins("document-ranker").FirstOrDefault());
+
     /// <summary>The recognizer this release pins.</summary>
     public static BundledModel Recognizer => s_recognizer.Value;
 
@@ -40,6 +43,37 @@ public static class BundledModels
 
     /// <summary>The script identifier this release pins; an engine that has recognizers for other scripts asks it which script each line is in.</summary>
     public static BundledModel ScriptIdentifier => s_scriptIdentifier.Value;
+
+    /// <summary>
+    /// The document outline models this release pins, in the order the candidate ranker's model slots take them (empty when the release pins none).
+    /// They are optional: a build without their files finds documents in photos with the built-in search.
+    /// </summary>
+    public static IReadOnlyList<BundledModel> DocumentOutlineModels => s_documentOutlines.Value;
+
+    /// <summary>The candidate ranker this release pins, or null when it pins none. It is optional like <see cref="DocumentOutlineModels"/>.</summary>
+    public static BundledModel? DocumentRanker => s_documentRanker.Value;
+
+    /// <summary>Whether the file of an optional pin (a document outline model or the ranker) is embedded in this build of the package.</summary>
+    /// <param name="pin">The pin.</param>
+    /// <returns>True when the file is embedded.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pin"/> is null.</exception>
+    public static bool IsEmbedded(BundledModel pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        return typeof(BundledModels).Assembly.GetManifestResourceInfo(pin.Asset) is not null;
+    }
+
+    /// <summary>Reads the embedded file of a pin of this package and checks it against the pin.</summary>
+    /// <param name="pin">The pin, one of this class's.</param>
+    /// <param name="data">The file bytes when the result is <see langword="true"/>.</param>
+    /// <param name="reason">A sentence saying why no file could be returned when the result is <see langword="false"/>; otherwise null.</param>
+    /// <returns>True when <paramref name="data"/> holds the file.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pin"/> is null.</exception>
+    public static bool TryReadModel(BundledModel pin, out byte[] data, out string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        return TryRead(pin, out data, out reason);
+    }
 
     /// <summary>Whether the recognizer file is embedded in this build of the package.</summary>
     public static bool HasRecognizer => typeof(BundledModels).Assembly.GetManifestResourceInfo(Recognizer.Asset) is not null;
@@ -153,5 +187,26 @@ public static class BundledModels
         }
 
         throw new InvalidOperationException($"The models manifest pins no {role}.");
+    }
+
+    // The pins whose role starts with the prefix, in manifest order (the optional roles: there may be none).
+    private static List<BundledModel> ReadPins(string rolePrefix)
+    {
+        using Stream stream = typeof(BundledModels).Assembly.GetManifestResourceStream("models.json")
+            ?? throw new InvalidOperationException("The models manifest is missing from the package.");
+        using JsonDocument doc = JsonDocument.Parse(stream);
+        var pins = new List<BundledModel>();
+        foreach (JsonElement m in doc.RootElement.GetProperty("models").EnumerateArray())
+        {
+            string role = m.GetProperty("role").GetString()!;
+            if (role.StartsWith(rolePrefix, StringComparison.Ordinal))
+            {
+                pins.Add(new BundledModel(
+                    m.GetProperty("name").GetString()!, role, m.GetProperty("version").GetString()!,
+                    m.GetProperty("bytes").GetInt64(), m.GetProperty("sha256").GetString()!, m.GetProperty("asset").GetString()!));
+            }
+        }
+
+        return pins;
     }
 }

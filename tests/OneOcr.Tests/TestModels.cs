@@ -23,7 +23,7 @@ internal static class TestContainerWriter
 {
     public static byte[] Write(
         string architecture, int height, string[] charset, string configJson, IReadOnlyList<TestTensor> tensors,
-        float mean = 0.5f, float std = 0.5f, bool invert = false, string? calibrationJson = null, string? wordInputJson = null, string? reportCalibrationJson = null, string? scriptsJson = null)
+        float mean = 0.5f, float std = 0.5f, bool invert = false, string? calibrationJson = null, string? wordInputJson = null, string? reportCalibrationJson = null, string? scriptsJson = null, int channels = 1)
     {
         // Place tensors.
         var offsets = new long[tensors.Count];
@@ -53,7 +53,7 @@ internal static class TestContainerWriter
             {
                 w.WriteStartObject("input");
                 w.WriteNumber("height", height);
-                w.WriteNumber("channels", 1);
+                w.WriteNumber("channels", channels);
                 w.WriteNumber("mean", mean);
                 w.WriteNumber("std", std);
                 w.WriteBoolean("invert", invert);

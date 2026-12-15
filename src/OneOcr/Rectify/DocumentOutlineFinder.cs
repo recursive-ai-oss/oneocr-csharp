@@ -13,7 +13,7 @@ internal readonly record struct FoundOutline(OcrQuad Corners, double Confidence)
 /// are refitted to the edge pixels along them by total least squares. All arithmetic is plain double or float (no fused multiply-add, no platform
 /// trigonometry), so the result is the same on every platform and at every degree of parallelism.
 /// </summary>
-internal static class DocumentOutlineFinder
+internal static partial class DocumentOutlineFinder
 {
     private const int Lines = 24, MaxPerDirection = 6;
     private const double MinAreaFraction = 0.02, MaxAreaFraction = 0.95;
@@ -27,18 +27,28 @@ internal static class DocumentOutlineFinder
         return work is null ? null : Find(work, cancellationToken);
     }
 
-    public static FoundOutline? Find(WorkImage work, CancellationToken cancellationToken)
+    public static FoundOutline? Find(WorkImage work, CancellationToken cancellationToken) => Find(work, null, cancellationToken);
+
+    /// <summary>
+    /// The classical search, optionally given a prior outline (four corners in picture pixels, from the trained model): the prior itself, with its
+    /// sides moved to the nearest strong edges, is one more candidate, ranked like the quadrilaterals the search makes from the picture's lines.
+    /// The result is null when nothing is supported.
+    /// </summary>
+    public static FoundOutline? Find(WorkImage work, OcrPoint[]? priorPicture, CancellationToken cancellationToken)
     {
         int w = work.Width, h = work.Height;
+        OcrPoint[]? prior = priorPicture is null ? null : [.. priorPicture.Select(p => new OcrPoint(p.X / work.Factor, p.Y / work.Factor))];
         Edges edges = Edges.Compute(work);
         if (edges.Count < 50)
         {
             return null;
         }
 
+        double diagonal = Math.Sqrt(((double)w * w) + ((double)h * h));
+
         cancellationToken.ThrowIfCancellationRequested();
         List<Line> lines = HoughLines(edges, w, h, out int topCount);
-        if (topCount < 4)
+        if (topCount < 4 && prior is null)
         {
             return null;
         }
@@ -86,6 +96,23 @@ internal static class DocumentOutlineFinder
             }
         }
 
+        if (prior is not null)
+        {
+            // The prior with its sides moved to the nearest strong edges is a candidate too, ranked the same way.
+            OcrPoint[] moved = SnapSides(edges, prior, w, h, diagonal);
+            Quad? pq = FromCorners(moved, w, h, areaTotal);
+            if (pq is not null)
+            {
+                double quality = Score(work, pq, 0.3);
+                double rank = quality * (0.5 + (0.5 * Math.Sqrt(pq.Area / areaTotal)));
+                if (quality > 0 && rank > bestRank)
+                {
+                    pq.Quality = quality;
+                    return Order(pq, work.Factor, Math.Clamp(quality, 0, 1));
+                }
+            }
+        }
+
         if (best is null)
         {
             return null;
@@ -99,9 +126,10 @@ internal static class DocumentOutlineFinder
     }
 
     // The corners clockwise from the one that starts the edge closest to horizontal, in source pixels.
-    private static FoundOutline Order(Quad q, int factor, double confidence)
+    private static FoundOutline Order(Quad q, int factor, double confidence) => Order([q.P0, q.P1, q.P2, q.P3], factor, confidence);
+
+    internal static FoundOutline Order(OcrPoint[] p, int factor, double confidence)
     {
-        OcrPoint[] p = [q.P0, q.P1, q.P2, q.P3];
         double cross = ((p[1].X - p[0].X) * (p[2].Y - p[1].Y)) - ((p[1].Y - p[0].Y) * (p[2].X - p[1].X));
         if (cross < 0)
         {

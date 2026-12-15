@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Model weights for RecursiveAI.OneOcr. The recognizer, the page detector, the word language model and the script identifier are embedded when the package is built with OneOcrModelFile, OneOcrDetectorFile, OneOcrLanguageModelFile, OneOcrWordFrequencyFile and OneOcrScriptIdentifierFile pointing at the pinned files (see models.json).</Description>
+    <Description>Model weights for RecursiveAI.OneOcr. The recognizer, the page detector, the word language model and the script identifier are embedded when the package is built with OneOcrModelFile, OneOcrDetectorFile, OneOcrLanguageModelFile, OneOcrWordFrequencyFile and OneOcrScriptIdentifierFile pointing at the pinned files (see models.json). The document outline models and the candidate ranker are optional: OneOcrDocumentOutline1File to OneOcrDocumentOutline4File and OneOcrDocumentRankerFile embed them the same way.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -110,6 +110,106 @@
     <Error Condition="'$(_ActualShaS.ToLowerInvariant())' != '$(_PinnedShaS)'" Text="OneOcrScriptIdentifierFile hashes to $(_ActualShaS), but models.json pins $(_PinnedShaS) for the script identifier. Nothing was packed." />
     <ItemGroup>
       <EmbeddedResource Include="$(OneOcrScriptIdentifierFile)" LogicalName="$(_PinnedAssetS)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDocumentOutline1" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDocumentOutline1File)' != ''">
+    <PropertyGroup>
+      <_ManifestTextO1>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextO1>
+      <_PinnedShaO1>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO1)', '"role"\s*:\s*"document-outline-1"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaO1>
+      <_PinnedAssetO1>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO1)', '"role"\s*:\s*"document-outline-1"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetO1>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDocumentOutline1File)')" Text="OneOcrDocumentOutline1File '$(OneOcrDocumentOutline1File)' does not exist." />
+    <Error Condition="'$(_PinnedShaO1)' == '' Or '$(_PinnedAssetO1)' == ''" Text="models.json has no pinned document model entry for this slot." />
+    <GetFileHash Files="$(OneOcrDocumentOutline1File)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_HashO1" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaO1>%(_HashO1.FileHash)</_ActualShaO1>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaO1.ToLowerInvariant())' != '$(_PinnedShaO1)'" Text="OneOcrDocumentOutline1File hashes to $(_ActualShaO1), but models.json pins $(_PinnedShaO1) for the document-outline-1. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDocumentOutline1File)" LogicalName="$(_PinnedAssetO1)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDocumentOutline2" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDocumentOutline2File)' != ''">
+    <PropertyGroup>
+      <_ManifestTextO2>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextO2>
+      <_PinnedShaO2>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO2)', '"role"\s*:\s*"document-outline-2"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaO2>
+      <_PinnedAssetO2>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO2)', '"role"\s*:\s*"document-outline-2"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetO2>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDocumentOutline2File)')" Text="OneOcrDocumentOutline2File '$(OneOcrDocumentOutline2File)' does not exist." />
+    <Error Condition="'$(_PinnedShaO2)' == '' Or '$(_PinnedAssetO2)' == ''" Text="models.json has no pinned document model entry for this slot." />
+    <GetFileHash Files="$(OneOcrDocumentOutline2File)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_HashO2" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaO2>%(_HashO2.FileHash)</_ActualShaO2>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaO2.ToLowerInvariant())' != '$(_PinnedShaO2)'" Text="OneOcrDocumentOutline2File hashes to $(_ActualShaO2), but models.json pins $(_PinnedShaO2) for the document-outline-2. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDocumentOutline2File)" LogicalName="$(_PinnedAssetO2)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDocumentOutline3" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDocumentOutline3File)' != ''">
+    <PropertyGroup>
+      <_ManifestTextO3>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextO3>
+      <_PinnedShaO3>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO3)', '"role"\s*:\s*"document-outline-3"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaO3>
+      <_PinnedAssetO3>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO3)', '"role"\s*:\s*"document-outline-3"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetO3>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDocumentOutline3File)')" Text="OneOcrDocumentOutline3File '$(OneOcrDocumentOutline3File)' does not exist." />
+    <Error Condition="'$(_PinnedShaO3)' == '' Or '$(_PinnedAssetO3)' == ''" Text="models.json has no pinned document model entry for this slot." />
+    <GetFileHash Files="$(OneOcrDocumentOutline3File)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_HashO3" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaO3>%(_HashO3.FileHash)</_ActualShaO3>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaO3.ToLowerInvariant())' != '$(_PinnedShaO3)'" Text="OneOcrDocumentOutline3File hashes to $(_ActualShaO3), but models.json pins $(_PinnedShaO3) for the document-outline-3. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDocumentOutline3File)" LogicalName="$(_PinnedAssetO3)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDocumentOutline4" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDocumentOutline4File)' != ''">
+    <PropertyGroup>
+      <_ManifestTextO4>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextO4>
+      <_PinnedShaO4>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO4)', '"role"\s*:\s*"document-outline-4"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaO4>
+      <_PinnedAssetO4>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextO4)', '"role"\s*:\s*"document-outline-4"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetO4>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDocumentOutline4File)')" Text="OneOcrDocumentOutline4File '$(OneOcrDocumentOutline4File)' does not exist." />
+    <Error Condition="'$(_PinnedShaO4)' == '' Or '$(_PinnedAssetO4)' == ''" Text="models.json has no pinned document model entry for this slot." />
+    <GetFileHash Files="$(OneOcrDocumentOutline4File)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_HashO4" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaO4>%(_HashO4.FileHash)</_ActualShaO4>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaO4.ToLowerInvariant())' != '$(_PinnedShaO4)'" Text="OneOcrDocumentOutline4File hashes to $(_ActualShaO4), but models.json pins $(_PinnedShaO4) for the document-outline-4. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDocumentOutline4File)" LogicalName="$(_PinnedAssetO4)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDocumentRanker" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDocumentRankerFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextK>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextK>
+      <_PinnedShaK>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextK)', '"role"\s*:\s*"document-ranker"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaK>
+      <_PinnedAssetK>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextK)', '"role"\s*:\s*"document-ranker"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetK>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDocumentRankerFile)')" Text="OneOcrDocumentRankerFile '$(OneOcrDocumentRankerFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaK)' == '' Or '$(_PinnedAssetK)' == ''" Text="models.json has no pinned document model entry for this slot." />
+    <GetFileHash Files="$(OneOcrDocumentRankerFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_HashK" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaK>%(_HashK.FileHash)</_ActualShaK>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaK.ToLowerInvariant())' != '$(_PinnedShaK)'" Text="OneOcrDocumentRankerFile hashes to $(_ActualShaK), but models.json pins $(_PinnedShaK) for the document-ranker. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDocumentRankerFile)" LogicalName="$(_PinnedAssetK)" />
     </ItemGroup>
   </Target>
 
