@@ -35,7 +35,7 @@
     <PackageTags>ocr;text-recognition;document;page-model;invoice;receipt;nativeaot;oneocr</PackageTags>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/recursive-ai-oss/oneocr-csharp</RepositoryUrl>
-    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <PackageProjectUrl>https://recursiveai.org/oneocr/</PackageProjectUrl>
   </PropertyGroup>
 
 </Project>
