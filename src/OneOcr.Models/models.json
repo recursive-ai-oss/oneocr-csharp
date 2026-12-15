@@ -79,11 +79,11 @@
     {
       "name": "docoutline-v1",
       "role": "document-outline-4",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "container": 1,
-      "bytes": 430978,
-      "sha256": "98b0d65db273efca32cf398328ddc3f2b1edeff619389e8c2b17058384cbb090",
-      "asset": "document-outline-0.1.0-g384.onm",
+      "bytes": 1980098,
+      "sha256": "a0d55f1e4bfe6a1e2cfc595f222fc99f10c091d5ab42f575fc3e5ee6e506c8ff",
+      "asset": "document-outline-0.2.0-planes.onm",
       "optional": true
     },
     {

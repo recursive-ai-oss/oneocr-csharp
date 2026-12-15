@@ -4,14 +4,28 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-12
+## [1.4.0] - 2026-12-15
 
-Documents lying in a photo: find a card or receipt in a larger picture, straighten it, and read templates on the straightened document. Page reading is unchanged and the ten weight files are the same as in 1.3.0. Additive; `Ocr` and `OcrRegions` read exactly as in 1.3.0.
+Documents lying in a photo: find a card, receipt or sheet in a larger picture, straighten it, and read templates on the straightened document. Page reading is unchanged: `Ocr` and `OcrRegions` read exactly as in 1.3.0, and with the optional outline files left out everything reads as in 1.3.0. Additive.
 
 ### Added
 
 - **Document outline and rectification.** `OcrDocuments.Find` / `image.FindDocument()` find the outline of a sheet or card (four corners and a confidence); `OcrDocuments.Quad` takes corners you know; `OcrDocuments.Rectify` / `image.RectifyDocument()` give the straightened picture with the sheet's shape recovered from the perspective (or a ratio you pass); `OcrEngine.OcrDocument` / `image.OcrDocument()` (with `Async`) read it and return every box and quad in pixels of the original image. Types: `OcrDocumentQuad`, `OcrRectifiedDocument`, `OcrDocumentResult`, `OcrDocumentFindOptions`.
+- **A ranked outline search with optional learned models.** The search proposes outlines from a classical edge finder, a finder for pale sheets and four outline networks (one of them reads extra contrast and edge-line planes), and a candidate ranker picks the best and gives its probability as the confidence. The networks and the ranker (about 4 MB together) are optional files of `RecursiveAI.OneOcr.Models`; without them, or with `UseBundledModels` false, the search is the classical one and its output is byte-identical to a build without this feature. The model container reads networks with extra input planes.
+- **`Strict` and `Permissive`.** `OcrDocumentFindOptions.Mode` (and `OcrOptions.DocumentFindMode` for template reads) picks how readily an outline is returned. `Strict`, the default, answers only when the best candidate is very likely the document; `Permissive` accepts lower probabilities, which finds more documents and also returns an outline for more pictures that hold none. `StrictRankerThreshold` and `PermissiveRankerThreshold` are the two fixed values, and `RankerThreshold` overrides them.
 - **`ReadTemplate` straightens first.** New `OcrOptions.Rectification` (`Auto` by default, `Off` to disable) and `OcrTemplateResult.Document`. With a confident outline that leaves a margin, the template is matched and read on the straightened document; the image is also read as it is, and the straightened read is kept only when it matches a template better (`OCR507` when the image as it is wins or no template matches the straightened one). Images without a confident outline read as in 1.3.0. New diagnostics `OCR506` (straightened), `OCR507` (outline found, no template matched), `OCR508` (no outline). See `docs/regions-and-templates.md`.
+
+### How well it finds documents
+
+On 464 documents and 199 pictures without one, all real photographs the models were never trained on (cards, receipts, letters and notes, museum and archive scans, on tables and plain backdrops), next to Apple's document detection run as a black box at its confidence 0.3. "Within 2%" is the share of documents whose worst corner is within 2% of the picture's diagonal; a miss counts as wrong. The two thresholds were fixed on three of the four photo sets, so the first rows are not independent of the data; the fourth set was not used for any choice.
+
+| | within 2% | median worst corner | false outlines on 199 pictures without a document |
+|---|---|---|---|
+| `Strict` (default) | 56.2% | 0.94% | 4 |
+| `Permissive` | 63.1% | 1.16% | 32 |
+| Apple document detection, confidence 0.3 | 60.1% | 1.33% | 23 |
+
+Where Apple's detection is ahead: on the set the thresholds were not fitted to (94 documents, 45 pictures without one) it finds 78.7% within 2% against 61.7% for `Permissive` and 50.0% for `Strict`; on museum and archive backdrops 75.0% against 69.6% (`Permissive`); on pale paper on pale surfaces 43.2% against 32.4%; and on blank sheets 37.5% against 25.0%. The search is ahead on corner precision (median error) and on false outlines in `Strict`. The check set contains no documents in plastic sleeves. A search takes about 90 ms per picture of a few megapixels at four threads on a desktop CPU, more for larger pictures.
 
 ## [1.3.0] - 2026-12-12
 

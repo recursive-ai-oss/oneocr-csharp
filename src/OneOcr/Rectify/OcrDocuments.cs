@@ -67,13 +67,17 @@ public sealed record OcrDocumentFindOptions
     public double? RankerThreshold { get; init; }
 
     /// <summary>
-    /// How readily a ranked search returns an outline: <see cref="OcrDocumentFindMode.Strict"/> (the default) uses the ranker file's own threshold, <see cref="OcrDocumentFindMode.Permissive"/> a lower, fixed one
-    /// (probability <see cref="PermissiveRankerThreshold"/>, never above the file's own). An explicit <see cref="RankerThreshold"/> wins over the mode. Ignored without a ranker.
+    /// How readily a ranked search returns an outline: <see cref="OcrDocumentFindMode.Strict"/> (the default) uses <see cref="StrictRankerThreshold"/> with the models that ship in the models package and the ranker
+    /// file's own threshold with a ranker you pass, <see cref="OcrDocumentFindMode.Permissive"/> a lower, fixed one (probability <see cref="PermissiveRankerThreshold"/>, never above the strict one).
+    /// An explicit <see cref="RankerThreshold"/> wins over the mode. Ignored without a ranker.
     /// </summary>
     public OcrDocumentFindMode Mode { get; init; } = OcrDocumentFindMode.Strict;
 
-    /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Permissive"/> for the ranker that ships with the models package. Fixed once on the pooled evaluation pictures and never re-picked.</summary>
-    public const double PermissiveRankerThreshold = 0.0408;
+    /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Strict"/> for the models and ranker that ship with the models package: the lowest probability that gave at most one false outline on the pooled evaluation pictures without a document.</summary>
+    public const double StrictRankerThreshold = 0.853;
+
+    /// <summary>The probability threshold of <see cref="OcrDocumentFindMode.Permissive"/> for the models and ranker that ship with the models package: the lowest probability that gave at most twelve false outlines on the same pictures.</summary>
+    public const double PermissiveRankerThreshold = 0.0313;
 
     /// <summary>
     /// Whether to use the outline models and ranker that ship with <c>RecursiveAI.OneOcr.Models</c> when <see cref="Model"/>, <see cref="ExtraModels"/> and <see cref="Ranker"/> are all unset. Default true. A build of the models
@@ -240,10 +244,12 @@ public static class OcrDocuments
         FoundOutline? found;
         double minConfidence = options.MinConfidence;
         OcrDocumentRanker? ranker = options.Ranker;
+        bool shipped = false;
         var engines = new List<OutlineEngine>();
         if (ranker is null && options.Model is null && options.ExtraModels is null && options.UseBundledModels && BundledDocumentModels.Get() is { } bundled)
         {
             ranker = bundled.Ranker;
+            shipped = true;
             engines.AddRange(bundled.Outlines.Select(m => m.Engine));
         }
         else
@@ -261,7 +267,7 @@ public static class OcrDocuments
 
         if (ranker is not null)
         {
-            found = OutlineSelection.FindRanked(image, width, height, engines, ranker.Engine, (float)(options.RankerThreshold ?? (options.Mode == OcrDocumentFindMode.Permissive ? Math.Min(ranker.Threshold, OcrDocumentFindOptions.PermissiveRankerThreshold) : ranker.Threshold)), cancellationToken);
+            found = OutlineSelection.FindRanked(image, width, height, engines, ranker.Engine, (float)(options.RankerThreshold ?? RankerThresholdFor(options.Mode, ranker, shipped)), cancellationToken);
             minConfidence = 0;
         }
         else
@@ -275,6 +281,13 @@ public static class OcrDocuments
         }
 
         return DocumentGeometry.Create(f.Corners, f.Confidence, width, height, options.AspectRatio, OcrLimits.Default, scaleToLimit: true, out _);
+    }
+
+    // The shipped models and ranker take the library's two operating points; a ranker the caller passes takes its own file's threshold (Strict) or the lower of that and the permissive point.
+    private static double RankerThresholdFor(OcrDocumentFindMode mode, OcrDocumentRanker ranker, bool shipped)
+    {
+        double strict = shipped ? OcrDocumentFindOptions.StrictRankerThreshold : ranker.Threshold;
+        return mode == OcrDocumentFindMode.Permissive ? Math.Min(strict, OcrDocumentFindOptions.PermissiveRankerThreshold) : strict;
     }
 
     /// <summary>Makes an outline from four corners the caller knows (for example from a preview the user tapped on).</summary>
