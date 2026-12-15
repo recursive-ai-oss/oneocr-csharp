@@ -87,6 +87,27 @@ A sheet of pale paper on a pale surface steps by only a few levels across its bo
 
 The three channels take the place of R, G and B in the edge, line and scoring steps unchanged; the quality and rank of these candidates refer to the re-expressed picture, so they are comparable to each other, not to those of the plain search. Only float and double arithmetic without fused multiply-add and a fixed summation order is used, so the candidates are identical on every platform and degree. The source is a candidate generator for the ranker (it adds candidates, never removes any); no public option selects it.
 
+## Input planes (input contract 1)
+
+A model may take planes beside the three colour channels. The plain model above is unchanged and is the default. A model that takes planes says so in its manifest: `input.planes` is a list of names, always starting with `"rgb"`, then `"pale"` and `"hough"` as wanted, in that order and without repeats; `input.channels` is the total (3, plus 6 for `pale`, plus 1 for `hough`), `input.contract` is `1`. A reader rejects any other list or a `channels` that disagrees. The stem convolution then has `9 x channels` taps (still in (ky, kx, channel) order, channel order as below, zero-padded to a multiple of 16), and its weight is `[stem, channels, 3, 3]`.
+
+All planes are computed on the picture as placed on the canvas (steps 1-3 of pre-processing, so after the resize, with the canvas size and margin of the model), are stored as 8-bit integers `q` in `[0, 255]`, and are laid out `[plane][canvas][canvas]` (the forward pass reads them channel-last). Training uses exactly these bytes (the bench command `rectify planes` writes them); there is no second implementation. Plane order:
+
+| plane | content | outside the placed picture |
+|---|---|---|
+| 0, 1, 2 | R, G, B of the placed picture | 128 |
+| 3, 4, 5 | pale pass 1: luma, red-minus-green, blue-opponent, smoothed and histogram-equalised | 128 |
+| 6, 7, 8 | pale pass 2: the same three channels, smoothed and locally contrast-normalised | 128 |
+| 9 (or 3 without `pale`) | Hough line map | 0 |
+
+The two pale passes are exactly the re-expressions of "Pale-sheet candidates" below, applied to the placed picture alone (its `w' x h'` pixels as the working picture with factor 1, so the equalisation histogram and the box filters never see the neutral surround, and the box filters repeat the picture's border pixels, not the canvas surround). Each result channel `v` (a float in 0..255) is stored as `q = clamp(round_half_even(v), 0, 255)`.
+
+**Hough line map.** On the same placed picture (as working picture, factor 1; pictures narrower or shorter than 3 pixels, or with fewer than 50 edge pixels, give an empty plane) the classical search's edge step and Hough accumulator run unchanged (`Edges.Compute`, `HoughLines`). The `n = min(16, topCount)` first lines of its list are drawn, `topCount` being the lines it keeps with at most 6 per direction, which come first and are sorted by votes, then angle, then offset. Line `k` with `votes_k` has weight `a_k = votes_k / votes_0`. Its equation is `x cos t + y sin t = rho` in picture pixel-centre coordinates measured from the picture centre. For canvas pixel `(u, v)` the distance is `d = | (u cos t + v sin t) + (0.5 - x0 - w'/2) cos t + (0.5 - y0 - h'/2) sin t - rho |` (double precision, evaluated in this order; `x0`, `y0` the placement, `cos t` and `sin t` the library's own series values, `Line.Cos`, `Line.Sin`). The line is drawn across the whole canvas, margin and surround included, as a tent of half-width 1.5 canvas pixels: `q_k = round_half_even(255 a_k (1 - d / 1.5))` where `d < 1.5`, and the plane holds the maximum over the lines (0 where no line reaches). So a line of full weight reaches 170 to 255 depending on where it falls between pixel centres, and fainter lines scale down.
+
+**Tensor values.** The forward pass takes, for planes 0 to 8, `(q / 255 - mean) / std` (the manifest's `mean` and `std`) and for the Hough plane `q / 255`. A model with planes has a placed-picture background of `q = 128` in its colour planes, not the exact 0.5 of the plain model; inside the picture the colour channels equal the plain model's.
+
+Arithmetic is float and double without fused multiply-add in the order stated, followed by one rounding to a whole level, so the bytes are identical on every kernel path, platform and degree (the image resize is the imaging library's single-threaded `PixelResizer`, bit-identical across paths). `rectify planes --set DIR --out DIR [--folder 1] [--canvas 320] [--margin 16] [--planes pale,hough]` writes `planes.u8`, `index.jsonl` (position, id, size, placement, truth corners in picture pixels, SHA-256 of each picture's block) and `planes.json`.
+
 ## Tolerances
 
 Per-layer PyTorch parity as for the detector (`numerics.md`): the C# fp32 error against a float64 reference stays within 2x PyTorch's own fp32 error plus an absolute floor of `8e-6` (and a relative term of `1e-5`). On the exported model (candidate b, all four kernel paths, identical bits) the largest difference from PyTorch is between 1.06 and 1.84 times PyTorch's own recorded fp32 error for every layer except `present` (5.7e-6 against a 1.0e-6 recorded error: a single logit, inside the allowance). Corner extraction is deterministic code, tested bit-equal across paths and degrees, and against the reference implementation on the exported maps.

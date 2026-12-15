@@ -41,24 +41,9 @@ internal sealed class OutlineEngine
     /// <summary>As <see cref="Canvas(Image, int, int, out Placement, CancellationToken)"/> for the part of the picture inside <paramref name="area"/>.</summary>
     public float[] Canvas(Image image, ImageRect area, out Placement placement, CancellationToken cancellationToken)
     {
-        int width = area.Width, height = area.Height;
         OutlineModel m = Model;
         int canvas = m.Canvas;
-        int side = canvas - (2 * m.Margin);
-        // Average a large picture down by a whole factor first, in strips, so a camera photo never exists whole as a second copy.
-        int factor = Math.Max(1, Math.Max(width, height) / (2 * side));
-        int rw = Math.Max(1, width / factor), rh = Math.Max(1, height / factor);
-        Rgb24[] reduced = Reduce(image, area, factor, rw, rh, cancellationToken);
-        placement = Place(width, height, canvas, m.Margin, rw, rh, factor);
-        Rgb24[] scaled = reduced;
-        if (placement.ScaledWidth != rw || placement.ScaledHeight != rh)
-        {
-            scaled = new Rgb24[checked(placement.ScaledWidth * placement.ScaledHeight)];
-            var resizer = new PixelResizer(maxDegree: 1);
-            // Gamma-space resampling with the automatic filter, as the detector's own resizes.
-            resizer.Resize<Rgb24>(reduced, rw, rh, scaled, placement.ScaledWidth, placement.ScaledHeight, ResamplingFilter.Auto, linear: false, cancellationToken: cancellationToken);
-        }
-
+        Rgb24[] scaled = Scale(image, area, canvas, m.Margin, out placement, cancellationToken);
         var input = new float[checked(canvas * canvas * 3)];
         float background = (0.5f - m.Mean) / m.Std;
         Array.Fill(input, background);
@@ -76,6 +61,39 @@ internal sealed class OutlineEngine
         }
 
         return input;
+    }
+
+    /// <summary>
+    /// The picture inside <paramref name="area"/> scaled to its placed size on a canvas with the given margin (see <c>document-outline-v1.md</c>, pre-processing),
+    /// row-major, with where it lies.
+    /// </summary>
+    public static Rgb24[] Scale(Image image, ImageRect area, int canvas, int margin, out Placement placement, CancellationToken cancellationToken)
+    {
+        int width = area.Width, height = area.Height;
+        int side = canvas - (2 * margin);
+        int factor = Math.Max(1, Math.Max(width, height) / (2 * side));
+        int rw = Math.Max(1, width / factor), rh = Math.Max(1, height / factor);
+        Rgb24[] reduced = Reduce(image, area, factor, rw, rh, cancellationToken);
+        placement = Place(width, height, canvas, margin, rw, rh, factor);
+        Rgb24[] scaled = reduced;
+        if (placement.ScaledWidth != rw || placement.ScaledHeight != rh)
+        {
+            scaled = new Rgb24[checked(placement.ScaledWidth * placement.ScaledHeight)];
+            var resizer = new PixelResizer(maxDegree: 1);
+            // Gamma-space resampling with the automatic filter, as the detector's own resizes.
+            resizer.Resize<Rgb24>(reduced, rw, rh, scaled, placement.ScaledWidth, placement.ScaledHeight, ResamplingFilter.Auto, linear: false, cancellationToken: cancellationToken);
+        }
+
+        return scaled;
+    }
+
+    /// <summary>
+    /// The 8-bit input planes of a model that takes more than colour (see <c>document-outline-v1.md</c>, "Input planes"), <c>[plane][canvas][canvas]</c>.
+    /// </summary>
+    public static byte[] Planes(Image image, ImageRect area, int canvas, int margin, bool pale, bool hough, out Placement placement, CancellationToken cancellationToken)
+    {
+        Rgb24[] scaled = Scale(image, area, canvas, margin, out placement, cancellationToken);
+        return DocumentOutlineFinder.BuildPlanes(scaled, placement.ScaledWidth, placement.ScaledHeight, canvas, placement.X0, placement.Y0, pale, hough);
     }
 
     private static Rgb24[] Reduce(Image image, ImageRect area, int factor, int rw, int rh, CancellationToken cancellationToken)

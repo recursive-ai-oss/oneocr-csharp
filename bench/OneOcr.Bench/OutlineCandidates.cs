@@ -36,7 +36,7 @@ internal static class OutlineCandidates
     // --pale N adds the pale-sheet search (source "pale"): at most N candidates from each of its two passes.
     private static int PaleCount;
 
-    private sealed record Pic(string Id, Image Image, int Width, int Height, double[]? Truth, string Source, string Kind);
+    internal sealed record Pic(string Id, Image Image, int Width, int Height, double[]? Truth, string Source, string Kind);
 
     public static int Run(Dictionary<string, string> o)
     {
@@ -294,7 +294,7 @@ internal static class OutlineCandidates
         return area >= 0 ? p : [p[6], p[7], p[4], p[5], p[2], p[3], p[0], p[1]];
     }
 
-    private static IEnumerable<Pic> FolderPics(string dir)
+    internal static IEnumerable<Pic> FolderPics(string dir)
     {
         using JsonDocument index = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "index.json")));
         foreach (JsonElement e in index.RootElement.EnumerateArray())
@@ -311,7 +311,7 @@ internal static class OutlineCandidates
         }
     }
 
-    private static IEnumerable<Pic> NpyPics(string dir, int stride, int limit)
+    internal static IEnumerable<Pic> NpyPics(string dir, int stride, int limit)
     {
         string[] meta = File.ReadAllLines(Path.Combine(dir, "meta.jsonl"));
         (long imagesOffset, int[] imagesShape) = NpyHeader(Path.Combine(dir, "images.npy"));
