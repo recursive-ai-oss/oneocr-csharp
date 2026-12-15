@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [1.4.0] - 2026-12-15
 
-Documents lying in a photo: find a card, receipt or sheet in a larger picture, straighten it, and read templates on the straightened document. Page reading is unchanged: `Ocr` and `OcrRegions` read exactly as in 1.3.0, and with the optional outline files left out everything reads as in 1.3.0. Additive.
+Documents lying in a photo: find a card, receipt or sheet in a larger picture, straighten it, and read templates on the straightened document. Two table-reading fixes change some page output (see Fixed); otherwise `Ocr` and `OcrRegions` read as in 1.3.0, and with the optional outline files left out the document search is the classical one of 1.3.0. Additive API.
 
 ### Added
 
@@ -25,7 +25,12 @@ On 464 documents and 199 pictures without one, all real photographs the models w
 | `Permissive` | 63.1% | 1.16% | 32 |
 | Apple document detection, confidence 0.3 | 60.1% | 1.33% | 23 |
 
-Where Apple's detection is ahead: on the set the thresholds were not fitted to (94 documents, 45 pictures without one) it finds 78.7% within 2% against 61.7% for `Permissive` and 50.0% for `Strict`; on museum and archive backdrops 75.0% against 69.6% (`Permissive`); on pale paper on pale surfaces 43.2% against 32.4%; and on blank sheets 37.5% against 25.0%. The search is ahead on corner precision (median error) and on false outlines in `Strict`. The check set contains no documents in plastic sleeves. A search takes about 90 ms per picture at four threads (230 ms at one), and about 280 ms (1 s at one thread) for larger pictures, on a 32-thread desktop CPU; the result is identical at every thread count and on every instruction path.
+Where Apple's detection is ahead (within 2%, Apple / `Permissive` / `Strict`): on the set the thresholds were not fitted to (94 documents, 45 pictures without one) 78.7% / 61.7% / 50.0%; on documents on museum and archive backdrops (56 documents, all in that set) 75.0% / 69.6% / 57.1%; on pale paper on pale surfaces (74 documents) 43.2% / 32.4% / 25.7%; and on blank sheets (8 documents) 37.5% / 25.0% / 12.5%. The search is ahead on corner precision (median error) and on false outlines in `Strict`. The check set contains no documents in plastic sleeves. A search takes about 90 ms per picture at four threads (230 ms at one), and about 280 ms (1 s at one thread) for larger pictures, on a 32-thread desktop CPU; the result is identical at every thread count and on every instruction path.
+
+### Fixed
+
+- **Table bands read line by line when their cells cannot be told apart.** A band whose rules and text give conflicting cell columns is now read line by line instead of cell by cell, which kept rows of some statements and invoices out of order.
+- **A dotted rule between table rows is not a dot leader.** A run of dots counts as a leader only when the line has text on its row (`docs/spec/oneocr-page-v1.md`, "Text on the row"); dotted separators between rows are read as borders and no longer turn into words.
 
 ## [1.3.0] - 2026-12-12
 
