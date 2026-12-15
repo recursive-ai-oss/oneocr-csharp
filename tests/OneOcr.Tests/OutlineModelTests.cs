@@ -18,7 +18,7 @@ public class OutlineModelTests
     private static string Config(int canvas = Canvas, int margin = 4, int stem = 16, int fpn = 64, int head = 48, string? post = null) =>
         $"{{\"canvas\":{canvas},\"margin\":{margin},\"stem\":{stem},\"widths\":[{string.Join(',', Widths)}],\"depths\":[{string.Join(',', Depths)}],\"fpn\":{fpn},\"head\":{head}{(post is null ? "" : ",\"postprocess\":" + post)}}}";
 
-    private static List<TestTensor> Tensors(int seed, int stem = 16, int fpn = 64, int head = 48)
+    private static List<TestTensor> Tensors(int seed, int stem = 16, int fpn = 64, int head = 48, int inChannels = 3)
     {
         var rng = new Random(seed);
         var list = new List<TestTensor>();
@@ -48,7 +48,7 @@ public class OutlineModelTests
             Add($"{path}.bias", 0.2, 0, cout);
         }
 
-        Add("stem.weight", Math.Sqrt(6.0 / 27), 0, stem, 3, 3, 3);
+        Add("stem.weight", Math.Sqrt(6.0 / (9 * inChannels)), 0, stem, inChannels, 3, 3);
         Add("stem.bias", 0.2, 0.05, stem);
         int cin = stem;
         for (int i = 0; i < 4; i++)
@@ -76,9 +76,9 @@ public class OutlineModelTests
         return list;
     }
 
-    private static byte[] Container(int seed, string? config = null, IReadOnlyList<TestTensor>? tensors = null, int channels = 3, int height = Canvas) =>
+    private static byte[] Container(int seed, string? config = null, IReadOnlyList<TestTensor>? tensors = null, int channels = 3, int height = Canvas, string[]? planes = null) =>
         TestContainerWriter.Write(
-            ModelContainer.DocOutlineArchitecture, height, [], config ?? Config(), tensors ?? Tensors(seed), calibrationJson: "{\"raw\":\"word-mean-max-run\",\"scripts\":{}}", channels: channels);
+            ModelContainer.DocOutlineArchitecture, height, [], config ?? Config(), tensors ?? Tensors(seed, inChannels: channels), calibrationJson: "{\"raw\":\"word-mean-max-run\",\"scripts\":{}}", channels: channels, planes: planes);
 
     private static float[] Picture(int canvas, int seed)
     {
@@ -111,6 +111,53 @@ public class OutlineModelTests
                 Assert.Fail($"{what}: element {i} differs: {a[i]:R} vs {b[i]:R}");
             }
         }
+    }
+
+    private static readonly string[] AllPlanes = ["rgb", "pale", "hough"];
+
+    [Fact]
+    public void AModelWithPlanesGivesTheSameBitsOnEveryPathAndDegree()
+    {
+        var model = OutlineModel.FromContainer(ModelContainer.Parse(Container(3, channels: 10, planes: AllPlanes)), OcrLimits.Default);
+        Assert.Equal(10, model.Channels);
+        Assert.Equal(96, model.Taps);
+        Assert.True(model.PalePlanes && model.HoughPlane);
+        var rng = new Random(5);
+        var bytes = new byte[10 * Canvas * Canvas];
+        rng.NextBytes(bytes);
+        float[] input = OutlineEngine.PlaneTensor(bytes, model);
+        OutlineMaps reference = Run(model, KernelPath.Scalar, 1, input);
+        foreach (KernelPath path in Dispatch.Available())
+        {
+            foreach (int degree in new[] { 1, 3 })
+            {
+                OutlineMaps m = Run(model, path, degree, input);
+                AssertBitEqual(reference.Seg, m.Seg, $"seg {path} d{degree}");
+                AssertBitEqual(reference.Corner, m.Corner, $"corner {path} d{degree}");
+                AssertBitEqual(reference.Offset, m.Offset, $"offset {path} d{degree}");
+                Assert.Equal(BitConverter.SingleToInt32Bits(reference.Present), BitConverter.SingleToInt32Bits(m.Present));
+            }
+        }
+    }
+
+    [Fact]
+    public void APlaneModelTakesPaleOrHoughAloneAndRejectsAnythingElse()
+    {
+        var pale = OutlineModel.FromContainer(ModelContainer.Parse(Container(4, channels: 9, planes: ["rgb", "pale"])), OcrLimits.Default);
+        Assert.Equal(9, pale.Channels);
+        Assert.Equal(96, pale.Taps);
+        var hough = OutlineModel.FromContainer(ModelContainer.Parse(Container(4, channels: 4, planes: ["rgb", "hough"])), OcrLimits.Default);
+        Assert.Equal(48, hough.Taps);
+        Assert.True(hough.HoughPlane && !hough.PalePlanes);
+        foreach ((string[] list, int channels) in new (string[], int)[] { (["pale"], 6), (["rgb", "hough", "pale"], 10), (["rgb", "pale", "pale"], 15), (["rgb", "pale"], 10), (["rgb"], 4) })
+        {
+            byte[] file = Container(4, channels: channels, planes: list);
+            Assert.Throws<OcrModelException>(() => OutlineModel.FromContainer(ModelContainer.Parse(file), OcrLimits.Default));
+        }
+
+        // Channels beyond colour without a planes list is not the plain model.
+        byte[] bare = Container(4, channels: 10);
+        Assert.Throws<OcrModelException>(() => OutlineModel.FromContainer(ModelContainer.Parse(bare), OcrLimits.Default));
     }
 
     [Fact]

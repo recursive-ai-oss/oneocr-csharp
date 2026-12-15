@@ -39,6 +39,12 @@ internal sealed class InputDto
     public float? Std { get; init; }
     public bool? Invert { get; init; }
 
+    /// <summary>The input planes of an outline model ("rgb", then optionally "pale" and "hough").</summary>
+    public List<string>? Planes { get; init; }
+
+    /// <summary>Version of the input-plane contract.</summary>
+    public int? Contract { get; init; }
+
     public string? Kind { get; init; }
 
     [JsonPropertyName("max_words")]

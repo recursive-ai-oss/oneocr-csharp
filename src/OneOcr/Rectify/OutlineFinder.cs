@@ -44,6 +44,11 @@ internal sealed class OutlineEngine
         OutlineModel m = Model;
         int canvas = m.Canvas;
         Rgb24[] scaled = Scale(image, area, canvas, m.Margin, out placement, cancellationToken);
+        if (m.Channels != 3)
+        {
+            return PlaneTensor(DocumentOutlineFinder.BuildPlanes(scaled, placement.ScaledWidth, placement.ScaledHeight, canvas, placement.X0, placement.Y0, m.PalePlanes, m.HoughPlane), m);
+        }
+
         var input = new float[checked(canvas * canvas * 3)];
         float background = (0.5f - m.Mean) / m.Std;
         Array.Fill(input, background);
@@ -94,6 +99,28 @@ internal sealed class OutlineEngine
     {
         Rgb24[] scaled = Scale(image, area, canvas, margin, out placement, cancellationToken);
         return DocumentOutlineFinder.BuildPlanes(scaled, placement.ScaledWidth, placement.ScaledHeight, canvas, placement.X0, placement.Y0, pale, hough);
+    }
+
+    /// <summary>
+    /// The network input of a model with planes from its 8-bit planes: <c>[canvas][canvas][channels]</c>, colour and pale planes as
+    /// <c>(q / 255 - mean) / std</c>, the line plane as <c>q / 255</c> (<c>document-outline-v1.md</c>, "Input planes").
+    /// </summary>
+    internal static float[] PlaneTensor(byte[] planes, OutlineModel m)
+    {
+        int area = m.Canvas * m.Canvas, channels = m.Channels;
+        var input = new float[checked(area * channels)];
+        int normalised = channels - (m.HoughPlane ? 1 : 0);
+        for (int c = 0; c < channels; c++)
+        {
+            bool line = c >= normalised;
+            for (int i = 0; i < area; i++)
+            {
+                float v = planes[(c * area) + i] / 255f;
+                input[(i * channels) + c] = line ? v : (v - m.Mean) / m.Std;
+            }
+        }
+
+        return input;
     }
 
     private static Rgb24[] Reduce(Image image, ImageRect area, int factor, int rw, int rh, CancellationToken cancellationToken)

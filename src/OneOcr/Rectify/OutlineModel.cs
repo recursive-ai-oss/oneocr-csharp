@@ -17,7 +17,7 @@ internal readonly record struct OutlineThresholds(double Seg, double Corner, dou
 /// </summary>
 internal sealed class OutlineModel
 {
-    /// <summary>Taps of the first convolution (3 x 3 x 3 colour channels) rounded up to the multiple of 16 the GEMM wants.</summary>
+    /// <summary>Taps of the first convolution of the plain colour model (3 x 3 x 3) rounded up to the multiple of 16 the GEMM wants.</summary>
     internal const int StemTaps = 32;
 
     /// <summary>The name of the confidence curve in the container's calibration (a private-use script code).</summary>
@@ -28,6 +28,18 @@ internal sealed class OutlineModel
     public required float Mean { get; init; }
     public required float Std { get; init; }
     public required int StemChannels { get; init; }
+
+    /// <summary>Input channels: 3 for colour alone, more when the model takes planes (<c>document-outline-v1.md</c>, "Input planes").</summary>
+    public int Channels { get; init; } = 3;
+
+    /// <summary>The model takes the pale-pass planes.</summary>
+    public bool PalePlanes { get; init; }
+
+    /// <summary>The model takes the Hough line plane.</summary>
+    public bool HoughPlane { get; init; }
+
+    /// <summary>Taps of this model's first convolution, 9 per input channel, padded to a multiple of 16.</summary>
+    public int Taps => (((9 * Channels) + 15) / 16) * 16;
 
     /// <summary>The first convolution as a matrix product over the 27 taps in (ky, kx, channel) order, padded to 32.</summary>
     public required PointwiseConv Stem { get; init; }
@@ -74,10 +86,7 @@ internal sealed class OutlineModel
             throw new OcrModelException("config.widths and config.depths must each have four entries.");
         }
 
-        if (container.Input.Channels != 3)
-        {
-            throw new OcrModelException("An outline model reads colour: input.channels must be 3.");
-        }
+        (int channels, bool pale, bool hough) = ReadPlanes(container);
 
         if (config.Canvas < 64 || config.Canvas % 32 != 0 || container.Input.Height != config.Canvas)
         {
@@ -116,9 +125,10 @@ internal sealed class OutlineModel
 
         // The widest buffer is the first convolution's input matrix: (canvas / 2)^2 positions of 32 taps.
         long half = config.Canvas / 2;
-        if (half * half * StemTaps > limits.MaxActivationElements || half * half * Math.Max(DetectKernels.Padded(config.Stem), DetectKernels.Padded(config.Widths[0])) > limits.MaxActivationElements)
+        int taps = (((9 * channels) + 15) / 16) * 16;
+        if (half * half * taps > limits.MaxActivationElements || half * half * Math.Max(DetectKernels.Padded(config.Stem), DetectKernels.Padded(config.Widths[0])) > limits.MaxActivationElements)
         {
-            throw new OcrLimitException(nameof(OcrLimits.MaxActivationElements), limits.MaxActivationElements, half * half * StemTaps);
+            throw new OcrLimitException(nameof(OcrLimits.MaxActivationElements), limits.MaxActivationElements, half * half * taps);
         }
 
         OutlineThresholds post = OutlineThresholds.Default;
@@ -129,19 +139,19 @@ internal sealed class OutlineModel
                 Probability(pp.PresentThreshold ?? post.Present, "present_threshold"), Probability(pp.MinArea ?? post.MinArea, "min_area"), Probability(pp.Gate ?? post.Gate, "gate"));
         }
 
-        // First convolution: weights [stem][3][3][3] (out, in, ky, kx) become rows of 32 taps in (ky, kx, channel) order.
+        // First convolution: weights [stem][channels][3][3] (out, in, ky, kx) become rows of 9 x channels taps, padded to a multiple of 16, in (ky, kx, channel) order.
         int stem = config.Stem;
-        float[] raw = DbNetModel.ReadChecked(container, "stem.weight", stem, 3, 3, 3);
-        var stemWeights = new float[checked(stem * StemTaps)];
+        float[] raw = DbNetModel.ReadChecked(container, "stem.weight", stem, channels, 3, 3);
+        var stemWeights = new float[checked(stem * taps)];
         for (int o = 0; o < stem; o++)
         {
             for (int ky = 0; ky < 3; ky++)
             {
                 for (int kx = 0; kx < 3; kx++)
                 {
-                    for (int c = 0; c < 3; c++)
+                    for (int c = 0; c < channels; c++)
                     {
-                        stemWeights[(o * StemTaps) + (((ky * 3) + kx) * 3) + c] = raw[(((((o * 3) + c) * 3) + ky) * 3) + kx];
+                        stemWeights[(o * taps) + (((ky * 3) + kx) * channels) + c] = raw[(((((o * channels) + c) * 3) + ky) * 3) + kx];
                     }
                 }
             }
@@ -180,7 +190,10 @@ internal sealed class OutlineModel
             Mean = container.Input.Mean,
             Std = container.Input.Std,
             StemChannels = stem,
-            Stem = new PointwiseConv { In = StemTaps, Out = stem, Weights = stemWeights, Bias = DbNetModel.ReadChecked(container, "stem.bias", stem) },
+            Channels = channels,
+            PalePlanes = pale,
+            HoughPlane = hough,
+            Stem = new PointwiseConv { In = taps, Out = stem, Weights = stemWeights, Bias = DbNetModel.ReadChecked(container, "stem.bias", stem) },
             Stages = stages,
             Lateral = lateral,
             Smooth8 = DbNetModel.ReadBlock(container, "smooth8", config.Fpn, config.Fpn),
@@ -194,6 +207,54 @@ internal sealed class OutlineModel
             Thresholds = post,
             Calibration = curve,
         };
+    }
+
+    // The plain colour model has no planes list and three channels. A model with planes names them ("rgb", then "pale", then "hough", each at most once),
+    // states contract 1, and its channel count agrees with the list.
+    private static (int Channels, bool Pale, bool Hough) ReadPlanes(ModelContainer container)
+    {
+        IReadOnlyList<string>? planes = container.InputPlanes;
+        if (planes is null)
+        {
+            return container.Input.Channels == 3 && container.InputContract is null
+                ? (3, false, false)
+                : throw new OcrModelException("An outline model without input.planes reads colour: input.channels must be 3.");
+        }
+
+        if (container.InputContract != 1)
+        {
+            throw new OcrModelException("input.contract must be 1 when input.planes is given.");
+        }
+
+        bool pale = false, hough = false;
+        if (planes.Count is < 1 or > 3 || planes[0] != "rgb")
+        {
+            throw new OcrModelException("input.planes must start with 'rgb', followed by 'pale' and 'hough' as wanted.");
+        }
+
+        for (int i = 1; i < planes.Count; i++)
+        {
+            if (planes[i] == "pale" && i == 1)
+            {
+                pale = true;
+            }
+            else if (planes[i] == "hough" && i == planes.Count - 1)
+            {
+                hough = true;
+            }
+            else
+            {
+                throw new OcrModelException("input.planes lists 'rgb', then 'pale', then 'hough', each at most once.");
+            }
+        }
+
+        int channels = DocumentOutlineFinder.PlaneCount(pale, hough);
+        if (container.Input.Channels != channels)
+        {
+            throw new OcrModelException($"input.channels is {container.Input.Channels}; input.planes needs {channels}.");
+        }
+
+        return (channels, pale, hough);
     }
 
     private static double Probability(double v, string name) =>

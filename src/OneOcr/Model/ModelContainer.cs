@@ -68,6 +68,8 @@ public sealed class ModelContainer
         WordInput = manifest.Architecture == DocExtractArchitecture
             ? new WordModelInput(manifest.Input.MaxWords ?? 0, manifest.Input.MaxChars ?? 0, manifest.Input.Bins ?? 0, manifest.Input.Features ?? 0)
             : null;
+        InputPlanes = manifest.Input.Planes is null ? null : [.. manifest.Input.Planes];
+        InputContract = manifest.Input.Contract;
         Charset = manifest.Charset;
         Tensors = tensors;
         ConfigElement = manifest.Config;
@@ -95,6 +97,12 @@ public sealed class ModelContainer
 
     /// <summary>Input preprocessing parameters.</summary>
     public ModelInput Input { get; }
+
+    /// <summary>The input planes an outline model declares (<c>input.planes</c>), or null for the plain colour model.</summary>
+    internal IReadOnlyList<string>? InputPlanes { get; }
+
+    /// <summary>The version of the input-plane contract (<c>input.contract</c>), or null.</summary>
+    internal int? InputContract { get; }
 
     /// <summary>Featurization limits of a word-based model (<c>docextract-v0</c>); null for models that read pixels.</summary>
     internal WordModelInput? WordInput { get; }

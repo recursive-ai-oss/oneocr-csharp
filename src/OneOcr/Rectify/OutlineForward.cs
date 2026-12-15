@@ -29,27 +29,28 @@ internal sealed class OutlineMaps
 /// </summary>
 internal static class OutlineForward
 {
-    /// <summary>Runs the network on a normalized canvas, <c>[canvas][canvas][3]</c> (rows, columns, R G B).</summary>
+    /// <summary>Runs the network on a normalized canvas, <c>[canvas][canvas][channels]</c> (rows, columns, channels in plane order).</summary>
     public static OutlineMaps Run(
         OutlineModel model, KernelPath path, int degree, BufferPool<float> pool, float[] input, OcrLimits limits,
         ForwardTrace? trace, CancellationToken cancellationToken, int canvas = 0)
     {
         // A canvas other than the model's own is for tests: the network is fully convolutional.
         int s = canvas > 0 ? canvas : model.Canvas, h2 = s / 2, w2 = s / 2;
-        if (input.Length < (long)s * s * 3)
+        int channels = model.Channels, taps = model.Taps;
+        if (input.Length < (long)s * s * channels)
         {
             throw new ArgumentException("The input is smaller than the canvas needs.", nameof(input));
         }
 
-        DbNetForward.CheckElements(limits, (long)h2 * w2 * OutlineModel.StemTaps);
+        DbNetForward.CheckElements(limits, (long)h2 * w2 * taps);
         var arena = new Arena(pool);
         try
         {
             int stemP = model.Stem.OutPadded;
             DbNetForward.CheckElements(limits, (long)h2 * w2 * stemP);
-            float[] cols = arena.Take((long)h2 * w2 * OutlineModel.StemTaps, clear: true);
+            float[] cols = arena.Take((long)h2 * w2 * taps, clear: true);
             int rowsPerTask = Math.Max(1, 4096 / w2);
-            DbNetForward.Rows(h2, rowsPerTask, degree, (y0, y1) => Im2Col(input, s, y0, y1, cols), cancellationToken);
+            DbNetForward.Rows(h2, rowsPerTask, degree, (y0, y1) => Im2Col(input, s, channels, taps, y0, y1, cols), cancellationToken);
             float[] stem = arena.Take((long)h2 * w2 * stemP, clear: true);
             DbNetForward.PointwiseInto(model.Stem, path, degree, cols, h2 * w2, relu: true, stem, stemP, cancellationToken);
             arena.Give(cols);
@@ -131,14 +132,14 @@ internal static class OutlineForward
 
     // Output rows [y0, y1) of the first convolution's input matrix: 3 x 3 taps over the three colour channels, stride 2, zero padding 1.
     // Zero padding is a zero activation; a tap past the canvas edge stays 0 from the cleared buffer.
-    private static void Im2Col(float[] input, int s, int y0, int y1, float[] cols)
+    private static void Im2Col(float[] input, int s, int channels, int taps, int y0, int y1, float[] cols)
     {
         int w2 = s / 2;
         for (int oy = y0; oy < y1; oy++)
         {
             for (int ox = 0; ox < w2; ox++)
             {
-                int row = ((oy * w2) + ox) * OutlineModel.StemTaps;
+                int row = ((oy * w2) + ox) * taps;
                 for (int ky = 0; ky < 3; ky++)
                 {
                     int iy = (oy * 2) - 1 + ky;
@@ -155,11 +156,12 @@ internal static class OutlineForward
                             continue;
                         }
 
-                        int src = ((iy * s) + ix) * 3;
-                        int dst = row + (((ky * 3) + kx) * 3);
-                        cols[dst] = input[src];
-                        cols[dst + 1] = input[src + 1];
-                        cols[dst + 2] = input[src + 2];
+                        int src = ((iy * s) + ix) * channels;
+                        int dst = row + (((ky * 3) + kx) * channels);
+                        for (int c = 0; c < channels; c++)
+                        {
+                            cols[dst + c] = input[src + c];
+                        }
                     }
                 }
             }
