@@ -27,10 +27,9 @@ import torch.nn.functional as F
 from PIL import Image
 
 from export.container import read_container, write_container
-from models.outline import DEFAULT
+from models.outline import DEFAULT, DocOutline, count_macs, count_params, extract
 from models.outline import POST as POSTPROCESS
-from models.outline import DocOutline, count_macs, count_params, extract
-from train.outline import scaled_wh
+from train.outline import canvas_of_dump, load_dump, normalize, plane_channels, scaled_wh
 
 INPUT = {"height": 320, "channels": 3, "mean": 0.5, "std": 0.5, "invert": False}
 
@@ -220,6 +219,24 @@ def fixtures(a) -> None:
             ent["outputs"].append({"name": k, **write_f32(out, f"pic{i}.{k}.f32", o[k][0].numpy())})
         ent["extraction"] = None if r is None else {"quad_canvas_px": r["quad"].tolist(), "confidence": r["confidence"], "supported": r["supported"]}
         pics.append(ent)
+    if cfg.get("planes"):  # plane models: inputs are the library dumper's canvas planes of two positive pictures and one without a document
+        dump = load_dump(a.val)
+        sel = plane_channels(cfg["planes"])
+        whs = np.array([m["size"] for m in meta], dtype=np.int64)
+        pos = [i for i, m in enumerate(meta) if m["presence"]][:: max(1, len(meta) // 40)][:2]
+        for i in pos:
+            dd = torch.from_numpy(np.array(dump[i : i + 1]))
+            xc, org = canvas_of_dump(dd, whs[i : i + 1], cfg["canvas"], sel)
+            o = ref32.forward(normalize(xc))
+            r = extract(o["seg"][0, 0].numpy(), o["corner"][0, 0].numpy(), o["offset"][0].numpy(), float(o["present"][0, 0]), cfg, cfg.get("postprocess"))
+            (out / "data").mkdir(exist_ok=True)
+            raw = np.ascontiguousarray(dump[i])  # [10, C, C] uint8; split in two files to stay under 1 MB each
+            for part, sl in (("a", slice(0, 5)), ("b", slice(5, 10))):
+                (out / "data" / f"pic{i}.planes_{part}.u8").write_bytes(raw[sl].tobytes())
+            ent = {"id": i, "planes_u8": [f"data/pic{i}.planes_a.u8", f"data/pic{i}.planes_b.u8"], "planes_shape": [10, cfg["canvas"], cfg["canvas"]], "used_channels": sel,
+                   "outputs": [{"name": k, **write_f32(out, f"pic{i}.{k}.f32", o[k][0].numpy())} for k in ("seg", "corner", "offset", "present")]}  # fmt: skip
+            ent["extraction"] = None if r is None else {"quad_canvas_px": r["quad"].tolist(), "confidence": r["confidence"], "supported": r["supported"]}
+            pics.append(ent)
     doc = {"architecture": "docoutline-v1", "model": "model.onm", "model_sha256": hashlib.sha256(Path(a.model).read_bytes()).hexdigest(),
            "dtype": "float32 little-endian, row-major, CHW", "small_canvas": small, "fp32_vs_fp64_floor_max_abs": floor,
            "layers": layers, "pictures": pics}  # fmt: skip
