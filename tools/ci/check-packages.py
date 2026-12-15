@@ -20,6 +20,7 @@ from xml.etree import ElementTree
 
 PREFIX = "RecursiveAI."
 REPO = "https://github.com/recursive-ai-oss/oneocr-csharp"
+PROJECT_URL = "https://recursiveai.org/oneocr/"
 FAMILIES = ["Cjk", "Arabic", "Hebrew", "Indic"]
 NAMES = ["OneOcr", "OneOcr.Llm", "OneOcr.Training", "OneOcr.Pdf", "OneOcr.Models", "OneOcr.Models.Documents", "OneOcr.Tool"] + ["OneOcr.Models." + f for f in FAMILIES]
 WEIGHTS = {"OneOcr.Models": "src/OneOcr.Models/models.json", "OneOcr.Models.Documents": "src/OneOcr.Models.Documents/models.json"}
@@ -98,7 +99,7 @@ def check(path: Path, short: str, version: str, repo_root: Path):
             fail(name, f"repository url is '{repo.get('url') if repo is not None else None}'")
         elif not repo.get("commit") and "--no-commit-check" not in sys.argv:
             fail(name, "repository commit missing")
-        if not text("projectUrl").startswith(REPO):
+        if text("projectUrl") not in (PROJECT_URL, REPO) and not text("projectUrl").startswith(REPO + "/"):
             fail(name, "projectUrl")
         if text("readme") != "README.md":
             fail(name, "readme not declared")
