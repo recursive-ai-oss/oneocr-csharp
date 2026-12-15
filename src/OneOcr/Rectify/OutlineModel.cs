@@ -58,7 +58,7 @@ internal sealed class OutlineModel
 
     public float[]? PresentHiddenBias { get; init; }
 
-    /// <summary>Hidden width of the presence MLP (0 for the linear head).</summary>
+    /// <summary>Hidden width of the presence MLP (config.pres_hidden, 64 when the key is absent) (0 for the linear head).</summary>
     public int PresentHidden { get; init; }
     public required PointwiseConv SegOut { get; init; }
     public required PointwiseConv CornerOut { get; init; }
@@ -154,7 +154,7 @@ internal sealed class OutlineModel
             "mlp" => true,
             _ => throw new OcrModelException("config.presence must be 'linear' or 'mlp'."),
         };
-        int hidden = config.PresHidden ?? 0;
+        int hidden = config.PresHidden ?? (mlp ? 64 : 0);
         if (mlp)
         {
             DbNetModel.CheckWidth(hidden, limits);
