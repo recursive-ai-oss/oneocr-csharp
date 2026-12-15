@@ -1,6 +1,6 @@
 """Final outline table: every real set, per set and pooled, for each pipeline and Vision.
 
-usage: outline_final_table.py RESULTS_DIR OUT.md
+usage: OUTLINE_RAW_ROOT=DIR OUTLINE_V1_IDS=FILE outline_final_table.py RESULTS_DIR OUT.md
 RESULTS_DIR/<pipeline>/<set>/<id>.json are the bench's per-picture outputs (ranker answer with its probability as "confidence"; with --probe also
 "model_quad", "model_conf", "present"). Vision is re-scored from its raw outputs the same way (best_errors, worst corner as a share of the diagonal).
 Thresholds are tuned on v2 + v3 + v4 only (the tuning pool); v5 is reported untuned.
@@ -10,26 +10,20 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from oneocr_bench.outline_score import best_errors  # noqa: E402
 
-S = Path("/x/alera/scratch/oneocr/csharp")
-INDEX = {
-    "v2": S / "u198/r13/v2-index.json",
-    "v3": S / "u198/r12/v3-index.json",
-    "v4": S / "u198/r12/v4-index.json",
-    "v5": S / "u198/r14/index.json",
-}
-V1_IDS = set(Path("/x/alera/worktrees/oneocr-csharp/u198/.w/v1-ids.txt").read_text().split())
-VISION = {
-    "v2": [S / "u198/vision-v2-rerun/document", S / "u198/vision/document"],
-    "v3": [S / "u201/vision/out/vision/document"],
-    "v4": [S / "u203/v4-vision-out/document"],
-    "v5": [S / "u204/v5-vision-out/document"],
-}
+# ROOT holds the earlier per-picture dumps and Vision outputs in the layout below; V1_IDS lists the ids of v1 (a subset of v2), one per line.
+S = Path(os.environ["OUTLINE_RAW_ROOT"])
+# Layout under OUTLINE_RAW_ROOT: index-vN.json (the set's index: id, width, height, corners or null, kind, source, classes) and vision-vN/ (Vision's raw
+# per-picture outputs, one json each with quad and confidence).
+INDEX = {k: S / f"index-{k}.json" for k in ("v2", "v3", "v4", "v5")}
+V1_IDS = set(Path(os.environ["OUTLINE_V1_IDS"]).read_text().split())
+VISION = {k: [S / f"vision-{k}"] for k in ("v2", "v3", "v4", "v5")}
 TUNE = ("v2", "v3", "v4")
 STRICT_FALSE, PERMISSIVE_FALSE = 1, 12  # false outlines allowed on the 154 no-document pictures of v2+v3+v4, as ced7108's Strict and Permissive have
 CED = {"strict": 0.84027, "permissive": 0.0408}  # ced7108's frozen thresholds
