@@ -332,8 +332,10 @@ The model format and its inference are specified in [docs/spec/docextract-v0.md]
 To read the same fields from every copy of a layout (a card, a form), build a template from one
 reference image. You give the field boxes in pixels; the printed labels that place the template on a
 new page are picked for you, and the build report says what each field read on the reference. The
-template saves as JSON. Steps, options and how anchors are chosen:
-[docs/regions-and-templates.md](docs/regions-and-templates.md#build-a-template-in-three-steps).
+template saves as JSON. Boxes are `OcrBox(left, top, right, bottom)` in the reference's pixels. New
+pages need not be cropped like the reference: the anchors place the fields on scans and photos at
+another size or position, and when no template matches the page, `result.Text(...)` is `null`. Steps, options and how
+anchors are chosen: [docs/regions-and-templates.md](docs/regions-and-templates.md#build-a-template-in-three-steps).
 
 <!-- sample: BuildTemplate -->
 ```csharp
