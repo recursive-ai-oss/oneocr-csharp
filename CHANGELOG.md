@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
+Build a template from a reference image. Page reading is unchanged from 1.4.0 and the fifteen weight files are the same as in 1.4.0. Additive API.
+
 ### Added
 
 - **Build a template from a reference image.** `OcrEngine.BuildTemplate` (with `Image`, path and bytes overloads, `BuildTemplateAsync` and the `image.BuildTemplate` extension methods) takes one reference image and the field boxes in pixels (`OcrReferenceField`, a rectangle or a quad) and returns an `OcrTemplateBuildResult`: the `OcrTemplate`, the printed labels it picked as anchors, and a read-back of the reference against the new template with each field's text. Anchors are lines outside every field box, confidently read, mostly letters, and unique on the page under the matcher `ReadTemplate` uses; a title-like line goes first and the rest are spread over the page. `OcrTemplateBuildOptions` sets the type, name, aspect ratio, anchor count range, minimum characters and confidence, whether anchors may lie over fields, the set to check against, and `Strict`. `built.AddTo()` and `OcrTemplateSet.With` put the template into a set, and `ToJson` saves it. New diagnostics `OCR509` to `OCR512`. See "Build a template in three steps" in `docs/regions-and-templates.md` and "Building a template from a reference" in `docs/spec/template-v1.md`.
