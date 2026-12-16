@@ -4,6 +4,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.6.0] - unreleased
+
+Reading device displays (seven-segment, LCD, LED and dot-matrix readouts) in photos. Document pages are read exactly as in 1.5.1, byte for byte. Additive API.
+
+### Added
+
+- **Reading device displays in photos.** A photo of a meter, thermometer, scale, clock or monitor now returns its readouts as ordinary lines and words, with boxes and calibrated confidences, in pixels of the input image. Display regions carry the `display` role (`"display"` in page JSON). The API is unchanged: the same `Ocr`, `ToText`, `OcrRegions` and `OcrDocument` calls read it. `OcrOptions.RefineDisplays` (default true) turns it off; `OcrEngine.WithDisplayWindowFinder`, `WithDisplayRefiner` and `WithDisplayRecognizer` attach the models by hand. See `docs/device-displays.md`.
+  - **How it works.** A window finder looks over the whole photo for display windows, a refiner finds the readout lines inside each window, and a display recognizer reads them. Big windows are also read again in four overlapping tiles; a line found only by a tile is kept when it is read at high confidence and holds a digit. The page angle search no longer replaces a reading that already shows readouts by a turned reading of printed text or noise. Pages without a display region never reach any of these stages.
+  - **All three models are optional.** `RecursiveAI.OneOcr.Models` embeds them when they are present at pack time (about 7 MB); without them the engine behaves as in 1.5.1. A photo with a display and no models reads as ordinary text, as before.
+  - **Measured on real photos, out of fold.** On a set of 111 real photos with 166 readouts (small, dim and meter displays favoured), every photo read by models that never saw it or its near-duplicates, the engine reads **59.0 %** of the readouts exactly (the value as shown, decimal point included), with line error **30.7 %** and detection recall **53.6 %** at IoU 0.5 and 4.6 extra lines per photo. The same set, other engines, stock models, black box:
+
+    | engine | readouts exact | line error | detection recall |
+    |---|---|---|---|
+    | this release | 59.0 % | 30.7 % | 53.6 % |
+    | PaddleOCR PP-OCRv6 | 54.8 % | 47.4 % | 41.6 % |
+    | PaddleOCR PP-OCRv5 server (en) | 54.2 % | 33.8 % | 58.4 % |
+    | Apple Vision (accurate) | 31.9 % | 46.7 % | 58.9 % |
+    | docTR | 24.7–28.3 % | | |
+    | Tesseract | 3.0 % | | |
+    | previous release | 6.0 % | 90.8 % | 5.6 % |
+
+    We lead on exact readouts and on line error; PP-OCRv5 server and Vision find more of the readouts' boxes (detection recall), so we trail them there. The set is small (111 photos, 166 readouts) and the numbers carry that uncertainty. Photos of devices in cluttered scenes with small secondary readouts are the weak case: on the Wikimedia Commons part of the set the engine finds about a third of the lines.
+  - **Pooled over about 1,000 real display photos from eleven sources** (out of fold): detection recall 65.8 %, 3.4 extra lines per photo; lines on sources with printed digit truth read exactly 87.4 %.
+  - **Cost.** Pages without a display region pay nothing beyond a count over the page's lines. DISPLAYTIME With the three models installed, peak memory on document pages grows by about 20 MB.
+- Photos read as grain (twelve or more stray one-character readings below 0.7 confidence on one page, as happens on a device photo where no display was found) now drop those marks and their printed labels. Document pages carry a handful at most; no page of the document test sets changed.
+
 ## [1.5.1] - 2026-12-16
 
 A patch for `ReadTemplate`. The weights are the same as in 1.4.0, the API is unchanged, and `Ocr`, `OcrRegions` and every other reading are byte-identical to 1.5.0.
