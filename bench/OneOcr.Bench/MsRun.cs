@@ -107,6 +107,24 @@ internal static class MsRun
             }
         }
 
+        if (o.TryGetValue("docwords", out string? docWords))
+        {
+            // --docwords N[,M[,G,D]]: a page whose ordinary reading has at least N confident words, or M words in all, or G confident words with a share D of numbers, skips the display stages
+            // (N 0 off; default 20,40,15,0.2).
+            string[] dw = docWords.Split(',');
+            OneOcr.Layout.DisplayFallback.DocumentWords = int.Parse(dw[0], System.Globalization.CultureInfo.InvariantCulture);
+            if (dw.Length > 1)
+            {
+                OneOcr.Layout.DisplayFallback.DocumentAllWords = int.Parse(dw[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (dw.Length > 3)
+            {
+                OneOcr.Layout.DisplayFallback.DocumentNumberWords = int.Parse(dw[2], System.Globalization.CultureInfo.InvariantCulture);
+                OneOcr.Layout.DisplayFallback.DocumentNumberShare = double.Parse(dw[3], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         if (o.TryGetValue("displayguard", out string? displayGuard))
         {
             // --displayguard 0|1[,R]: on a page whose display already reads, quarter turns and angles replace the reading only when they read more readout words (default 1); R counts a readout word by its raw confidence (default 0: the calibrated one, 0.5).

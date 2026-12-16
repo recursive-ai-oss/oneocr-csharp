@@ -943,6 +943,18 @@ public sealed partial class OcrEngine
     {
         try
         {
+            if (_detector is DisplayRefiningDetector refining)
+            {
+                // A page is read as a document first, with the page detector alone. Only a page that holds little confidently read text goes on to the display stages
+                // (see DisplayFallback.DocumentWords), so a receipt or a form is read exactly as it is without them.
+                OcrPage ordinary = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier)
+                    .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                if (DisplayFallback.ReadsAsDocument(ordinary))
+                {
+                    return ordinary;
+                }
+            }
+
             return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
         }
         catch (OcrLimitException e) when (e.LimitName == nameof(OcrLimits.MaxLinesPerPage) && e.Limit != _limits.MaxLinesPerPage)

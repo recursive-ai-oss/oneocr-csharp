@@ -69,6 +69,74 @@ internal static class DisplayFallback
     /// </summary>
     internal static int SpeckPageMin = 12;
 
+    /// <summary>
+    /// Default 20; 0 or less: every page goes through the display stages. A page that the ordinary reader (the page detector alone, with its angle search) reads with at least this
+    /// many confidently read words, or with at least <see cref="DocumentAllWords"/> words of any confidence, or with at least <see cref="DocumentNumberWords"/> confidently read words
+    /// of which <see cref="DocumentNumberShare"/> hold a digit, is a document, and is not looked at for device displays: a photographed receipt holds a phone clock or a price tag that
+    /// the finder takes for a display, and reading it as one costs the receipt's own text. A photo of a device holds a handful of confident words and few words in all, and the
+    /// printed text around a readout has hardly any digits. Picked on receipt photos set apart from the ones the page tests use.
+    /// </summary>
+    internal static int DocumentWords = 20;
+
+    /// <summary>See <see cref="DocumentWords"/>: words of any confidence that make a page a document.</summary>
+    internal static int DocumentAllWords = 40;
+
+    /// <summary>See <see cref="DocumentWords"/>: confident words that make a page a document when enough of the words that are read at half confidence or more hold a digit.</summary>
+    internal static int DocumentNumberWords = 15;
+
+    /// <summary>See <see cref="DocumentWords"/>: the share of the words of at least 0.5 confidence that hold a digit.</summary>
+    internal static double DocumentNumberShare = 0.2;
+
+    /// <summary>Whether the ordinary reading of a page is a document's (see <see cref="DocumentWords"/>).</summary>
+    internal static bool ReadsAsDocument(OcrPage ordinary)
+    {
+        if (DocumentWords <= 0)
+        {
+            return false;
+        }
+
+        int confident = 0, all = 0, half = 0, withDigit = 0;
+        foreach (OcrWord w in ordinary.Words)
+        {
+            if (w.FromTile)
+            {
+                continue;
+            }
+
+            all++;
+            if (w.Confidence >= PageAngleSearch.ConfidentWord)
+            {
+                confident++;
+            }
+
+            if (w.Confidence >= 0.5f)
+            {
+                half++;
+                if (HasDigit(w.Text))
+                {
+                    withDigit++;
+                }
+            }
+        }
+
+        return confident >= DocumentWords
+            || (DocumentAllWords > 0 && all >= DocumentAllWords)
+            || (DocumentNumberWords > 0 && confident >= DocumentNumberWords && half > 0 && withDigit >= DocumentNumberShare * half);
+    }
+
+    private static bool HasDigit(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether a line of <paramref name="chars"/> characters with this length-weighted raw confidence sum is a stray one-character mark.</summary>
     internal static bool IsStrayMark(int chars, double rawSum) => chars == 1 && rawSum < JunkSingleBelow;
 

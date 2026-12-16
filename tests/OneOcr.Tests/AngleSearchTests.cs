@@ -23,6 +23,22 @@ public class AngleSearchTests
     private static OcrPage Scored(int chars) => PageOf((new string('a', chars), 1f));
 
     [Fact]
+    public void ADenseOrConfidentReadingIsADocumentAndSkipsTheDisplayStages()
+    {
+        // Twenty confident words: a document, whatever else is on the page.
+        Assert.True(DisplayFallback.ReadsAsDocument(PageOf(Enumerable.Repeat(("total", 0.95f), 20).ToArray())));
+        // Forty words of any confidence: a document (a receipt photographed badly).
+        Assert.True(DisplayFallback.ReadsAsDocument(PageOf(Enumerable.Repeat(("x", 0.2f), 40).ToArray())));
+        // Fifteen confident words, a third of them numbers: prices on a receipt.
+        Assert.True(DisplayFallback.ReadsAsDocument(PageOf(Enumerable.Repeat(("$4.50", 0.95f), 5).Concat(Enumerable.Repeat(("total", 0.95f), 10)).ToArray())));
+        // Fifteen confident words and no numbers: the printed text around a device's readout.
+        Assert.False(DisplayFallback.ReadsAsDocument(PageOf(Enumerable.Repeat(("label", 0.95f), 15).ToArray())));
+        // A device photo: a few readouts and a caption.
+        Assert.False(DisplayFallback.ReadsAsDocument(PageOf(("36.0", 0.95f), ("Quad", 0.97f), ("Display", 0.92f))));
+        Assert.False(DisplayFallback.ReadsAsDocument(PageOf(Enumerable.Repeat(("total", 0.95f), 14).Concat(Enumerable.Repeat(("x", 0.2f), 20)).ToArray())));
+    }
+
+    [Fact]
     public void TheScoreCountsOnlyConfidentWordsByLength()
     {
         OcrPage page = PageOf(("hello", 0.95f), ("noise", 0.5f), ("ab", 1f));
