@@ -49,6 +49,45 @@ else
 - **Fields** are read through the region API with `DropSpecks` on, a blank margin of half the field's height (`margin`), and the field's `singleLine`, and `languages`. A field set `singleLine` returns its words in order across the field, whatever line breaks the page reader chose.
 - **Limits.** Template files and sets are bounded by `OcrLimits.MaxTemplateJsonBytes`, `MaxTemplatesPerSet`, `MaxTemplateFields`, `MaxTemplateAnchors` and `MaxTemplateTextLength`, checked before anything is built. The reader is safe code over `System.Text.Json` and has a fuzz target (`template`).
 
+## Build a template in three steps
+
+Writing a template by hand means measuring boxes and choosing anchors. The builder does the second part: you give the field boxes in pixels of a reference image, and it picks the printed labels that identify the layout and place it on a new page.
+
+1. **Take a clean reference image.** A straight, sharp scan or photo, cropped to the card's or sheet's edges (the reference is read as it is, with no outline search, and its shape becomes the template's aspect ratio unless you pass `AspectRatio`). Pick a copy whose printed labels are all legible.
+2. **Give the field boxes in pixels.** One `OcrReferenceField` per field: a name and an `OcrBox` (or an `OcrQuad`, of which the upright bounds are kept) drawn around where the value is printed, with a little room. `SingleLine`, `Margin` and `Languages` are as for `OcrTemplateField`. Print the reference's words once (`reference.Ocr()`; each word has its `Box`) if you need coordinates.
+3. **Check the build report, save the JSON and read new pages with `ReadTemplate`.**
+
+<!-- sample: BuildTemplate -->
+```csharp
+OcrEngine engine = OcrEngine.LoadBundled();
+Image reference = Image.Load("licence-front.png");   // straight, cropped to the card's edges
+
+OcrTemplateBuildResult built = reference.BuildTemplate(engine,
+[
+    new OcrReferenceField("surname", new OcrBox(300, 205, 900, 265)) { SingleLine = true },   // boxes in pixels of the reference
+    new OcrReferenceField("number", new OcrBox(300, 415, 700, 475)) { SingleLine = true },
+],
+new OcrTemplateBuildOptions { DocumentType = "driver-licence", Name = "front" });
+
+Console.WriteLine(built.Describe());                           // the labels picked as anchors, and what each field read on the reference
+File.WriteAllText("templates.json", built.AddTo().ToJson());   // build once, ship the JSON
+
+OcrTemplateSet templates = OcrTemplateSet.Load("templates.json");
+OcrTemplateResult result = Image.Load("photo.jpg").ReadTemplate(engine, templates);
+Console.WriteLine(result.Text("surname"));
+```
+
+The `OcrTemplateBuildResult` holds the template, the anchors it picked (`Anchors`: text, box in reference pixels, confidence, weight), the reference as read (`Reference`), the read-back (`Check`: whether the reference matches its own template, its score, and what each field read) and `Diagnostics`; `Describe()` prints all of it. A build never throws for a weak reference unless `OcrTemplateBuildOptions.Strict` is set; it says so instead, and `IsReliable` is false:
+
+- `OCR509` fewer anchors than `MinAnchors` (default 3) qualify, or they sit too close together to tell the page's scale and turn. Draw the reference with more printed labels, or lower `MinAnchorCharacters` or `MinConfidence`.
+- `OCR510` the reference does not match the new template (or another template of `OcrTemplateBuildOptions.Against` matches it better). Two layouts that share their labels need a distinctive title, or different anchors.
+- `OCR511` a field read nothing on the reference: its box is probably off.
+- `OCR512` (information) a field box cuts through a printed label, or reaches beyond the image. A label that a field overlaps is never an anchor.
+
+The template goes into a set with `built.AddTo()` (a new set holding it) or `built.AddTo(set)` (that set plus the template; `OcrTemplateSet.With` does the same for any template). Pass the set you already have as `Against` to have the check run against all of them. `engine.BuildTemplate` also takes a file path or the bytes of an encoded image, and `BuildTemplateAsync` runs it on a thread-pool thread. A build costs one page read plus one read of each field for the check (`SelfCheck` false skips the field reads).
+
+How the anchors are chosen is in [spec/template-v1.md](spec/template-v1.md#building-a-template-from-a-reference).
+
 ## Documents lying in a photo
 
 A card or receipt photographed on a table is a quadrilateral in the picture, not a rectangle, and fields placed by a similarity (shift, scale, small turn) drift when the camera was tilted. `ReadTemplate` therefore looks for the document's outline first, straightens it, and matches and reads the template on the straightened document. The same steps are public.

@@ -127,6 +127,18 @@ public static class OcrDiagnosticCodes
     /// <summary>No confident document outline was found in the image, so it was read as it is.</summary>
     public const string DocumentNotFound = "OCR508";
 
+    /// <summary>A template built from a reference image has fewer anchors than wanted, or anchors too close together to place the template on another page.</summary>
+    public const string TemplateFewAnchors = "OCR509";
+
+    /// <summary>A template built from a reference image does not match that image, or another template of the set matches it better.</summary>
+    public const string TemplateCheckFailed = "OCR510";
+
+    /// <summary>A field of a template built from a reference image read nothing on that image.</summary>
+    public const string TemplateFieldEmpty = "OCR511";
+
+    /// <summary>A field box of a template built from a reference image lies over printed text, which the field will read and which is not used as an anchor; or the box reaches beyond the image.</summary>
+    public const string TemplateFieldOverText = "OCR512";
+
     /// <summary>The extraction model reads the page as another document type than the one asked for.</summary>
     public const string DocumentTypeDiffers = "OCR201";
 

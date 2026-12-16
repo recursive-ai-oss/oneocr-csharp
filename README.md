@@ -327,6 +327,34 @@ IReadOnlyList<OcrBox> where = result.WordBoxes("Total");   // where on the page 
 
 The model format and its inference are specified in [docs/spec/docextract-v0.md](docs/spec/docextract-v0.md).
 
+### Templates from a reference image
+
+To read the same fields from every copy of a layout (a card, a form), build a template from one
+reference image. You give the field boxes in pixels; the printed labels that place the template on a
+new page are picked for you, and the build report says what each field read on the reference. The
+template saves as JSON. Steps, options and how anchors are chosen:
+[docs/regions-and-templates.md](docs/regions-and-templates.md#build-a-template-in-three-steps).
+
+<!-- sample: BuildTemplate -->
+```csharp
+OcrEngine engine = OcrEngine.LoadBundled();
+Image reference = Image.Load("licence-front.png");   // straight, cropped to the card's edges
+
+OcrTemplateBuildResult built = reference.BuildTemplate(engine,
+[
+    new OcrReferenceField("surname", new OcrBox(300, 205, 900, 265)) { SingleLine = true },   // boxes in pixels of the reference
+    new OcrReferenceField("number", new OcrBox(300, 415, 700, 475)) { SingleLine = true },
+],
+new OcrTemplateBuildOptions { DocumentType = "driver-licence", Name = "front" });
+
+Console.WriteLine(built.Describe());                           // the labels picked as anchors, and what each field read on the reference
+File.WriteAllText("templates.json", built.AddTo().ToJson());   // build once, ship the JSON
+
+OcrTemplateSet templates = OcrTemplateSet.Load("templates.json");
+OcrTemplateResult result = Image.Load("photo.jpg").ReadTemplate(engine, templates);
+Console.WriteLine(result.Text("surname"));
+```
+
 ## PDF
 
 `RecursiveAI.OneOcr.Pdf` reads each page as one `OcrPage`: text-layer words wherever the PDF has

@@ -14,13 +14,13 @@ namespace OneOcr.Tests;
 /// </summary>
 public class TemplateRenderedTests
 {
-    private const int CardWidth = 1000, CardHeight = 630;
+    internal const int CardWidth = 1000, CardHeight = 630;
 
-    private sealed record Item(string Label, string Key, int X, int Y);
+    internal sealed record Item(string Label, string Key, int X, int Y);
 
-    private sealed record Layout(string Name, string Face, string Title, int TitleX, int TitleSize, Item[] Items);
+    internal sealed record Layout(string Name, string Face, string Title, int TitleX, int TitleSize, Item[] Items);
 
-    private static readonly Layout[] Layouts =
+    internal static readonly Layout[] Layouts =
     [
         new("issuer-a", "front", "IDENTITY CARD", 300, 44, [new("SURNAME", "surname", 60, 150), new("GIVEN NAMES", "given", 60, 260), new("DATE OF BIRTH", "birth", 60, 370), new("DOCUMENT NO", "number", 560, 370)]),
         new("issuer-a", "back", "CARD HOLDER DETAILS", 220, 44, [new("ADDRESS", "address", 60, 150), new("ISSUED BY", "authority", 60, 290), new("VALID UNTIL", "expires", 60, 430), new("CARD CLASS", "class", 560, 430)]),
@@ -28,26 +28,26 @@ public class TemplateRenderedTests
         new("issuer-b", "back", "ADDITIONAL INFORMATION", 90, 40, [new("RESIDENCE", "address", 500, 150), new("AUTHORITY", "authority", 500, 300), new("EXPIRES", "expires", 60, 480), new("CATEGORY", "class", 500, 480)]),
     ];
 
-    private static readonly string[][] Values =
+    internal static readonly string[][] Values =
     [
         ["MUSTERFRAU", "ANNA MARIA", "14.03.1985", "XK 5873924", "12 SAMPLE STREET", "CITY OFFICE NORTH", "30.06.2031", "B2"],
         ["BEISPIEL", "ERIKA LUISE", "02.11.1992", "TR 8264593", "7 TEST AVENUE", "REGION SERVICE EAST", "15.09.2029", "A3"],
     ];
 
-    private static readonly string[] Keys = ["surname", "given", "birth", "number", "address", "authority", "expires", "class"];
+    internal static readonly string[] Keys = ["surname", "given", "birth", "number", "address", "authority", "expires", "class"];
 
-    private static OcrEngine? Engine() => BundledModels.HasRecognizer && BundledModels.HasDetector ? OcrEngine.LoadBundled() : null;
+    internal static OcrEngine? Engine() => BundledModels.HasRecognizer && BundledModels.HasDetector ? OcrEngine.LoadBundled() : null;
 
-    private static string? FontFile()
+    internal static string? FontFile()
     {
         string path = Environment.GetEnvironmentVariable("ONEOCR_TEST_FONT") ?? "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
         return File.Exists(path) ? path : null;
     }
 
-    private static string ValueOf(int set, string key) => Values[set][Array.IndexOf(Keys, key)];
+    internal static string ValueOf(int set, string key) => Values[set][Array.IndexOf(Keys, key)];
 
     // The card at the given scale as gray pixels (white), drawn with the layout's labels, title and values.
-    private static byte[] Card(string font, Layout layout, int set, double scale, out int width, out int height)
+    internal static byte[] Card(string font, Layout layout, int set, double scale, out int width, out int height)
     {
         width = (int)Math.Round(CardWidth * scale);
         height = (int)Math.Round(CardHeight * scale);
@@ -70,7 +70,7 @@ public class TemplateRenderedTests
     }
 
     // The card turned by `degrees` about its centre and placed with its top-left at (x, y) on a canvas of a slightly darker gray.
-    private static Image OnCanvas(byte[] card, int cw, int ch, int canvasW, int canvasH, double x, double y, double degrees)
+    internal static Image OnCanvas(byte[] card, int cw, int ch, int canvasW, int canvasH, double x, double y, double degrees)
     {
         double a = degrees * Math.PI / 180, cos = Math.Cos(a), sin = Math.Sin(a), cx = cw / 2.0, cy = ch / 2.0, ox = x + cx, oy = y + cy;
         var canvas = new Gray8[canvasW * canvasH];
@@ -96,7 +96,7 @@ public class TemplateRenderedTests
         return (byte)Math.Round((top * (1 - wy)) + (bottom * wy));
     }
 
-    private static string Norm(string s) => string.Join(' ', s.ToUpperInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    internal static string Norm(string s) => string.Join(' ', s.ToUpperInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     // Where a printed label stands on a reading of the card at scale 1, as a template author would take it from a reference page.
     private static OcrBox Found(OcrPage page, string text)
@@ -134,7 +134,7 @@ public class TemplateRenderedTests
         return new OcrTemplate("id-card", $"{layout.Name}-{layout.Face}", fields, anchors, aspectRatio: (double)CardWidth / CardHeight);
     }
 
-    private static Image Plain(string font, string[] lines, int width, int height, int size)
+    internal static Image Plain(string font, string[] lines, int width, int height, int size)
     {
         var px = new Rgba32[width * height];
         Array.Fill(px, new Rgba32(255, 255, 255, 255));

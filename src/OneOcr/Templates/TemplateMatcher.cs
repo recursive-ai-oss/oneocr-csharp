@@ -57,6 +57,26 @@ internal static class TemplateMatcher
         return new TemplateMatch(fits, truncated);
     }
 
+    /// <summary>The runs of a page that an anchor text would match, found with the same search <see cref="Match"/> uses; the template builder asks it whether a printed text is unique.</summary>
+    internal sealed class Finder(OcrPage page)
+    {
+        private readonly List<Run> _runs = Runs(page);
+        private long _work;
+
+        /// <summary>True when the search stopped at its work bound, so a list it gave may be missing runs.</summary>
+        public bool Truncated { get; private set; }
+
+        /// <summary>Every run of the page the text matches, as a box and a similarity.</summary>
+        public List<(OcrBox Box, double Similarity)> Find(string anchorText)
+        {
+            string key = TemplateText.Normalize(anchorText);
+            bool truncated = Truncated;
+            List<Candidate> found = Candidates(new OcrTemplateAnchor(anchorText), key, _runs, ref _work, ref truncated);
+            Truncated = truncated;
+            return [.. found.Select(c => (c.Run.Box, c.Similarity))];
+        }
+    }
+
     private static List<Run> Runs(OcrPage page)
     {
         var runs = new List<Run>();

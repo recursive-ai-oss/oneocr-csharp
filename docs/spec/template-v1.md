@@ -96,3 +96,28 @@ own size and shape. Frame placement, anchor matching and field reading run on it
 page-relative coordinates to pixels of that picture. The fields' words and boxes, and `Page`, are then carried back through the plane
 projection into pixels of the original image (a word's quad holds its projected corners, its box their upright bounds). If no template
 reaches the minimum score on the straightened document, the original image is read as it is. The image is also read as it is when an outline is found, and that read is kept when its best template score is not at least 0.02 below the straightened read's.
+
+## Building a template from a reference
+
+The builder (`OcrEngine.BuildTemplate`) writes a template from one reference image: the caller gives the fields as boxes in pixels, and
+the anchors are chosen as follows. Nothing here changes the format or the matching; the builder uses the matcher's own search to test its choices.
+
+**Frame.** The reference is read once with the caller's options and is not straightened. Page units are its pixels. A field box is cut to the
+image and divided by its width and height; its aspect ratio is the caller's, or the image's width over height.
+
+**Texts.** Each line of the page is a printed text; a line whose words are separated by a gap wider than 1.5 line heights is split into one
+text per part (two labels on one row). Vertical lines are skipped. A text's box is the union of its word boxes, its confidence the mean word
+confidence weighted by length, and its normalized form the letters and digits of the text in lower case (as `Matching` compares them).
+
+**Eligible texts.** A text is eligible as an anchor when all of these hold:
+
+- its normalized form has at least `MinAnchorCharacters` (default 4) characters, of which at least 3 are letters and at most a quarter digits (values such as dates, amounts and numbers differ between documents), and its text is no longer than the limit on anchor text;
+- its mean confidence is at least `MinConfidence` (default 0.9) and no word is under 0.6;
+- it does not overlap a field box: at most 2% of its area lies inside one (unless `AllowAnchorsOverFields`). Text that lies at least 80% inside a field is the field's value; text that a field cuts partly is a printed label the field will also read, and the build says so (`OCR512`);
+- it is unique: searching the page for the text with the matcher's own search (runs of up to six words of a line, word count within one of the text's, similarity at least 0.75 after dropping case, spaces and punctuation) finds no run other than the text itself (a run that lies at least 30% over the text's box is the text). A search that reaches its work bound counts as not unique.
+
+**Choice.** A text at least 1.25 times as tall as the median text, whose centre is in the top 30% of the page and that shares no rows with another text is title-like; the title-like text with the greatest height and nearest the top is taken first, with weight 3 (every other anchor has weight 1). Further anchors are chosen one at a time by farthest-point choice in the frame (page height 1, width the aspect ratio): each step takes the eligible text that maximizes (distance to the nearest anchor chosen so far) × quality, where quality is the confidence times min(1, normalized length / 10) times up to 1.5 for taller text; the first step with no title measures from the page centre. Choice stops at `MaxAnchors` (default 6, at most the limit), or, once `MinAnchors` anchors (default 3) are chosen, when the best remaining text lies within 0.12 page heights of an anchor. Ties are broken by text, and the anchors are written in reading order, so the same reference gives the same template at any degree of parallelism.
+
+**Warnings.** Fewer anchors than `MinAnchors`, fewer than two, or a farthest pair closer than a quarter of the frame's diagonal raises `OCR509`: the matcher can place the template by shift only, or poorly.
+
+**Self-check.** Unless `SelfCheck` is false, the finished template (with the set in `Against`, if given) is matched on the reference page that was read for the build, without straightening, and its fields are read as `ReadTemplate` reads them. The report says whether the new template was the one picked and its score (`OCR510` when not), and each field's text (`OCR511` for an empty one). With `Strict`, any of these warnings throws `ArgumentException`.

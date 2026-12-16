@@ -103,4 +103,30 @@ public static class OcrRegionExtensions
         ArgumentNullException.ThrowIfNull(engine);
         return engine.ReadTemplateAsync(image, templates, options, cancellationToken);
     }
+
+    /// <summary>Builds a template from this reference image with <see cref="OcrEngine.Default"/>. See <see cref="OcrEngine.BuildTemplate(Image, IEnumerable{OcrReferenceField}, OcrTemplateBuildOptions?, OcrOptions?, CancellationToken)"/>.</summary>
+    /// <param name="reference">The reference image; one frame, straight and cropped to the document.</param>
+    /// <param name="fields">The fields, in pixels of the reference.</param>
+    /// <param name="options">What the template is called and how anchors are chosen; null for the defaults.</param>
+    /// <param name="ocrOptions">Options for reading; null for the engine's <see cref="OcrEngine.Options"/>.</param>
+    /// <param name="cancellationToken">Cancels between lines.</param>
+    /// <returns>The template and the build report.</returns>
+    /// <exception cref="InvalidOperationException">No default engine is configured.</exception>
+    public static OcrTemplateBuildResult BuildTemplate(this Image reference, IEnumerable<OcrReferenceField> fields, OcrTemplateBuildOptions? options = null, OcrOptions? ocrOptions = null, CancellationToken cancellationToken = default) =>
+        OcrEngine.Default.BuildTemplate(reference, fields, options, ocrOptions, cancellationToken);
+
+    /// <summary>Builds a template from this reference image with the given engine. See <see cref="OcrEngine.BuildTemplate(Image, IEnumerable{OcrReferenceField}, OcrTemplateBuildOptions?, OcrOptions?, CancellationToken)"/>.</summary>
+    /// <param name="reference">The reference image; one frame, straight and cropped to the document.</param>
+    /// <param name="engine">The engine to use.</param>
+    /// <param name="fields">The fields, in pixels of the reference.</param>
+    /// <param name="options">What the template is called and how anchors are chosen; null for the defaults.</param>
+    /// <param name="ocrOptions">Options for reading; null for the engine's <see cref="OcrEngine.Options"/>.</param>
+    /// <param name="cancellationToken">Cancels between lines.</param>
+    /// <returns>The template and the build report.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="engine"/> is null.</exception>
+    public static OcrTemplateBuildResult BuildTemplate(this Image reference, OcrEngine engine, IEnumerable<OcrReferenceField> fields, OcrTemplateBuildOptions? options = null, OcrOptions? ocrOptions = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        return engine.BuildTemplate(reference, fields, options, ocrOptions, cancellationToken);
+    }
 }

@@ -164,9 +164,9 @@ public sealed partial class OcrEngine
     private const double RectifiedScoreMargin = 0.02;
 
     // The template read on an image as it is: the page is read once, the best template is placed by its anchors and its fields are read.
-    private OcrTemplateResult ReadTemplateIn(Image image, OcrTemplateSet templates, OcrOptions options, CancellationToken cancellationToken)
+    private OcrTemplateResult ReadTemplateIn(Image image, OcrTemplateSet templates, OcrOptions options, CancellationToken cancellationToken, OcrPage? alreadyRead = null)
     {
-        OcrPage page = Ocr(image, options, cancellationToken);
+        OcrPage page = alreadyRead ?? Ocr(image, options, cancellationToken);
         TemplateMatch match = TemplateMatcher.Match(page, templates, page.Width, page.Height);
         var ordered = match.Fits.OrderByDescending(f => f.Score).ThenBy(f => f.Index).ToList();
         var scores = ordered.Select(f => new OcrTemplateScore(f.Template.DocumentType, f.Template.Name, f.Score, f.AnchorsFound, f.Template.Anchors.Count)).ToList();

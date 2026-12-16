@@ -191,6 +191,17 @@ public sealed class OcrTemplateSet
     /// <summary>The lowest score with which a template is picked.</summary>
     public double MinScore { get; }
 
+    /// <summary>The set with one more template at the end.</summary>
+    /// <param name="template">The template to add.</param>
+    /// <returns>A new set with the same minimum score; this set is not changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="template"/> is null.</exception>
+    /// <exception cref="ArgumentException">The set already has a template of the same type and name.</exception>
+    public OcrTemplateSet With(OcrTemplate template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        return new OcrTemplateSet([.. Templates, template], MinScore);
+    }
+
     /// <summary>The templates of one document type.</summary>
     /// <param name="documentType">The type.</param>
     /// <returns>Those templates, in set order.</returns>
