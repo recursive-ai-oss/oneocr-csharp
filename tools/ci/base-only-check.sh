@@ -7,7 +7,8 @@
 #
 # <version> comes from the packages directory (plus nuget.org for the rest; the word nuget instead of a directory takes it from
 # nuget.org, to check a released version), <previous version> from nuget.org. The pictures of
-# testdata/base-only are always read, then every extra directory (the release check passes the Latin dev sets). For each picture the
+# testdata/base-only are always read, then every extra directory (the release check passes the Latin dev sets; a root such as bench-v4-dev
+# stands for all the sets below it that have a pages folder). For each picture the
 # text, the page JSON and the diagnostics are compared. FILE lists expected differences, one per line: a path such as
 # d0-base-only/tilt-20.json or a shell pattern such as d0-base-only/*.diag; blank lines and lines starting with # are ignored. A
 # release that changes Latin output on purpose names the files here and says why in the line above.
@@ -23,7 +24,12 @@ shift 3
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pictures=$(cd "$here/../../testdata/base-only" && pwd)
 dirs=("$pictures")
-for d in "$@"; do dirs+=("$(cd "$d" && pwd)"); done
+# An extra directory is one set (pictures, or a pages folder) or a root that holds several sets: bench-v4-dev and bench-v5-real-dev
+# are roots, and every set below them with a pages folder is read.
+for d in "$@"; do
+  d=$(cd "$d" && pwd)
+  if [[ -d $d/pages ]] || ! compgen -G "$d/*/pages" > /dev/null; then dirs+=("$d"); else for s in "$d"/*/pages; do dirs+=("$(dirname "$s")"); done; fi
+done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 start=$SECONDS
