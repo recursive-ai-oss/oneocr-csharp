@@ -61,14 +61,34 @@ public class TemplateLongAnchorTests
         throw new InvalidOperationException($"The reference read has no '{text}'.");
     }
 
+    // Open typefaces of different widths: the spurious turn did not depend on the face, but whether the turned crop was still read did, so each face
+    // is a case of its own. Faces that are not installed are left out.
+    private static readonly string[] FontFiles =
+    [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
+        "/usr/share/fonts/truetype/ibm-plex/IBMPlexSansCondensed-Regular.ttf",
+    ];
+
     [Fact]
     public void ALongAnchorIsFoundWholeSoTheFrameIsNotTurnedAndFieldEndsAreRead()
     {
         OcrEngine? engine = TemplateRenderedTests.Engine();
-        string? font = TemplateRenderedTests.FontFile();
-        Assert.SkipWhen(engine is null || font is null, "The bundled models or the test font are not available.");
-        Image reference = Pass(font!, ["Maria Lopez", "LIB-40821", "30 June 2027"], 1.0, Width, Height, 0, 0);
-        OcrPage read = engine!.Ocr(reference);
+        string[] fonts = [.. FontFiles.Where(File.Exists)];
+        Assert.SkipWhen(engine is null || fonts.Length == 0, "The bundled models or the test fonts are not available.");
+        foreach (string font in fonts)
+        {
+            ReadWith(engine!, font);
+        }
+    }
+
+    private static void ReadWith(OcrEngine engine, string font)
+    {
+        string face = Path.GetFileNameWithoutExtension(font);
+        Image reference = Pass(font, ["Maria Lopez", "LIB-40821", "30 June 2027"], 1.0, Width, Height, 0, 0);
+        OcrPage read = engine.Ocr(reference);
         var anchors = new List<OcrTemplateAnchor> { new("VISITOR PASS", Where(read, "VISITOR PASS")) { Weight = 3 } };
         anchors.AddRange(Labels.Select(l => new OcrTemplateAnchor(l, Where(read, l))));
         anchors.Add(new OcrTemplateAnchor(Footer, Where(read, Footer)));
@@ -79,23 +99,23 @@ public class TemplateLongAnchorTests
         (string Name, Image Page, string[] Values)[] cases =
         [
             ("reference", reference, ["Maria Lopez", "LIB-40821", "30 June 2027"]),
-            ("smaller", Pass(font!, ["Daniel Okafor", "LIB-51377", "14 May 2028"], 0.88, 1000, 700, 70, 80), ["Daniel Okafor", "LIB-51377", "14 May 2028"]),
-            ("larger", Pass(font!, ["Ana Oliveira", "LIB-77012", "21 March 2027"], 1.15, 1250, 800, 40, 30), ["Ana Oliveira", "LIB-77012", "21 March 2027"]),
+            ("smaller", Pass(font, ["Daniel Okafor", "LIB-51377", "14 May 2028"], 0.88, 1000, 700, 70, 80), ["Daniel Okafor", "LIB-51377", "14 May 2028"]),
+            ("larger", Pass(font, ["Ana Oliveira", "LIB-77012", "21 March 2027"], 1.15, 1250, 800, 40, 30), ["Ana Oliveira", "LIB-77012", "21 March 2027"]),
         ];
         foreach ((string name, Image page, string[] values) in cases)
         {
             OcrTemplateResult r = engine.ReadTemplate(page, set, new OcrOptions { Rectification = OcrDocumentRectification.Off });
-            Assert.True(r.IsMatch, name);
+            Assert.True(r.IsMatch, $"{face} {name}");
             OcrTemplateScore score = r.Scores[0];
             Assert.Equal(score.AnchorCount, score.AnchorsFound);
-            Assert.Equal(1.0, score.Score, 0.05);
+            Assert.True(score.Score > 0.95, $"{face} {name}: score {score.Score:0.000}");
             // The page sits straight: the placement may be off by the noise of the printed boxes (well under a degree), never by the degrees that
             // a truncated anchor gave (2.7 here).
             OcrMatrix m = r.Alignment!.Value;
-            Assert.True(Math.Abs(Math.Atan2(m.B, m.A)) < 0.5 * Math.PI / 180, $"{name}: turn {Math.Atan2(m.B, m.A) * 180 / Math.PI:0.00} degrees");
-            Assert.Equal(values[0], r.Text("name"));
-            Assert.Equal(values[1], r.Text("number"));
-            Assert.Equal(values[2], r.Text("valid"));
+            Assert.True(Math.Abs(Math.Atan2(m.B, m.A)) < 0.5 * Math.PI / 180, $"{face} {name}: turn {Math.Atan2(m.B, m.A) * 180 / Math.PI:0.00} degrees");
+            Assert.True(values[0] == r.Text("name"), $"{face} {name} name: '{r.Text("name")}' for '{values[0]}'");
+            Assert.True(values[1] == r.Text("number"), $"{face} {name} number: '{r.Text("number")}' for '{values[1]}'");
+            Assert.True(values[2] == r.Text("valid"), $"{face} {name} valid: '{r.Text("valid")}' for '{values[2]}'");
         }
     }
 }
