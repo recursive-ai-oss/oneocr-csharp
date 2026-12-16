@@ -113,6 +113,66 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="EmbedDisplayRefiner" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayRefinerFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextR>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextR>
+      <_PinnedShaR>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextR)', '"role"\s*:\s*"display-refiner"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaR>
+      <_PinnedAssetR>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextR)', '"role"\s*:\s*"display-refiner"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetR>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDisplayRefinerFile)')" Text="OneOcrDisplayRefinerFile '$(OneOcrDisplayRefinerFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaR)' == '' Or '$(_PinnedAssetR)' == ''" Text="models.json has no pinned display refiner." />
+    <GetFileHash Files="$(OneOcrDisplayRefinerFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_DisplayRefinerHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaR>%(_DisplayRefinerHash.FileHash)</_ActualShaR>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaR.ToLowerInvariant())' != '$(_PinnedShaR)'" Text="OneOcrDisplayRefinerFile hashes to $(_ActualShaR), but models.json pins $(_PinnedShaR) for the display refiner. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDisplayRefinerFile)" LogicalName="$(_PinnedAssetR)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDisplayRecognizer" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayRecognizerFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextD>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextD>
+      <_PinnedShaD>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextD)', '"role"\s*:\s*"display-recognizer"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaD>
+      <_PinnedAssetD>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextD)', '"role"\s*:\s*"display-recognizer"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetD>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDisplayRecognizerFile)')" Text="OneOcrDisplayRecognizerFile '$(OneOcrDisplayRecognizerFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaD)' == '' Or '$(_PinnedAssetD)' == ''" Text="models.json has no pinned display recognizer." />
+    <GetFileHash Files="$(OneOcrDisplayRecognizerFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_DisplayRecognizerHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaD>%(_DisplayRecognizerHash.FileHash)</_ActualShaD>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaD.ToLowerInvariant())' != '$(_PinnedShaD)'" Text="OneOcrDisplayRecognizerFile hashes to $(_ActualShaD), but models.json pins $(_PinnedShaD) for the display recognizer. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDisplayRecognizerFile)" LogicalName="$(_PinnedAssetD)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="EmbedDisplayWindowFinder" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDisplayWindowFinderFile)' != ''">
+    <PropertyGroup>
+      <_ManifestTextW>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextW>
+      <_PinnedShaW>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextW)', '"role"\s*:\s*"display-window-finder"[^}]*?"sha256"\s*:\s*"([0-9a-f]{64})"').Groups[1].Value)</_PinnedShaW>
+      <_PinnedAssetW>$([System.Text.RegularExpressions.Regex]::Match('$(_ManifestTextW)', '"role"\s*:\s*"display-window-finder"[^}]*?"asset"\s*:\s*"([^"]+)"').Groups[1].Value)</_PinnedAssetW>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OneOcrDisplayWindowFinderFile)')" Text="OneOcrDisplayWindowFinderFile '$(OneOcrDisplayWindowFinderFile)' does not exist." />
+    <Error Condition="'$(_PinnedShaW)' == '' Or '$(_PinnedAssetW)' == ''" Text="models.json has no pinned display window finder." />
+    <GetFileHash Files="$(OneOcrDisplayWindowFinderFile)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_DisplayWindowFinderHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_ActualShaW>%(_DisplayWindowFinderHash.FileHash)</_ActualShaW>
+    </PropertyGroup>
+    <Error Condition="'$(_ActualShaW.ToLowerInvariant())' != '$(_PinnedShaW)'" Text="OneOcrDisplayWindowFinderFile hashes to $(_ActualShaW), but models.json pins $(_PinnedShaW) for the display window finder. Nothing was packed." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(OneOcrDisplayWindowFinderFile)" LogicalName="$(_PinnedAssetW)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="EmbedDocumentOutline1" BeforeTargets="AssignTargetPaths" Condition="'$(OneOcrDocumentOutline1File)' != ''">
     <PropertyGroup>
       <_ManifestTextO1>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/models.json'))</_ManifestTextO1>

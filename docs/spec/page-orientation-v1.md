@@ -123,6 +123,17 @@ page reads as garbage. The search costs nothing on pages that read well.
   mapping below), `SkewDegrees` is the candidate's angle (`atan(k/1024)`), and a diagnostic says the page was read at several angles.
   The full search costs at most 8 more readings, the light search at most 4 (10°, −10°, and the two 5° steps around a winner).
 
+- **Quarter turns on pages with a device display.** When the first reading holds a region of role `display`, the three other quarter turns
+  are read before the small angles (a camera may lie on its side). Their score is the sum of `confidence · length` over words with
+  confidence ≥ 0.5 **that hold a digit**; a turn replaces the first reading when its score is greater than the first reading's score
+  (same rule, same words) times 1.1, the best turn wins, and a replacing turn ends the search. Words without a digit do not count: a
+  printed caption beside a readout reads sure when it is upright and must not turn a page whose readout already reads upright.
+- **Readouts are kept.** On such a page, let the *readout score* of a reading be the sum of `confidence · length` over its words that hold a
+  digit, lie by their centre in a region of role `display` and have raw confidence ≥ 0.9 (the raw value, because the reporting curve of display
+  lines is low for readings that are right). When the first reading's readout score is above 0, a quarter turn or angle replaces it only if
+  it also passes the rule above **and** its own readout score is strictly greater. A turned reading of the printed text around a display, or
+  of the noise on it, can outscore a few digits and would take the display away. A first reading with no readout score is compared as before.
+
 Every reading is an ordinary page reading, so the search is bit-identical on every path and degree like the rest.
 
 ## Mapping back

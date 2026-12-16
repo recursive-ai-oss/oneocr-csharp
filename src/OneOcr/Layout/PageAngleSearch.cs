@@ -45,12 +45,86 @@ internal static class PageAngleSearch
     /// The score of a reading: the sum over its confidently read words (calibrated confidence at or above <see cref="ConfidentWord"/>)
     /// of confidence times character count, accumulated in reading order in double precision.
     /// </summary>
-    public static double Score(OcrPage page)
+    public static double Score(OcrPage page) => Score(page, ConfidentWord);
+
+    /// <summary>The confidence a word needs to count when quarter turns of a page with a device display are compared: readouts are short and the base recognizer is less sure of them.</summary>
+    internal static float QuarterWord = 0.5f;
+
+    /// <summary>
+    /// The score used to compare quarter turns of a page with a device display: like <see cref="Score(OcrPage)"/> at <see cref="QuarterWord"/>,
+    /// but only words that hold a digit count. A readout is made of digits; a printed caption beside it ("Quad Display", a unit, a brand)
+    /// is read with high confidence in the turn where it is upright, and must not outweigh the readout in the turn where the display is.
+    /// </summary>
+    internal static double QuarterScore(OcrPage page)
     {
         double sum = 0;
         foreach (OcrWord w in page.Words)
         {
-            if (w.Confidence >= ConfidentWord)
+            if (!w.FromTile && w.Confidence >= QuarterWord && HasDigit(w.Text))
+            {
+                sum += (double)w.Confidence * w.Text.Length;
+            }
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// When a page with a device display already has readout words in its display regions, another quarter turn or angle replaces that reading only if it reads more readout words
+    /// (<see cref="DisplayScore(OcrPage)"/>) on top of the ordinary score; the score over every word of the page alone cannot decide there, because a turned reading of the printed text
+    /// around a display, or of its noise, outweighs a few digits and takes the display away.
+    /// </summary>
+    internal static bool DisplayGuard = true;
+
+    /// <summary>A readout word counts in <see cref="DisplayScore(OcrPage)"/> when its raw confidence is at least this: the reporting curve of a display line is low for readings that are right, so the calibrated value would hide readouts; 0 uses <see cref="QuarterWord"/> on the calibrated one.</summary>
+    internal static float DisplayRaw = 0.9f;
+
+    /// <summary>
+    /// The score of the readouts of a page: the sum of confidence times length over the words that hold a digit, lie (by their centre) in a display region and are read with raw confidence of at least <see cref="DisplayRaw"/>.
+    /// </summary>
+    internal static double DisplayScore(OcrPage page)
+    {
+        double sum = 0;
+        foreach (OcrWord w in page.Words)
+        {
+            if (w.FromTile || !HasDigit(w.Text) || (DisplayRaw > 0 ? w.RawConfidence < DisplayRaw : w.Confidence < QuarterWord))
+            {
+                continue;
+            }
+
+            double cx = (w.Box.Left + w.Box.Right) / 2, cy = (w.Box.Top + w.Box.Bottom) / 2;
+            foreach (OcrRegion r in page.Regions)
+            {
+                if (r.Role == OcrRegionRole.Display && cx >= r.Box.Left && cx <= r.Box.Right && cy >= r.Box.Top && cy <= r.Box.Bottom)
+                {
+                    sum += (double)w.Confidence * w.Text.Length;
+                    break;
+                }
+            }
+        }
+
+        return sum;
+    }
+
+    private static bool HasDigit(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static double Score(OcrPage page, float minConfidence)
+    {
+        double sum = 0;
+        foreach (OcrWord w in page.Words)
+        {
+            if (!w.FromTile && w.Confidence >= minConfidence)
             {
                 sum += (double)w.Confidence * w.Text.Length;
             }
@@ -65,6 +139,11 @@ internal static class PageAngleSearch
         long all = 0, sure = 0;
         foreach (OcrWord w in page.Words)
         {
+            if (w.FromTile)
+            {
+                continue;
+            }
+
             all += w.Text.Length;
             if (w.Confidence >= ConfidentWord)
             {
@@ -110,13 +189,40 @@ internal static class PageAngleSearch
     /// returns the page in the input frame, or null when that angle cannot be read (its canvas would exceed the pixel limit).
     /// </summary>
     /// <returns>The winning page and its angle in degrees (null for the first reading when it stays).</returns>
-    public static (OcrPage Page, int? AngleDegrees) Search(OcrPage first, Func<int, OcrPage?> readAt, CancellationToken cancellationToken, bool light = false)
+    public static (OcrPage Page, int? AngleDegrees) Search(OcrPage first, Func<int, OcrPage?> readAt, CancellationToken cancellationToken, bool light = false, Func<int, OcrPage?>? readQuarter = null)
     {
         int maxStep = light ? CoarseStep : MaxStep;
+        // On a page with a device display that already reads as one, a turned reading must also keep at least as many readout words (see DisplayGuard).
+        double firstDisplay = DisplayGuard && readQuarter is not null ? DisplayScore(first) : 0;
+        bool guard = firstDisplay > 0;
         double threshold = Score(first) * Margin;
-        Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"first {Score(first):0.##}"));
+        Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"first {Score(first):0.##}{(guard ? $" display {DisplayScore(first):0.##}" : string.Empty)}"));
         OcrPage best = first;
         int bestStep = 0;
+        if (readQuarter is not null)
+        {
+            // A page with a device display on it may simply lie on its side: the three other quarter turns are read first, and a winner ends the search.
+            int quarter = 0;
+            double quarterThreshold = QuarterScore(first) * Margin;
+            for (int q = 1; q <= 3; q++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                OcrPage? page = readQuarter(q);
+                Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"quarter {q} {(page is null ? -1 : QuarterScore(page)):0.##}"));
+                if (page is not null && QuarterScore(page) > quarterThreshold && (!guard || DisplayScore(page) > firstDisplay))
+                {
+                    quarterThreshold = QuarterScore(page);
+                    best = page;
+                    quarter = q;
+                }
+            }
+
+            if (quarter != 0)
+            {
+                return (best, 90 * quarter);
+            }
+        }
+
         // Ties go to the smaller angle and, between the two signs, to the positive one: candidates are tried in that order and replace the best only when strictly better.
         for (int step = CoarseStep; step <= maxStep; step += CoarseStep)
         {
@@ -125,7 +231,7 @@ internal static class PageAngleSearch
                 cancellationToken.ThrowIfCancellationRequested();
                 OcrPage? page = readAt(sign * Slopes[step - 1]);
                 Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"{sign * step * 5} {(page is null ? -1 : Score(page)):0.##}"));
-                if (page is not null && Score(page) > threshold)
+                if (page is not null && Score(page) > threshold && (!guard || DisplayScore(page) > firstDisplay))
                 {
                     threshold = Score(page);
                     best = page;
@@ -149,7 +255,7 @@ internal static class PageAngleSearch
                 cancellationToken.ThrowIfCancellationRequested();
                 OcrPage? page = readAt(Math.Sign(next) * Slopes[mag - 1]);
                 Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"{next * 5} {(page is null ? -1 : Score(page)):0.##}"));
-                if (page is not null && Score(page) > threshold)
+                if (page is not null && Score(page) > threshold && (!guard || DisplayScore(page) > firstDisplay))
                 {
                     threshold = Score(page);
                     best = page;

@@ -98,7 +98,7 @@ Char = {
   "quad": [...]                       optional
 }
 
-Region = { "role": "text"|"title"|"list"|"table"|"figure"|"header"|"footer"|"formField"|"checkbox",
+Region = { "role": "text"|"title"|"list"|"table"|"figure"|"header"|"footer"|"formField"|"checkbox"|"display",
            "bounds", "confidence", "source", "blocks": [ <block index>, ... ], "quad" optional }
 
 Table = { "bounds", "rows": <int>, "columns": <int>, "cells": [ Cell, ... ], "confidence", "source",

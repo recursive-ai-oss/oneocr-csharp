@@ -53,6 +53,38 @@ public class ReportCalibrationTests
         Assert.Equal(0.6f, plain.Calibration.Apply("Hani", 0.6f, vertical: true));
     }
 
+    private const string WithDisplay =
+        "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin\":{\"x\":[0.0,1.0],\"y\":[0.0,1.0]},\"Latin:display\":{\"x\":[0.5],\"y\":[0.4]},\"Hani:vertical\":{\"x\":[0.5],\"y\":[0.3]},\"Hani\":{\"x\":[0.5],\"y\":[0.9]}}}";
+
+    [Fact]
+    public void ADisplayCurveIsUsedForWordsInDisplaysAndFallsBackToTheVerticalAndPlainCurves()
+    {
+        ModelContainer c = ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, WithDisplay, null));
+        WordCalibration cal = c.Calibration!;
+        Assert.Equal(0.4f, cal.Apply("Latn", 0.7f, vertical: false, display: true));
+        Assert.Equal(0.4f, cal.Apply(OcrScript.Latin, 0.7f, vertical: true, display: true));
+        Assert.Equal(0.7f, cal.Apply("Latn", 0.7f, vertical: false, display: false));
+
+        // A script without a display curve takes the vertical curve on a vertical line, else its own.
+        Assert.Equal(0.3f, cal.Apply("Hani", 0.7f, vertical: true, display: true));
+        Assert.Equal(0.9f, cal.Apply("Hani", 0.7f, vertical: false, display: true));
+
+        // The two-argument forms are the plain curve, as before.
+        Assert.Equal(0.7f, cal.Apply("Latn", 0.7f));
+        Assert.Equal(0.7f, cal.Apply("Latn", 0.7f, vertical: true));
+    }
+
+    [Fact]
+    public void ADisplayNameIsCheckedLikeAnyOtherAndMayNotRepeat()
+    {
+        const string Bad = "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin:display\":{\"x\":[0.5,0.4],\"y\":[0.1,0.2]}}}";
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, Bad, null)));
+        const string Twice = "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin:display\":{\"x\":[0.5],\"y\":[0.1]},\"Latn:display\":{\"x\":[0.5],\"y\":[0.1]}}}";
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, Twice, null)));
+        const string Unknown = "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"1234:display\":{\"x\":[0.5],\"y\":[0.1]}}}";
+        Assert.Throws<OcrModelException>(() => ModelContainer.Parse(TestModels.RandomContainerV1(Shape, 3, Unknown, null)));
+    }
+
     [Fact]
     public void AVerticalNameIsCheckedLikeAnyOtherAndMayNotRepeat()
     {

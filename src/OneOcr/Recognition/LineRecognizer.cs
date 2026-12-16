@@ -50,6 +50,19 @@ public sealed class LineRecognizer
         return copy;
     }
 
+    private LineRecognizer? _display;
+
+    /// <summary>The recognizer that reads the lines inside device-display regions in place of this one, or null: lines there are read by this recognizer like any other.</summary>
+    internal LineRecognizer? Display => _display;
+
+    /// <summary>A recognizer that shares this one's weights and buffers and hands the lines inside device-display regions to <paramref name="display"/> (null: none).</summary>
+    internal LineRecognizer WithDisplay(LineRecognizer? display)
+    {
+        var copy = (LineRecognizer)MemberwiseClone();
+        copy._display = display;
+        return copy;
+    }
+
     /// <summary>The scratch pool of this recognizer, for a page detector to share (it is thread-safe).</summary>
     internal BufferPool<float> ScratchPool => _pool;
 

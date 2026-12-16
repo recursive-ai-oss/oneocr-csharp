@@ -13,9 +13,15 @@ namespace OneOcr.Detection;
 /// <param name="Score">Mean probability over the component's cells.</param>
 /// <param name="Axis">The principal axis of the line's text-map component, when it has a reliable one; null otherwise.</param>
 /// <param name="MinConfidence">0 for an ordinary line; for a line recovered from faint text or as a lone digit, the confidence a word read from it needs to be kept.</param>
+/// <param name="InDisplay">True when the line's centre lies in a region of the <c>display</c> class: readouts are short, so their tilt is judged on a lower bar than a text line's (<see cref="Layout.TiltedLines"/>).</param>
 /// <param name="LoneDigits">True for a line recovered as a weak isolated mark in a text row (see <see cref="DetectorPostprocess"/>): only a word made of digits is kept from it.</param>
 /// <param name="Vertical">True for a column of text set top to bottom: the box is the column, and the line is read turned a quarter turn counter-clockwise.</param>
-internal readonly record struct DetectedLine(double Left, double Top, double Right, double Bottom, float Score, LineAxis? Axis = null, float MinConfidence = 0, bool LoneDigits = false, bool Vertical = false);
+/// <param name="TileCandidate">True for a line that only the tile re-read of a big display window found (see <see cref="DisplayRefiningDetector.TileMinSide"/>): the page reader keeps it only when the display recognizer's reading of it looks like a readout.</param>
+internal readonly record struct DetectedLine(double Left, double Top, double Right, double Bottom, float Score, LineAxis? Axis = null, float MinConfidence = 0, bool LoneDigits = false, bool Vertical = false, bool InDisplay = false, bool TileCandidate = false)
+{
+    /// <summary>A line that is not one of the page's own: recovered from faint text or as a lone digit, or found only by the tile re-read. It never takes part in the statistics that decide how the others are cut and cropped.</summary>
+    internal bool Secondary => MinConfidence > 0 || TileCandidate;
+}
 
 /// <summary>
 /// The direction and extent of a detected line along its principal axis (docs/spec/detector-v1.md, "Line axis"). The line frame has its
@@ -75,6 +81,9 @@ internal sealed class PageDetection
 /// <summary>Something that finds text lines, layout regions and the orientation of a gray page.</summary>
 internal interface IPageDetector
 {
+    /// <summary>Whether the model's layout head has a <c>display</c> class.</summary>
+    bool HasDisplayClass => false;
+
     /// <summary>Detects on an 8-bit gray page; boxes are in page pixels.</summary>
     PageDetection Detect(
         ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken);
@@ -93,13 +102,18 @@ internal sealed class PageDetector : IPageDetector
     private readonly KernelPath _path;
     private readonly OcrLimits _limits;
     private readonly BufferPool<float> _floats;
+    private readonly int _longSide;
+
+    public bool HasDisplayClass => _model.LayoutClasses.Contains("display");
 
     /// <param name="model">The detector network.</param>
     /// <param name="limits">Bounds to enforce.</param>
     /// <param name="path">The kernel path.</param>
     /// <param name="floats">Scratch pool to use; an engine passes the recognizer's, so the detector's scratch arrays, free once detection is over, serve the line reads instead of a second set being allocated beside them. A private pool when null.</param>
-    public PageDetector(DbNetModel model, OcrLimits limits, KernelPath path, BufferPool<float>? floats = null)
+    /// <param name="longSide">Pixels of the long side the input is scaled to (<see cref="LongSide"/> for a page; the display refiner reads window crops at 512).</param>
+    public PageDetector(DbNetModel model, OcrLimits limits, KernelPath path, BufferPool<float>? floats = null, int longSide = LongSide)
     {
+        _longSide = longSide;
         _model = model;
         _limits = limits;
         _path = Dispatch.Require(path);
@@ -108,8 +122,17 @@ internal sealed class PageDetector : IPageDetector
 
     public DbNetModel Model => _model;
 
+    /// <summary>Changes the post-processing values of the model's manifest before a page is decoded (measurements only); null leaves them as they are.</summary>
+    internal Func<DetectorPostprocess.Options, DetectorPostprocess.Options>? PostprocessAdjust { get; init; }
+
+    /// <summary>A detector with the same network, limits, kernel path and scratch pool that scales the long side of its input to <paramref name="longSide"/> instead.</summary>
+    internal PageDetector WithLongSide(int longSide) => new(_model, _limits, _path, _floats, longSide);
+
     /// <summary>The scale factor from page pixels to network pixels, <c>1024 / max(width, height)</c>.</summary>
     public static double Scale(int width, int height) => (double)LongSide / Math.Max(width, height);
+
+    /// <summary>The scale factor from input pixels to network pixels for a detector that scales the long side to <paramref name="longSide"/>.</summary>
+    internal static double Scale(int width, int height, int longSide) => (double)longSide / Math.Max(width, height);
 
     /// <summary>Detects lines, regions and orientation on an 8-bit gray page.</summary>
     /// <param name="page">The page pixels, row-major.</param>
@@ -128,7 +151,7 @@ internal sealed class PageDetector : IPageDetector
             throw new ArgumentException("The page is smaller than width times height.", nameof(page));
         }
 
-        double scale = Scale(width, height);
+        double scale = Scale(width, height, _longSide);
         int nw = Math.Max(1, (int)Math.Round(width * scale, MidpointRounding.ToEven));
         int nh = Math.Max(1, (int)Math.Round(height * scale, MidpointRounding.ToEven));
         int paddedW = (nw + 31) / 32 * 32, paddedH = (nh + 31) / 32 * 32;
@@ -172,7 +195,7 @@ internal sealed class PageDetector : IPageDetector
             try
             {
                 clock = StageClock.Start();
-                PageDetection found = DetectorPostprocess.Decode(maps, _model, scale, width, height, _limits, sigma, source, nw, nh);
+                PageDetection found = DetectorPostprocess.Decode(maps, _model, scale, width, height, _limits, sigma, source, nw, nh, PostprocessAdjust?.Invoke(_model.Postprocess));
                 StageClock.Stop("n5 map decode", clock);
                 return found;
             }

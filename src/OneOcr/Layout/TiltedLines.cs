@@ -36,6 +36,12 @@ internal static class TiltedLines
     /// <summary>The ratio of the variance along the axis to the variance across it that marks a single line (about 10:1 in length).</summary>
     internal static double MinElongation = 100;
 
+    /// <summary>The bar for a line inside a display region: a readout is a few digits wide, far from the 10:1 shape of a text line, but its tilt is as real. Fewest cells ...</summary>
+    internal static int DisplayMinCells = 12;
+
+    /// <summary>... and smallest elongation of such a line (about 3.5:1).</summary>
+    internal static double DisplayMinElongation = 12;
+
     /// <summary>How many times thickness over length an axis angle (as a sine) must exceed to be believed.</summary>
     internal static double NoiseFactor = 0.15;
 
@@ -43,13 +49,13 @@ internal static class TiltedLines
     private const long MaxStripPixels = 1L << 23;
 
     /// <summary>Whether a detected line is cut along its axis.</summary>
-    public static bool IsTilted(Detection.LineAxis a)
+    public static bool IsTilted(Detection.LineAxis a, bool inDisplay = false)
     {
         double s = Math.Abs(a.Sin);
         // A short, thick component has a ragged outline and an unreliable axis: its angle must clear a noise floor that grows with
         // thickness over length, on top of the fixed tolerance.
         double noise = NoiseFactor * (a.V1 - a.V0) / (a.U1 - a.U0);
-        return a.Cells >= MinCells && a.Elongation >= MinElongation && s >= Math.Max(ToleranceSin, noise) && s <= MaxSin;
+        return a.Cells >= (inDisplay ? DisplayMinCells : MinCells) && a.Elongation >= (inDisplay ? DisplayMinElongation : MinElongation) && s >= Math.Max(ToleranceSin, noise) && s <= MaxSin;
     }
 
     /// <summary>
@@ -60,7 +66,7 @@ internal static class TiltedLines
     public static bool TryInkBoxes(
         Detection.DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, List<StripLine> result, int leaf, bool? pageIsDarkInk = null, int typicalBox = 0)
     {
-        if (line.Axis is not { } a || threshold < 0 || !IsTilted(a))
+        if (line.Axis is not { } a || threshold < 0 || !IsTilted(a, line.InDisplay))
         {
             return false;
         }

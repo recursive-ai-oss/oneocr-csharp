@@ -296,6 +296,7 @@ public static partial class OcrPageJson
         OcrRegionRole.Footer => "footer",
         OcrRegionRole.FormField => "formField",
         OcrRegionRole.Checkbox => "checkbox",
+        OcrRegionRole.Display => "display",
         _ => "text",
     };
 

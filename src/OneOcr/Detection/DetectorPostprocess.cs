@@ -98,12 +98,13 @@ internal static class DetectorPostprocess
     /// <param name="gray">The gray page at detector scale (<paramref name="grayWidth"/> by <paramref name="grayHeight"/>), when the model's faint-text recovery needs it.</param>
     /// <param name="grayWidth">Width of <paramref name="gray"/>.</param>
     /// <param name="grayHeight">Height of <paramref name="gray"/>.</param>
+    /// <param name="options">Post-processing values to use instead of the model's own, or null.</param>
     public static PageDetection Decode(
         DetectorMaps maps, DbNetModel model, double scale, int pageWidth, int pageHeight, OcrLimits limits, double? sigma = null,
-        ReadOnlySpan<Gray8> gray = default, int grayWidth = 0, int grayHeight = 0) =>
+        ReadOnlySpan<Gray8> gray = default, int grayWidth = 0, int grayHeight = 0, Options? options = null) =>
         Decode(
             maps.Prob, maps.ProbWidth, maps.ProbHeight, maps.Layout, maps.LayoutWidth, maps.LayoutHeight, maps.LayoutStride,
-            model.LayoutClasses, model.LayoutTrained, maps.Orientation, scale, pageWidth, pageHeight, limits, model.Postprocess, sigma, gray, grayWidth, grayHeight);
+            model.LayoutClasses, model.LayoutTrained, maps.Orientation, scale, pageWidth, pageHeight, limits, options ?? model.Postprocess, sigma, gray, grayWidth, grayHeight);
 
     /// <summary>Decodes maps given as plain arrays: text logits <c>[h][w]</c> and layout logits <c>[h][w][stride]</c>.</summary>
     internal static PageDetection Decode(
@@ -137,7 +138,7 @@ internal static class DetectorPostprocess
             lines.Add((x0 - d, y0 - d, x1 + d, y1 + d, c.Score, c.Axis is { } a ? GrowAxis(a, k * o.TextExpand) : null));
         }
 
-        int table = IndexOf(classNames, "table"), figure = IndexOf(classNames, "figure");
+        int table = IndexOf(classNames, "table"), figure = IndexOf(classNames, "figure"), display = IndexOf(classNames, "display");
         List<(int Class, double X0, double Y0, double X1, double Y1, float Score)> regions = [];
         int total = 0;
         for (int cls = 0; cls < classNames.Count; cls++)
@@ -154,7 +155,8 @@ internal static class DetectorPostprocess
                 double core = Math.Min(x1 - x0, y1 - y0);
                 double d = (core <= LayoutGrowSmall ? core / 3.0 : LayoutGrowCap) * o.LayoutExpand;
                 var box = (X0: x0 - d, Y0: y0 - d, X1: x1 + d, Y1: y1 + d);
-                if (cls != table && cls != figure)
+                // A display window is not made of text lines, so like a table or a figure it keeps its own box.
+                if (cls != table && cls != figure && cls != display)
                 {
                     box = Snap(box, lines);
                 }
@@ -177,12 +179,33 @@ internal static class DetectorPostprocess
             FindLone(loneLines, found, lines, faintLines, prob, probWidth, probHeight, textThreshold, o.TextExpand, Math.Min(LoneMaxCandidates, limits.MaxLinesPerPage - found.Count - faintLines.Count));
         }
 
-        var outLines = new List<DetectedLine>(lines.Count + faintLines.Count + loneLines.Count);
+        // Inside the regions the model calls a device display, text is looked for at a lower threshold: a readout's lit segments are weak text to a
+        // network trained mostly on print. These lines come last and, like the faint ones, take no part in the regions' snapping.
+        List<(double X0, double Y0, double X1, double Y1, float Score, CellAxis? Axis)> displayLines = [];
+        int displayClass = IndexOf(classNames, "display");
+        var displayBoxes = new List<(double X0, double Y0, double X1, double Y1)>();
+        if (displayClass >= 0 && trained[displayClass])
+        {
+            foreach (var r in regions)
+            {
+                if (r.Class == displayClass && displayBoxes.Count < DisplayMaxRegions)
+                {
+                    displayBoxes.Add((r.X0, r.Y0, r.X1, r.Y1));
+                }
+            }
+        }
+
+        if (DisplayTextThreshold > 0 && displayClass >= 0 && trained[displayClass])
+        {
+            FindInDisplay(displayLines, found, lines, faintLines, regions, displayClass, prob, probWidth, probHeight, textThreshold, o.TextExpand, Math.Min(DisplayMaxLines, limits.MaxLinesPerPage - found.Count - faintLines.Count - loneLines.Count));
+        }
+
+        var outLines = new List<DetectedLine>(lines.Count + faintLines.Count + loneLines.Count + displayLines.Count);
         foreach (var l in lines)
         {
             if (Clip(l.X0 / scale, l.Y0 / scale, l.X1 / scale, l.Y1 / scale, pageWidth, pageHeight) is { } b)
             {
-                outLines.Add(new DetectedLine(b.L, b.T, b.R, b.B, l.Score, l.Axis is { } ax ? ToPage(ax, scale) : null));
+                outLines.Add(new DetectedLine(b.L, b.T, b.R, b.B, l.Score, l.Axis is { } ax ? ToPage(ax, scale) : null, InDisplay: InRegion(displayBoxes, l)));
             }
         }
 
@@ -191,6 +214,14 @@ internal static class DetectorPostprocess
             if (Clip(l.X0 / scale, l.Y0 / scale, l.X1 / scale, l.Y1 / scale, pageWidth, pageHeight) is { } b)
             {
                 outLines.Add(new DetectedLine(b.L, b.T, b.R, b.B, l.Score, l.Axis is { } ax ? ToPage(ax, scale) : null, (float)o.Faint!.Value.MinConfidence));
+            }
+        }
+
+        foreach (var l in displayLines)
+        {
+            if (Clip(l.X0 / scale, l.Y0 / scale, l.X1 / scale, l.Y1 / scale, pageWidth, pageHeight) is { } b)
+            {
+                outLines.Add(new DetectedLine(b.L, b.T, b.R, b.B, l.Score, l.Axis is { } ax ? ToPage(ax, scale) : null, InDisplay: true));
             }
         }
 
@@ -214,6 +245,115 @@ internal static class DetectorPostprocess
         (int quarter, float confidence) = Orientation(orientation);
         return new PageDetection { Lines = outLines, Regions = outRegions, Quarter = quarter, OrientationConfidence = confidence, Sigma = sigma, Junk = junk, RuleApplied = ruleApplied };
     }
+
+    /// <summary>The text probability a cell needs inside a region of the <c>display</c> class: below the page's text threshold, so that the lit segments of a readout count as text. 0 turns the look off.</summary>
+    internal static double DisplayTextThreshold = 0.15;
+
+    /// <summary>Most lines this look adds to a page.</summary>
+    internal static int DisplayMaxLines = 64;
+
+    /// <summary>Most display regions the look follows (the strongest come first by area).</summary>
+    internal const int DisplayMaxRegions = 32;
+
+    // Whether the centre of a line (network pixels) lies in one of the boxes.
+    private static bool InRegion(List<(double X0, double Y0, double X1, double Y1)> boxes, (double X0, double Y0, double X1, double Y1, float Score, CellAxis? Axis) l)
+    {
+        double cx = (l.X0 + l.X1) / 2, cy = (l.Y0 + l.Y1) / 2;
+        foreach (var b in boxes)
+        {
+            if (cx >= b.X0 && cx <= b.X1 && cy >= b.Y0 && cy <= b.Y1)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Text-map components above DisplayTextThreshold that lie inside a display region and away from every other line. Cells outside the display
+    // regions and cells of (or next to) ordinary lines are masked first; a candidate that still overlaps another line's box is dropped.
+    private static void FindInDisplay(
+        List<(double X0, double Y0, double X1, double Y1, float Score, CellAxis? Axis)> into, List<Component> main,
+        List<(double X0, double Y0, double X1, double Y1, float Score, CellAxis? Axis)> mainLines,
+        List<(double X0, double Y0, double X1, double Y1, float Score, CellAxis? Axis)> faintLines,
+        List<(int Class, double X0, double Y0, double X1, double Y1, float Score)> regions, int displayClass, float[] prob, int width, int height, float mainThreshold, double expand, int room)
+    {
+        int cells = width * height;
+        if (room <= 0 || cells == 0)
+        {
+            return;
+        }
+
+        var boxes = new List<(double X0, double Y0, double X1, double Y1)>();
+        foreach (var r in regions)
+        {
+            if (r.Class == displayClass && boxes.Count < DisplayMaxRegions)
+            {
+                boxes.Add((r.X0, r.Y0, r.X1, r.Y1));
+            }
+        }
+
+        if (boxes.Count == 0)
+        {
+            return;
+        }
+
+        float threshold = (float)Math.Log(DisplayTextThreshold / (1 - DisplayTextThreshold));
+        float[] masked = System.Buffers.ArrayPool<float>.Shared.Rent(cells);
+        try
+        {
+            Array.Fill(masked, float.NegativeInfinity, 0, cells);
+            foreach (var b in boxes)
+            {
+                int x0 = Math.Max(0, (int)Math.Floor(b.X0 / TextStride)), x1 = Math.Min(width - 1, (int)Math.Ceiling(b.X1 / TextStride) - 1);
+                int y0 = Math.Max(0, (int)Math.Floor(b.Y0 / TextStride)), y1 = Math.Min(height - 1, (int)Math.Ceiling(b.Y1 / TextStride) - 1);
+                for (int y = y0; y <= y1; y++)
+                {
+                    Array.Copy(prob, (y * width) + x0, masked, (y * width) + x0, Math.Max(0, x1 - x0 + 1));
+                }
+            }
+
+            foreach (Component c in main)
+            {
+                for (int y = Math.Max(0, c.Y0 - 1); y <= Math.Min(height - 1, c.Y1 + 1); y++)
+                {
+                    for (int x = Math.Max(0, c.X0 - 1); x <= Math.Min(width - 1, c.X1 + 1); x++)
+                    {
+                        if (prob[(y * width) + x] > mainThreshold || NearOn(prob, width, height, x, y, mainThreshold))
+                        {
+                            masked[(y * width) + x] = float.NegativeInfinity;
+                        }
+                    }
+                }
+            }
+
+            const double k = TextShrink / (1 - (2 * TextShrink));
+            foreach (Component c in Label(masked, width, height, 1, 0, threshold, Math.Max(MinTextCells, DisplayMinCells), room, nameof(OcrLimits.MaxLinesPerPage), withAxis: true, stopAtMax: true))
+            {
+                if (OverlapsMain(main, c))
+                {
+                    continue;
+                }
+
+                double x0 = c.X0 * TextStride, y0 = c.Y0 * TextStride, x1 = (c.X1 + 1) * TextStride, y1 = (c.Y1 + 1) * TextStride;
+                double d = k * Math.Min(x1 - x0, y1 - y0) * expand;
+                (double X0, double Y0, double X1, double Y1) box = (x0 - d, y0 - d, x1 + d, y1 + d);
+                if (OverlapsLine(mainLines, box) || OverlapsLine(faintLines, box))
+                {
+                    continue;
+                }
+
+                into.Add((box.X0, box.Y0, box.X1, box.Y1, c.Score, c.Axis is { } a ? GrowAxis(a, k * expand) : null));
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<float>.Shared.Return(masked);
+        }
+    }
+
+    /// <summary>Fewest cells of a line found inside a display region.</summary>
+    internal static int DisplayMinCells = 6;
 
     // Text-map components that exist only below the page's text threshold, away from every ordinary line, on a dark background. Cells
     // next to an ordinary line (its fringe) are masked first, so a line's own halo is never a candidate; a candidate that still overlaps

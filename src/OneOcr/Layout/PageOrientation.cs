@@ -66,6 +66,9 @@ internal sealed class ClassicalOrientation : IOrientationDetector
     // When the profiles do not decide, the other direction wins only by reading this much more confidently.
     private const double AxisMargin = 0.15;
 
+    // Another recognizer's reading of the page as given must be at least this confident to count against a quarter turn.
+    private const double MinOtherConfidence = 0.5;
+
     // Turning half way round needs most of the sample lines (by length) to read better that way.
     private const double TurnedShareNeeded = 0.6;
 
@@ -163,7 +166,37 @@ internal sealed class ClassicalOrientation : IOrientationDetector
 
         Reading otherReading = Read(page, 1, PagePreparation.ActedSlope(sideways), cancellationToken);
         trace?.Add($"axis 1: upright {otherReading.Upright:F3} turned {otherReading.Turned:F3} share {otherReading.TurnedShare:F2}");
-        return otherReading.Best >= SureConfidence && otherReading.Best > firstReading.Best + AxisMargin ? otherReading.Degrees(1) : firstReading.Degrees(0);
+        int degrees = otherReading.Best >= SureConfidence && otherReading.Best > firstReading.Best + AxisMargin ? otherReading.Degrees(1) : firstReading.Degrees(0);
+        if (degrees % 180 != 0 && OtherRecognizerReadsAsGiven(page, flat, sideways, cancellationToken))
+        {
+            // The first recognizer reads text of a script it does not know as confident noise in either direction, a sideways page included.
+            trace?.Add("axis 0: another recognizer reads the page as it is far better than turned");
+            return firstReading.Degrees(0);
+        }
+
+        return degrees;
+    }
+
+    // Whether an installed recognizer other than the first reads the page as given clearly better than turned a quarter: then the first one's preference
+    // for the turned page (profiles that do not decide the line direction) is noise from a script it cannot read, and the page stays as it is.
+    private bool OtherRecognizerReadsAsGiven(OrientationInput page, SkewEstimate flat, SkewEstimate sideways, CancellationToken cancellationToken)
+    {
+        foreach (LineRecognizer other in _others)
+        {
+            Reading asGiven = Read(page, 0, PagePreparation.ActedSlope(flat), cancellationToken, other);
+            if (asGiven.Best < MinOtherConfidence)
+            {
+                continue;
+            }
+
+            Reading turnedQuarter = Read(page, 1, PagePreparation.ActedSlope(sideways), cancellationToken, other);
+            if (asGiven.Best > turnedQuarter.Best + AxisMargin)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Latin, Greek and Cyrillic text has more ink above its x-height band (ascenders, capitals, accents) than below it (descenders).
@@ -265,7 +298,7 @@ internal sealed class ClassicalOrientation : IOrientationDetector
     }
 
     // Turns the page by `quarter` quarter turns and straightens it by `slope`, then reads sample lines upright and half way round.
-    private Reading Read(OrientationInput page, int quarter, int slope, CancellationToken cancellationToken)
+    private Reading Read(OrientationInput page, int quarter, int slope, CancellationToken cancellationToken, LineRecognizer? only = null)
     {
         var frame = new PageFrame(page.Width, page.Height, quarter, slope);
         Gray8[]? turned = null, straight = null;
@@ -289,7 +322,7 @@ internal sealed class ClassicalOrientation : IOrientationDetector
                 (width, height) = (frame.DeskewedWidth, frame.DeskewedHeight);
             }
 
-            return Sample(pixels, width, height, page.Degree, cancellationToken);
+            return only is null ? Sample(pixels, width, height, page.Degree, cancellationToken) : Sample(only, pixels, width, height, page.Degree, cancellationToken);
         }
         finally
         {

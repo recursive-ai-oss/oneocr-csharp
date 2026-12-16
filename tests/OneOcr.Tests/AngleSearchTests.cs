@@ -34,6 +34,19 @@ public class AngleSearchTests
     }
 
     [Fact]
+    public void WordsOfTileLinesTakeNoPartInTheScoresOrInTheWeaknessOfAReading()
+    {
+        var own = new OcrWord("12.5", new OcrBox(0, 0, 10, 10), 1f, 1f, OcrSource.Ocr, []);
+        var tile = new OcrWord("98.7", new OcrBox(20, 0, 30, 10), 1f, 1f, OcrSource.Ocr, []) { FromTile = true };
+        var line = new OcrLine("12.5 98.7", [own, tile], [0], new OcrBox(0, 0, 30, 10), 1f, OcrSource.Ocr);
+        var page = new OcrPage(0, 100, 100, 72, [new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 30, 10), [line], 1f)]);
+        Assert.Equal(4.0, PageAngleSearch.Score(page), 6);
+        Assert.Equal(4.0, PageAngleSearch.QuarterScore(page), 6);
+        Assert.False(PageAngleSearch.IsWeak(page, out double share));
+        Assert.Equal(1.0, share, 9);
+    }
+
+    [Fact]
     public void ASearchKeepsTheFirstReadingUnlessAnAngleClearlyBeatsIt()
     {
         OcrPage first = Scored(100);
@@ -117,6 +130,46 @@ public class AngleSearchTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         Assert.Throws<OperationCanceledException>(() => PageAngleSearch.Search(Scored(1), _ => Scored(1), cts.Token));
+    }
+
+    // A page with one word of the given text and confidence, inside a display region when `display`.
+    private static OcrPage WordPage(string text, float confidence, bool display)
+    {
+        var word = new OcrWord(text, new OcrBox(0, 0, 10, 10), confidence, confidence, OcrSource.Ocr, []);
+        var line = new OcrLine(text, [word], [0], new OcrBox(0, 0, 10, 10), 1f, OcrSource.Ocr);
+        var block = new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 10, 10), [line], 1f);
+        OcrRegion[] regions = display ? [new OcrRegion { Role = OcrRegionRole.Display, Box = new OcrBox(0, 0, 20, 20), Confidence = 1f, Source = OcrSource.Ocr, BlockIndices = [0] }] : [];
+        return new OcrPage(0, 100, 100, 72, [block], regions);
+    }
+
+    [Fact]
+    public void TheScoreOfReadoutsCountsDigitWordsInsideDisplayRegionsOnly()
+    {
+        Assert.Equal(4.0, PageAngleSearch.DisplayScore(WordPage("12.5", 1f, display: true)), 6);
+        Assert.Equal(0.0, PageAngleSearch.DisplayScore(WordPage("12.5", 1f, display: false)), 6);
+        Assert.Equal(0.0, PageAngleSearch.DisplayScore(WordPage("caption", 1f, display: true)), 6);
+        Assert.Equal(0.0, PageAngleSearch.DisplayScore(WordPage("12.5", 0.4f, display: true)), 6);
+    }
+
+    [Fact]
+    public void ATurnedReadingWithoutTheReadoutsDoesNotReplaceAPageWhoseDisplayReads()
+    {
+        OcrPage first = WordPage("12.5", 1f, display: true);
+        // The quarter turns and every angle read a long confident text with no display region: by the ordinary scores they win.
+        OcrPage text = WordPage("a1234567890123456789", 1f, display: false);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, _ => text, default, light: false, readQuarter: _ => text);
+        Assert.Null(angle);
+        Assert.Same(first, page);
+    }
+
+    [Fact]
+    public void ATurnedReadingThatReadsMoreOfTheDisplayStillWins()
+    {
+        OcrPage first = WordPage("12.5", 1f, display: true);
+        OcrPage better = WordPage("12345.678", 1f, display: true);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, _ => first, default, light: false, readQuarter: q => q == 2 ? better : first);
+        Assert.Equal(180, angle);
+        Assert.Same(better, page);
     }
 
     // A tilted page with a random-weight recognizer: nothing is read with confidence, so the page is weak, the search runs, finds nothing

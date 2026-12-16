@@ -1,0 +1,201 @@
+using OneOcr.Recognition;
+
+namespace OneOcr.Layout;
+
+/// <summary>
+/// What to do with a line inside a display region that the display recognizer reads as nothing, or only with little confidence: the ordinary recognizer has already read the same
+/// crop, and its reading is kept instead. Off unless a floor is set (measurements only).
+/// </summary>
+internal static class DisplayFallback
+{
+    /// <summary>
+    /// Negative: off. Otherwise a display line whose reading has no word, or whose most confident word is below this value, is replaced by the ordinary recognizer's reading
+    /// when that has a word.
+    /// </summary>
+    internal static double Floor = -1;
+
+    /// <summary>
+    /// 0: a display line's box is the ink of its read words. 1: the detector's (or refiner's) line box. 2: the union of both. 3 (default): each edge a blend of the two, weighted 0.75 towards the detector's box (<see cref="BoxBlend"/>).
+    /// Truth boxes of readouts are often drawn around the whole readout, not around the ink that the reading found.
+    /// </summary>
+    internal static int BoxRule = 3;
+
+    /// <summary>Weight of the detector's box in rule 3 (the read ink has the rest). Default 0.75.</summary>
+    internal static double BoxBlend = 0.75;
+
+    private static double Mix(double ink, double detector) => ink + (BoxBlend * (detector - ink));
+
+    /// <summary>Moves the extreme edges of a display line's words to the line box chosen by <see cref="BoxRule"/>; the four numbers are the detector's line box.</summary>
+    internal static void ApplyBoxRule(List<OcrWord> words, int left, int top, int right, int bottom)
+    {
+        if (BoxRule <= 0 || words.Count == 0)
+        {
+            return;
+        }
+
+        OcrBox u = words[0].Box;
+        foreach (OcrWord w in words)
+        {
+            u = OcrBox.Union(u, w.Box);
+        }
+
+        double l, t, r, b;
+        switch (BoxRule)
+        {
+            case 1: (l, t, r, b) = (left, top, right, bottom); break;
+            case 2: (l, t, r, b) = (Math.Min(u.Left, left), Math.Min(u.Top, top), Math.Max(u.Right, right), Math.Max(u.Bottom, bottom)); break;
+            default: (l, t, r, b) = (Mix(u.Left, left), Mix(u.Top, top), Mix(u.Right, right), Mix(u.Bottom, bottom)); break;
+        }
+
+        for (int i = 0; i < words.Count; i++)
+        {
+            OcrBox x = words[i].Box;
+            double nl = x.Left == u.Left ? l : x.Left, nr = x.Right == u.Right ? r : x.Right;
+            double nt = x.Top == u.Top ? t : x.Top, nb = x.Bottom == u.Bottom ? b : x.Bottom;
+            if (BoxRule == 1)
+            {
+                nt = t;
+                nb = b;
+            }
+
+            words[i] = words[i] with { Box = new OcrBox(nl, nt, nr, nb) };
+        }
+    }
+
+    /// <summary>
+    /// Default 12; 0: off. A page with at least this many one-character lines below <see cref="JunkSingleBelow"/> raw confidence (grain of a photo read as text: the lines of a device
+    /// photo on which no display window was found are mostly such marks) drops its stray marks and its digit-free printed labels like a display region does. Document
+    /// pages carry a handful of such marks at most.
+    /// </summary>
+    internal static int SpeckPageMin = 12;
+
+    /// <summary>Whether a line of <paramref name="chars"/> characters with this length-weighted raw confidence sum is a stray one-character mark.</summary>
+    internal static bool IsStrayMark(int chars, double rawSum) => chars == 1 && rawSum < JunkSingleBelow;
+
+    /// <summary>Whether the page's non-table lines hold at least <see cref="SpeckPageMin"/> stray one-character lines.</summary>
+    internal static bool IsSpeckPage(List<OrderBlock> plan, List<OrderStrip> strips)
+    {
+        if (SpeckPageMin <= 0 || JunkSingleBelow < 0)
+        {
+            return false;
+        }
+
+        int specks = 0;
+        foreach (OrderBlock block in plan)
+        {
+            if (block.IsTable || block.Cells is not null)
+            {
+                continue;
+            }
+
+            foreach (OrderLine ol in block.Lines)
+            {
+                int chars = 0;
+                double raw = 0;
+                foreach (OrderFragment frag in ol.Fragments)
+                {
+                    for (int k = 0; k < frag.WordCount && chars <= 1; k++)
+                    {
+                        OcrWord w = strips[frag.Strip].Words[frag.WordStart + k];
+                        chars += w.Text.Length;
+                        raw += w.RawConfidence * w.Text.Length;
+                    }
+                }
+
+                if (IsStrayMark(chars, raw) && ++specks >= SpeckPageMin)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A line that only the tile re-read of a big display window found (<see cref="Detection.DisplayRefiningDetector.TileMinSide"/>) is kept when the display recognizer's raw confidence
+    /// (the mean over its characters of the largest probability of their runs, not the reporting curve) is at least this value and the reading has <see cref="TileMinDigits"/> digits.
+    /// </summary>
+    internal static double TileMinConfidence = 0.95;
+
+    /// <summary>See <see cref="TileMinConfidence"/>.</summary>
+    internal static int TileMinDigits = 1;
+
+    /// <summary>Whether a tile candidate's reading looks like a readout (see <see cref="TileMinConfidence"/>).</summary>
+    internal static bool KeepsTileLine(LineWords read)
+    {
+        if (read.RawConfidence < (float)TileMinConfidence)
+        {
+            return false;
+        }
+
+        int digits = 0;
+        foreach (System.Text.Rune r in read.Text.EnumerateRunes())
+        {
+            digits += System.Text.Rune.IsDigit(r) ? 1 : 0;
+        }
+
+        return digits >= TileMinDigits;
+    }
+
+    /// <summary>Whether the display recognizer's reading should give way to the ordinary recognizer's.</summary>
+    internal static bool Replace(LineWords display, LineWords ordinary)
+    {
+        if (Floor < 0 || ordinary.Words.Count == 0)
+        {
+            return false;
+        }
+
+        if (display.Words.Count == 0)
+        {
+            return true;
+        }
+
+        float best = 0;
+        foreach (RecognizedWord w in display.Words)
+        {
+            best = Math.Max(best, w.Confidence);
+        }
+
+        return best < Floor;
+    }
+
+    /// <summary>
+    /// Negative: off. Default 0.7: a display line of at most one character whose confidence (the characters' raw confidences, length-weighted over the words) is below this
+    /// value is dropped: a stray mark of the device's housing or glare read as a symbol.
+    /// </summary>
+    internal static double JunkSingleBelow = 0.7;
+
+    /// <summary>0: off. Default 4: a display line with no digit and at least this many characters is dropped: printed labels and legends around the readout, not the readout.</summary>
+    internal static int JunkLabelChars = 4;
+
+    /// <summary>
+    /// Whether a line of a page with a display region is a stray mark or a printed label rather than a readout (see <see cref="JunkSingleBelow"/>, <see cref="JunkLabelChars"/>).
+    /// A stray mark is judged anywhere on the page; a printed label only when the line lies inside a display region, so text elsewhere on the photo
+    /// (a brand, a caption, a document beside the device) stays.
+    /// </summary>
+    internal static bool IsJunk(OcrLine line, bool insideRegion)
+    {
+        if (JunkSingleBelow < 0 && JunkLabelChars <= 0)
+        {
+            return false;
+        }
+
+        int chars = 0, digits = 0, length = 0;
+        double raw = 0;
+        foreach (OcrWord w in line.Words)
+        {
+            foreach (System.Text.Rune r in w.Text.EnumerateRunes())
+            {
+                chars++;
+                digits += System.Text.Rune.IsDigit(r) ? 1 : 0;
+            }
+
+            raw += w.RawConfidence * w.Text.Length;
+            length += w.Text.Length;
+        }
+
+        raw = length == 0 ? 0 : raw / length;
+        return (JunkSingleBelow >= 0 && chars <= 1 && raw < JunkSingleBelow) || (insideRegion && JunkLabelChars > 0 && digits == 0 && chars >= JunkLabelChars);
+    }
+}

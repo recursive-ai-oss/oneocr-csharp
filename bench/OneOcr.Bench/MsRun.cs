@@ -5,7 +5,7 @@ using System.Text.Json;
 using OneImage;
 using OneOcr;
 
-// OneOcr.Bench ms --root DIR --out DIR [--sets a,b] [--families FILE,FILE] [--models DIR] [--languages ar,he | --hint 1]
+// OneOcr.Bench ms --root DIR --out DIR [--recognizer FILE] [--detector FILE] [--sets a,b] [--families FILE,FILE] [--models DIR] [--languages ar,he | --hint 1]
 //                 [--identifier FILE | --noidentifier 1] [--degree N] [--resume 1]
 //
 // Reads the pages of the multi-script evaluation sets under --root (<set>/pages/*.png) and writes what bench/oneocr_bench/ms_score.py reads:
@@ -31,7 +31,126 @@ internal static class MsRun
         StageClock.Enabled = stages;
 
         var clock = Stopwatch.StartNew();
-        OcrEngine engine = OcrEngine.LoadBundled();
+        // --recognizer FILE replaces the bundled recognizer (the bundled page models stay); --detector FILE replaces the bundled page detector.
+        OcrEngine engine = o.TryGetValue("recognizer", out string? recognizerFile) ? OcrEngine.Load(recognizerFile) : OcrEngine.LoadBundled();
+        if (o.TryGetValue("detector", out string? detectorFile))
+        {
+            engine = engine.WithDetector(detectorFile);
+        }
+
+        if (o.TryGetValue("refinergrow", out string? refinerGrow))
+        {
+            // --refinergrow X: growth factor of the display refiner's line boxes instead of its manifest's (read before --refiner).
+            OneOcr.Detection.DisplayRefiningDetector.RefinerTextExpand = double.Parse(refinerGrow, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("refiner", out string? refinerFile))
+        {
+            // --refiner FILE: the display refiner (a file replaces the bundled one, "none" removes it).
+            engine = refinerFile == "none" ? engine.WithoutDisplayRefiner() : engine.WithDisplayRefiner(refinerFile);
+        }
+
+        if (o.ContainsKey("finderunion"))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.FinderUnion = o["finderunion"] != "0";
+        }
+
+        if (o.TryGetValue("finderthr", out string? finderThr))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.FinderLayoutThreshold = double.Parse(finderThr, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("finder", out string? finderFile))
+        {
+            // --finder FILE: the display window finder (a file adds it, "none" runs the tile scan as before). --finderscan 1: the tile scan still runs when the finder proposes no window.
+            if (finderFile == "none")
+            {
+                OneOcr.Detection.DisplayRefiningDetector.UseFinder = false;
+            }
+            else
+            {
+                engine = engine.WithDisplayWindowFinder(finderFile);
+            }
+        }
+
+        if (o.ContainsKey("finderscan"))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.FinderFallbackScan = o["finderscan"] != "0";
+        }
+
+        if (o.TryGetValue("displayfallback", out string? displayFallback))
+        {
+            // --displayfallback F: a display line the display recognizer reads as nothing (or below confidence F) keeps the ordinary recognizer's reading (default 12, 0 off).
+            OneOcr.Layout.DisplayFallback.Floor = double.Parse(displayFallback, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("speckpage", out string? speckPage))
+        {
+            // --speckpage N: a page with at least N stray one-character lines drops them and its digit-free printed labels (default 12, 0 off).
+            OneOcr.Layout.DisplayFallback.SpeckPageMin = int.Parse(speckPage, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("displaytile", out string? displayTile))
+        {
+            // --displaytile S[,C[,K]]: windows whose longer side (with margin) is at least S pixels are also read in four tiles (0 off, default 400); a tile-only line is kept when the display
+            // recognizer's raw confidence is at least C (default 0.95) and it reads a digit; K (default 0.5, 2 off) drops a tile line of which that share lies inside another line.
+            string[] t = displayTile.Split(',');
+            OneOcr.Detection.DisplayRefiningDetector.TileMinSide = double.Parse(t[0], System.Globalization.CultureInfo.InvariantCulture);
+            if (t.Length > 1)
+            {
+                OneOcr.Layout.DisplayFallback.TileMinConfidence = double.Parse(t[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (t.Length > 2)
+            {
+                OneOcr.Detection.DisplayRefiningDetector.TileContained = double.Parse(t[2], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (o.TryGetValue("displayguard", out string? displayGuard))
+        {
+            // --displayguard 0|1[,R]: on a page whose display already reads, quarter turns and angles replace the reading only when they read more readout words (default 1); R counts a readout word by its raw confidence (default 0: the calibrated one, 0.5).
+            string[] g = displayGuard.Split(',');
+            OneOcr.Layout.PageAngleSearch.DisplayGuard = g[0] != "0";
+            if (g.Length > 1)
+            {
+                OneOcr.Layout.PageAngleSearch.DisplayRaw = float.Parse(g[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (o.TryGetValue("displaybox", out string? displayBox))
+        {
+            // --displaybox N: display line boxes from 0 the read ink, 1 the detector line box, 2 the union, 3 (default) the blend of both (weight of the detector box as a second number; defaults 3 and 0.75).
+            string[] bx = displayBox.Split(',');
+            OneOcr.Layout.DisplayFallback.BoxRule = int.Parse(bx[0], System.Globalization.CultureInfo.InvariantCulture);
+            if (bx.Length > 1)
+            {
+                OneOcr.Layout.DisplayFallback.BoxBlend = double.Parse(bx[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (o.TryGetValue("displayjunk", out string? displayJunk))
+        {
+            // --displayjunk R,N: a display line of at most one character below raw confidence R, or with no digit and at least N characters, is dropped (default 12, 0 off).
+            string[] j = displayJunk.Split(',');
+            OneOcr.Layout.DisplayFallback.JunkSingleBelow = double.Parse(j[0], System.Globalization.CultureInfo.InvariantCulture);
+            OneOcr.Layout.DisplayFallback.JunkLabelChars = int.Parse(j[1], System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("displaymargin", out string? displayMargin))
+        {
+            // --displaymargin H,V: horizontal and vertical crop margins (fractions of the line height) of device-display lines (default 0.5,0.25).
+            string[] m = displayMargin.Split(',');
+            OneOcr.Layout.LinePreprocessor.DisplayHorizontalMargin = double.Parse(m[0], System.Globalization.CultureInfo.InvariantCulture);
+            OneOcr.Layout.LinePreprocessor.DisplayVerticalMargin = double.Parse(m[1], System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("display-recognizer", out string? displayFile) && displayFile != "none")
+        {
+            // --display-recognizer FILE: reads the lines inside device-display regions with this recognizer (see OcrEngine.WithDisplayRecognizer).
+            engine = engine.WithDisplayRecognizer(displayFile);
+        }
+
         if (o.TryGetValue("models", out string? dir))
         {
             engine = engine.WithInstalledRecognizers(dir);
@@ -79,13 +198,63 @@ internal static class MsRun
             OneOcr.Recognition.StrayMarks.MinShare = double.Parse(strayShare, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("displaythr", out string? displayThr))
+        {
+            // --displaythr X / --displaycells N: the text probability and smallest component of the look inside display regions (0 switches it off).
+            OneOcr.Detection.DetectorPostprocess.DisplayTextThreshold = double.Parse(displayThr, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("quarters", out string? quarters))
+        {
+            // --quarters 0: no quarter-turn reading in the angle search of pages with a display.
+            OcrEngine.QuarterSearchForDisplays = int.Parse(quarters, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("quarterword", out string? quarterWord))
+        {
+            OneOcr.Layout.PageAngleSearch.QuarterWord = float.Parse(quarterWord, CultureInfo.InvariantCulture);
+        }
+
+        SplitFragments = o.ContainsKey("splitfrags");
+
+        if (o.TryGetValue("displayelong", out string? displayElong))
+        {
+            // --displayelong X: the elongation a line in a display region needs to be read along its own axis (see TiltedLines; 100 = the text-line bar).
+            OneOcr.Layout.TiltedLines.DisplayMinElongation = double.Parse(displayElong, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("displaycells", out string? displayCells))
+        {
+            OneOcr.Detection.DetectorPostprocess.DisplayMinCells = int.Parse(displayCells, CultureInfo.InvariantCulture);
+        }
+
+        var angleLines = new List<string>();
         if (o.ContainsKey("angletrace"))
         {
             // --angletrace 1: every reading the page angle search makes, on the console.
             OneOcr.Layout.PageAngleSearch.Trace = line => Console.WriteLine("  angle " + line);
         }
+        else if (o.ContainsKey("stagelog"))
+        {
+            OneOcr.Layout.PageAngleSearch.Trace = line => { lock (angleLines) { angleLines.Add(line); } };
+        }
 
         CropDump.Install(o);
+        // --scantrace 1: <out>/<set>/scan.tsv gets, per page, what the display refiner saw (page line counts, the lines it kept with their scores).
+        string? scanFile = null;
+        if (o.ContainsKey("scantrace"))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.Trace = line =>
+            {
+                if (scanFile is not null)
+                {
+                    lock (o)
+                    {
+                        File.AppendAllText(scanFile, CropDump.Page + "\t" + line + "\n");
+                    }
+                }
+            };
+        }
         // --latinlog 1: <out>/<set>/latin.tsv gets, per page, the confident share and character count of the Latin-first reading.
         (double Share, long Chars)? latinSeen = null;
         if (o.ContainsKey("latinlog"))
@@ -119,6 +288,8 @@ internal static class MsRun
         }
 
         Dictionary<string, string> langOf = ReadLanguages(root);
+        // --ids FILE: only the pages listed in FILE (lines "set/id") are read.
+        HashSet<string>? idFilter = o.TryGetValue("ids", out string? idsFile) ? [.. File.ReadAllLines(idsFile)] : null;
         Directory.CreateDirectory(outRoot);
         foreach (string setDir in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
         {
@@ -136,20 +307,53 @@ internal static class MsRun
             foreach (string path in Directory.GetFiles(pagesDir).Where(static f => IsPage(f)).Order(StringComparer.Ordinal).Take(limit))
             {
                 string id = Path.GetFileNameWithoutExtension(path);
+                if (idFilter is not null && !idFilter.Contains(set + "/" + id))
+                {
+                    continue;
+                }
+
                 if (resume && File.Exists(Path.Combine(outDir, id + ".json")))
                 {
                     continue;
                 }
 
                 clock.Restart();
+                angleLines.Clear();
                 CropDump.Page = id;
+                scanFile = Path.Combine(outDir, "scan.tsv");
                 // --latinshare 1 (with no families installed): the Latin-first gate's look at every page, angle search off, written to latin.tsv.
                 var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare") };
                 // --drops 1: <id>.drops.tsv lists what the noise rules took away (rule, box, confidence, text).
                 List<OneOcr.Layout.TraceEntry>? dropSink = o.ContainsKey("drops") ? [] : null;
                 OneOcr.Layout.StageTrace.Sink = dropSink;
-                OcrPage page = engine.OcrPages(path, options)[0];
+                OcrPage page;
+                if (o.TryGetValue("rectify", out string? rectifyConf))
+                {
+                    // --rectify X: read through OcrDocument, the outline found with confidence >= X straightened first (the image as it is when none is found).
+                    Image whole = Image.Load(path);
+                    page = engine.OcrDocument(whole, options, new OcrDocumentFindOptions { MinConfidence = double.Parse(rectifyConf, CultureInfo.InvariantCulture) }).Page;
+                }
+                else if (o.TryGetValue("regionrectify", out string? regionConf))
+                {
+                    Image whole = Image.Load(path);
+                    page = RegionRectify.Read(engine, whole, options, double.Parse(regionConf, CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    page = engine.OcrPages(path, options)[0];
+                }
+
                 OneOcr.Layout.StageTrace.Sink = null;
+                if (dropSink is not null && o.ContainsKey("stagelog"))
+                {
+                    // --stagelog 1 (with --drops 1): <id>.stages.tsv lists every entry the page reader traced: stage, reading, box in input pixels, confidence, text.
+                    File.WriteAllLines(
+                        Path.Combine(outDir, id + ".stages.tsv"),
+                        dropSink.Select(static e => string.Create(CultureInfo.InvariantCulture, $"{e.Stage}\t{e.Reading}\t{e.Mapped.Left:F0}\t{e.Mapped.Top:F0}\t{e.Mapped.Right:F0}\t{e.Mapped.Bottom:F0}\t{e.Confidence:F2}\t{e.Text}")),
+                        new UTF8Encoding(false));
+                    File.WriteAllLines(Path.Combine(outDir, id + ".angles.txt"), angleLines, new UTF8Encoding(false));
+                }
+
                 if (dropSink is not null)
                 {
                     File.WriteAllLines(
@@ -412,6 +616,12 @@ internal static class MsRun
             w.WriteNumber("conf", word.Confidence);
             w.WriteNumber("raw", word.RawConfidence);
             w.WriteNumber("chars", word.Text.EnumerateRunes().Count());
+            w.WriteStartArray("box");
+            w.WriteNumberValue(Math.Round(word.Box.Left, 1));
+            w.WriteNumberValue(Math.Round(word.Box.Top, 1));
+            w.WriteNumberValue(Math.Round(word.Box.Right, 1));
+            w.WriteNumberValue(Math.Round(word.Box.Bottom, 1));
+            w.WriteEndArray();
             w.WriteEndObject();
         }
 
@@ -419,8 +629,10 @@ internal static class MsRun
         w.WriteStartArray("lines");
         foreach (OcrBlock block in page.Blocks)
         {
-            foreach (OcrLine line in block.Lines)
+            foreach (OcrLine line0 in block.Lines)
             {
+                foreach (OcrLine line in SplitFragments ? Fragments(line0) : [line0])
+                {
                 w.WriteStartObject();
                 w.WriteString("text", line.Text);
                 w.WriteNumber("conf", line.Confidence);
@@ -433,11 +645,62 @@ internal static class MsRun
                 w.WriteNumberValue(Math.Round(line.Box.Bottom, 1));
                 w.WriteEndArray();
                 w.WriteEndObject();
+                }
+            }
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("display_regions");
+        foreach (OcrRegion region in page.Regions)
+        {
+            if (region.Role == OcrRegionRole.Display)
+            {
+                w.WriteStartArray();
+                w.WriteNumberValue(Math.Round(region.Box.Left, 1));
+                w.WriteNumberValue(Math.Round(region.Box.Top, 1));
+                w.WriteNumberValue(Math.Round(region.Box.Right, 1));
+                w.WriteNumberValue(Math.Round(region.Box.Bottom, 1));
+                w.WriteEndArray();
             }
         }
 
         w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    internal static bool SplitFragments;
+
+    // A reading line made of several fragments (text joined by tabs) as one line per fragment, each with the union of its words' boxes.
+    private static IEnumerable<OcrLine> Fragments(OcrLine line)
+    {
+        string[] parts = line.Text.Split('	');
+        if (parts.Length < 2)
+        {
+            return [line];
+        }
+
+        var result = new List<OcrLine>();
+        int at = 0;
+        foreach (string part in parts)
+        {
+            int n = part.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            List<OcrWord> words = [.. line.Words.Skip(at).Take(n)];
+            at += n;
+            if (words.Count == 0)
+            {
+                continue;
+            }
+
+            OcrBox box = words[0].Box;
+            foreach (OcrWord x in words)
+            {
+                box = OcrBox.Union(box, x.Box);
+            }
+
+            result.Add(line with { Text = part, Words = words, Box = box });
+        }
+
+        return result;
     }
 
     private static void WriteTiming(string path, int degree, double loadMs, List<(string Id, double Ms)> times)

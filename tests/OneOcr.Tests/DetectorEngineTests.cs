@@ -264,6 +264,40 @@ public class DetectorEngineTests
     }
 
     [Fact]
+    public void ADisplayClassIsTrainedByDefaultAndReportedAsADisplayRegion()
+    {
+        // A nine-class detector (the eight document classes and display) loads, and an 8-class one keeps loading as before.
+        TestDetectorModels.Shape nine = TestDetectorModels.Small with { Classes = [.. TestDetectorModels.AllClasses, "display"] };
+        DbNetModel model = DbNetModel.FromContainer(ModelContainer.Parse(TestDetectorModels.Random(nine, 3)), OcrLimits.Default);
+        Assert.Equal(9, model.Classes);
+        Assert.Equal([true, true, true, true, true, true, false, false, true], model.LayoutTrained.ToArray());
+        var (classical, page, _, _) = Setup();
+        List<TestTensor> tensors = TestDetectorModels.RandomTensors(nine, 31);
+        foreach (TestTensor t in tensors)
+        {
+            if (t.Name == "layout_out.weight" || t.Name == "prob_out.weight")
+            {
+                Array.Clear(t.Values);
+            }
+            else if (t.Name == "layout_out.bias")
+            {
+                Array.Fill(t.Values, 2f);
+            }
+            else if (t.Name == "prob_out.bias")
+            {
+                Array.Fill(t.Values, -3f);
+            }
+        }
+
+        byte[] file = TestDetectorModels.Random(nine, 0, null, tensors);
+        OcrPage read = classical.WithDetector(ModelContainer.Parse(file), KernelPath.Scalar).Ocr(page);
+        Assert.Contains(read.Regions, r => r.Role == OcrRegionRole.Display);
+        Assert.DoesNotContain(read.Regions, r => r.Role == OcrRegionRole.FormField);
+        Assert.Contains("\"role\":\"display\"", OcrPageJson.ToJson([read]));
+        Assert.Equal(OcrRegionRole.Display, OcrPageJson.Parse(OcrPageJson.ToJson([read]))[0].Regions.First(r => r.Role == OcrRegionRole.Display).Role);
+    }
+
+    [Fact]
     public void PagesFromARandomDetectorAreIdenticalOnEveryPathAndDegree()
     {
         var (classical, page, _, _) = Setup();

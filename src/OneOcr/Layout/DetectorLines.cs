@@ -168,6 +168,11 @@ internal static class DetectorLines
                 var lineBoxes = new List<(int X0, int Y0, int X1, int Y1)>(detection.Lines.Count);
                 foreach (DetectedLine l in detection.Lines)
                 {
+                    if (l.TileCandidate)
+                    {
+                        continue;
+                    }
+
                     lineBoxes.Add((Math.Clamp((int)Math.Floor(l.Left), 0, width), Math.Clamp((int)Math.Floor(l.Top), 0, height), Math.Clamp((int)Math.Ceiling(l.Right), 0, width), Math.Clamp((int)Math.Ceiling(l.Bottom), 0, height)));
                 }
 
@@ -210,6 +215,7 @@ internal static class DetectorLines
                 if (!cut && TiltedLines.TryInkBoxes(detection.Lines[i], page, width, height, threshold, inkIsBright, strips, leaf, darkInk, typicalBox))
                 {
                     MarkRecovered(strips, before, detection.Lines[i].MinConfidence, detection.Lines[i].LoneDigits);
+                    MarkDisplay(strips, before, detection.Lines[i].InDisplay, detection.Lines[i].TileCandidate);
                     continue;
                 }
 
@@ -220,7 +226,7 @@ internal static class DetectorLines
 
                 foreach (LineBox b in boxes)
                 {
-                    strips.Add(new StripLine(b, leaf, Local: local, MinConfidence: detection.Lines[i].MinConfidence, LoneDigits: detection.Lines[i].LoneDigits));
+                    strips.Add(new StripLine(b, leaf, Local: local, MinConfidence: detection.Lines[i].MinConfidence, LoneDigits: detection.Lines[i].LoneDigits, Display: detection.Lines[i].InDisplay, TileCandidate: detection.Lines[i].TileCandidate));
                 }
             }
 
@@ -595,6 +601,20 @@ internal static class DetectorLines
         return new TiltedLine(cx, cy, 0, 1, ink);
     }
 
+    // Marks the strips from index from on as lines of a device display (the detector's display flag), for the display recognizer.
+    private static void MarkDisplay(List<StripLine> strips, int from, bool display, bool tileCandidate)
+    {
+        if (!display)
+        {
+            return;
+        }
+
+        for (int s = from; s < strips.Count; s++)
+        {
+            strips[s] = strips[s] with { Display = true, TileCandidate = tileCandidate };
+        }
+    }
+
     // A line recovered from faint text carries the confidence its words need; its strips (a tilted line makes one) are marked here.
     private static void MarkRecovered(List<StripLine> strips, int from, float minConfidence, bool lone)
     {
@@ -729,6 +749,12 @@ internal static class DetectorLines
                     }
 
                     DetectedLine b = lines[j];
+                    if (b.TileCandidate)
+                    {
+                        // A line only the tile re-read found (it may be dropped after reading) never limits where another line's ink may go.
+                        continue;
+                    }
+
                     double overlap = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
                     if (overlap < 0.5 * Math.Min(ah, b.Bottom - b.Top))
                     {
@@ -773,7 +799,7 @@ internal static class DetectorLines
         var heights = new List<double>(lines.Count);
         foreach (DetectedLine l in lines)
         {
-            if (l.MinConfidence <= 0)
+            if (!l.Secondary)
             {
                 heights.Add(l.Bottom - l.Top);
             }
@@ -918,7 +944,7 @@ internal static class DetectorLines
         for (int j = 0; j < lines.Count; j++)
         {
             DetectedLine b = lines[j];
-            if (j == i || b.MinConfidence > 0)
+            if (j == i || b.Secondary)
             {
                 continue;
             }

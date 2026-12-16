@@ -333,6 +333,9 @@ internal static class Program
         File.WriteAllBytes(Path.Combine(dir, "v1-report-calibration.seed"), TestModels.RandomContainerV1(tinyShape, 4,
             "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin\":{\"x\":[0,0.5,1],\"y\":[0,0.25,1]}}}",
             "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin\":{\"x\":[0,0.4,1],\"y\":[0.05,0.5,0.97]},\"Cyrillic\":{\"x\":[0.5],\"y\":[0.5]}}}"));
+        File.WriteAllBytes(Path.Combine(dir, "v1-display-calibration.seed"), TestModels.RandomContainerV1(tinyShape, 5,
+            "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin\":{\"x\":[0,0.5,1],\"y\":[0,0.25,1]},\"Latin:display\":{\"x\":[0.5],\"y\":[0.3]},\"Latin:vertical\":{\"x\":[0.5],\"y\":[0.2]}}}",
+            "{\"raw\":\"word-mean-max-run\",\"scripts\":{\"Latin\":{\"x\":[0,0.4,1],\"y\":[0.05,0.5,0.97]},\"Latin:display\":{\"x\":[0,0.6,1],\"y\":[0,0.3,0.8]}}}"));
         string[] spaced = TestModels.Charset(tinyShape.Classes);
         spaced[1] = " ";
         spaced[2] = "a";

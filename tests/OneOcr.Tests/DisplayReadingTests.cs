@@ -1,0 +1,159 @@
+using OneOcr.Layout;
+
+namespace OneOcr.Tests;
+
+public class DisplayReadingTests
+{
+    private static OcrPage Page(OcrRegionRole role, bool table)
+    {
+        var a = new OcrWord("36.0", new OcrBox(10, 20, 60, 40), 0.9f, 0.9f, OcrSource.Ocr, []);
+        var b = new OcrWord("12:00", new OcrBox(100, 20, 170, 40), 0.7f, 0.7f, OcrSource.Ocr, []);
+        var line = new OcrLine("36.0\t12:00", [a, b], [0, 1], new OcrBox(10, 20, 170, 40), 0.8f, OcrSource.Ocr);
+        var block = new OcrBlock(OcrBlockRole.Body, table, new OcrBox(10, 20, 170, 40), [line], 0.8f);
+        var region = new OcrRegion(role, new OcrBox(0, 0, 200, 60), 0.9f, OcrSource.Ocr, [0]);
+        return new OcrPage(0, 300, 100, 72, [block], [region]);
+    }
+
+    [Fact]
+    public void ALineOfADisplayRegionBecomesOneLinePerReadout()
+    {
+        OcrPage split = DisplayLines.Split(Page(OcrRegionRole.Display, false));
+        IReadOnlyList<OcrLine> lines = split.Blocks[0].Lines;
+        Assert.Equal(["36.0", "12:00"], lines.Select(l => l.Text).ToArray());
+        Assert.Equal(new OcrBox(100, 20, 170, 40), lines[1].Box);
+        Assert.Equal(0.7f, lines[1].Confidence);
+        Assert.Equal(["36.0", "12:00"], split.Words.Select(w => w.Text).ToArray());
+    }
+
+    [Fact]
+    public void OtherRegionsAndTablesAreLeftAlone()
+    {
+        OcrPage text = Page(OcrRegionRole.Text, false);
+        Assert.Same(text, DisplayLines.Split(text));
+        OcrPage table = Page(OcrRegionRole.Display, true);
+        Assert.Same(table, DisplayLines.Split(table));
+    }
+
+    private static OcrLine Line(string text, OcrBox box) =>
+        new(text, [new OcrWord(text, box, 0.9f, 0.9f, OcrSource.Ocr, [])], [0], box, 0.9f, OcrSource.Ocr);
+
+    private static OcrPage JunkPage(params OcrLine[] lines)
+    {
+        var block = new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 300, 100), lines, 0.9f);
+        var region = new OcrRegion(OcrRegionRole.Display, new OcrBox(0, 0, 300, 100), 0.9f, OcrSource.Ocr, [0]);
+        return new OcrPage(0, 400, 200, 72, [block], [region]);
+    }
+
+    [Fact]
+    public void StrayCharactersOfADisplayRegionAreDropped()
+    {
+        OcrPage page = JunkPage(Line("36.0", new OcrBox(10, 20, 150, 80)), Line("1", new OcrBox(200, 40, 215, 80)), Line("AM", new OcrBox(220, 10, 250, 25)));
+        OcrPage kept = DisplayLines.DropJunk(page);
+        // The small two-letter line may be a second readout and stays; the lone digit goes.
+        Assert.Equal(["36.0", "AM"], kept.Blocks[0].Lines.Select(l => l.Text).ToArray());
+        Assert.Equal(new OcrBox(10, 10, 250, 80), kept.Blocks[0].Box);
+    }
+
+    [Fact]
+    public void ASingleCharacterOutsideTheRegionsGoesAndPrintedTextWithADigitStays()
+    {
+        var region = new OcrBox(0, 0, 300, 100);
+        var block = new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 400, 200),
+            [Line("36.0", new OcrBox(10, 20, 150, 80)), Line("3", new OcrBox(320, 150, 335, 180)), Line("Model 7 Digital", new OcrBox(10, 150, 250, 190))], 0.9f);
+        var page = new OcrPage(0, 400, 200, 72, [block], [new OcrRegion(OcrRegionRole.Display, region, 0.9f, OcrSource.Ocr, [0])]);
+        Assert.Equal(["36.0", "Model 7 Digital"], DisplayLines.DropJunk(page).Blocks[0].Lines.Select(l => l.Text).ToArray());
+    }
+
+    [Fact]
+    public void ALabelWithNoDigitIsDroppedOnAPageWithADisplayRegion()
+    {
+        OcrPage page = JunkPage(Line("36.0", new OcrBox(10, 20, 150, 80)), Line("Express Wash", new OcrBox(10, 5, 120, 18)));
+        Assert.Equal(["36.0"], DisplayLines.DropJunk(page).Blocks[0].Lines.Select(l => l.Text).ToArray());
+    }
+
+    [Fact]
+    public void APrintedLabelOutsideTheDisplayRegionStays()
+    {
+        var block = new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 400, 200),
+            [Line("36.0", new OcrBox(10, 20, 150, 80)), Line("Express Wash", new OcrBox(10, 150, 250, 190))], 0.9f);
+        var page = new OcrPage(0, 400, 200, 72, [block], [new OcrRegion(OcrRegionRole.Display, new OcrBox(0, 0, 300, 100), 0.9f, OcrSource.Ocr, [0])]);
+        Assert.Same(page, DisplayLines.DropJunk(page));
+    }
+
+    [Fact]
+    public void AGiantSingleMarkIsDroppedAndTheReadoutStays()
+    {
+        OcrPage page = JunkPage(Line("105", new OcrBox(10, 40, 100, 90)), Line("7", new OcrBox(120, 0, 160, 100)));
+        Assert.Equal(["105"], DisplayLines.DropJunk(page).Blocks[0].Lines.Select(l => l.Text).ToArray());
+    }
+
+    [Fact]
+    public void ALoneReadoutOfARegionIsKeptEvenWhenItIsOneCharacter()
+    {
+        OcrPage page = JunkPage(Line("8", new OcrBox(10, 20, 60, 80)));
+        Assert.Same(page, DisplayLines.DropJunk(page));
+    }
+
+    [Fact]
+    public void PagesWithoutADisplayRegionAreLeftAlone()
+    {
+        var block = new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 300, 100), [Line("36.0", new OcrBox(10, 20, 150, 80)), Line("1", new OcrBox(200, 40, 215, 80))], 0.9f);
+        var page = new OcrPage(0, 400, 200, 72, [block]);
+        Assert.Same(page, DisplayLines.DropJunk(page));
+    }
+
+    [Fact]
+    public void ADisplayLineBoxMovesTowardsTheDetectorBoxByTheBlendWeight()
+    {
+        var words = new List<OcrWord>
+        {
+            new("3", new OcrBox(20, 30, 40, 50), 0.9f, 0.9f, OcrSource.Ocr, []),
+            new("6", new OcrBox(50, 32, 80, 48), 0.9f, 0.9f, OcrSource.Ocr, []),
+        };
+        OneOcr.Layout.DisplayFallback.ApplyBoxRule(words, 0, 20, 100, 60);
+        // Default rule: each edge of the union (20, 30, 80, 50) moves 0.75 of the way to the detector's box (0, 20, 100, 60).
+        Assert.Equal(new OcrBox(5, 22.5, 40, 57.5), words[0].Box with { Right = 40 });
+        Assert.Equal(95, words[1].Box.Right);
+        Assert.Equal(new OcrBox(5, 22.5, 95, 57.5), OcrBox.Union(words[0].Box, words[1].Box));
+    }
+
+    [Fact]
+    public void OnlyALowConfidenceSingleCharacterIsAStrayMark()
+    {
+        Assert.True(OneOcr.Layout.DisplayFallback.IsStrayMark(1, 0.4));
+        Assert.False(OneOcr.Layout.DisplayFallback.IsStrayMark(1, 0.95));
+        Assert.False(OneOcr.Layout.DisplayFallback.IsStrayMark(2, 0.4));
+    }
+
+    [Fact]
+    public void AQuarterTurnWinsOnTheSoftScoreAndEndsTheSearch()
+    {
+        // The first reading holds only unsure words (confidence under 0.9, so the usual score is 0); the second quarter turn reads a sure one.
+        OcrPage Read(string text, float confidence) =>
+            new(0, 100, 100, 72, [new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 40, 10),
+                [new OcrLine(text, [new OcrWord(text, new OcrBox(0, 0, 40, 10), confidence, confidence, OcrSource.Ocr, [])], [0], new OcrBox(0, 0, 40, 10), confidence, OcrSource.Ocr)], confidence)]);
+        OcrPage first = Read("x", 0.3f);
+        var asked = new List<int>();
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, _ => throw new InvalidOperationException("small angles must not be read"), CancellationToken.None, false, q =>
+        {
+            asked.Add(q);
+            return q == 2 ? Read("36.0", 0.8f) : Read("x", 0.2f);
+        });
+        Assert.Equal(180, angle);
+        Assert.Equal("36.0", page.Text);
+        Assert.Equal([1, 2, 3], asked);
+    }
+
+    [Fact]
+    public void AQuarterTurnThatOnlyReadsACaptionDoesNotReplaceAReadout()
+    {
+        // A close-up of a display: the readout is read upright at moderate confidence, and the caption printed along its side reads sure when turned.
+        OcrPage Read(string text, float confidence) =>
+            new(0, 100, 100, 72, [new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 40, 10),
+                [new OcrLine(text, [new OcrWord(text, new OcrBox(0, 0, 40, 10), confidence, confidence, OcrSource.Ocr, [])], [0], new OcrBox(0, 0, 40, 10), confidence, OcrSource.Ocr)], confidence)]);
+        OcrPage first = Read("0413", 0.66f);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, _ => null, CancellationToken.None, false, q => q == 3 ? Read("Displa", 0.98f) : Read("x", 0.2f));
+        Assert.Null(angle);
+        Assert.Same(first, page);
+    }
+}

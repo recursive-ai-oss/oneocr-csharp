@@ -152,7 +152,7 @@ internal static partial class PageReader
             i =>
             {
                 StripLine s = strips[i];
-                if (s.Tilt is null && s.MinConfidence <= 0)
+                if (s.Tilt is null && !s.Secondary)
                 {
                     found[i] = LeaderFinder.Find(PixelSpans.AsBytes(gray.AsSpan(0, checked(width * height))), width, height, s.Box, s.Local?.Threshold ?? threshold, s.Local?.InkIsBright ?? inkIsBright, typical);
                 }
@@ -169,7 +169,7 @@ internal static partial class PageReader
                 i =>
                 {
                     StripLine s = strips[i];
-                    if (found[i] is null && s.Tilt is null && s.MinConfidence <= 0)
+                    if (found[i] is null && s.Tilt is null && !s.Secondary)
                     {
                         found[i] = LeaderFinder.FindFaint(
                             PixelSpans.AsBytes(gray.AsSpan(0, checked(width * height))), width, height, s.Box, s.Local?.Threshold ?? threshold, s.Local?.InkIsBright ?? inkIsBright, typical,
@@ -243,7 +243,7 @@ internal static partial class PageReader
     {
         for (int i = 0; i < strips.Count; i++)
         {
-            if (strips[i].MinConfidence <= 0 || read[i] is null)
+            if (!strips[i].Secondary || read[i] is null)
             {
                 continue;
             }
@@ -251,7 +251,7 @@ internal static partial class PageReader
             LineBox a = strips[i].Box;
             for (int j = 0; j < strips.Count; j++)
             {
-                if (strips[j].MinConfidence > 0 || read[j] is null)
+                if (strips[j].Secondary || read[j] is null)
                 {
                     continue;
                 }
@@ -315,7 +315,7 @@ internal static partial class PageReader
         foreach (StripLine s in strips)
         {
             // Lines recovered from faint text do not take part in the page's typical line height, so they never change how the others are cropped.
-            if (s.MinConfidence <= 0)
+            if (!s.Secondary)
             {
                 // A vertical column's text height is its thickness, so it counts with its sides swapped.
                 boxes.Add(s.Vertical ? new LineBox(s.Box.X, s.Box.Y, s.Box.Height, s.Box.Width) : s.Box);
@@ -397,8 +397,8 @@ internal static partial class PageReader
             else
             {
                 LineBox crop = strips[index].Tilt is { } tilted
-                    ? LinePreprocessor.CropBoxInFrame(tilted.Ink, typical)
-                    : LinePreprocessor.CropBox(ink, typical, width, height);
+                    ? LinePreprocessor.CropBoxInFrame(tilted.Ink, typical, strips[index].Display)
+                    : LinePreprocessor.CropBox(ink, typical, width, height, strips[index].Display);
                 parts.Add(new ReadItem(index, ink, crop, int.MaxValue, int.MinValue));
             }
 
@@ -468,6 +468,7 @@ internal static partial class PageReader
             var pixels = new Gray8[lineCount][];
             var images = new LineImage[lineCount];
             RoutedLine[]? routed = null;
+            LineImage[]? displayImages = null;
             try
             {
                 for (int k = 0; k < lineCount; k++)
@@ -523,10 +524,72 @@ internal static partial class PageReader
                     }
                 }
 
+                // Lines inside device-display regions go to the display recognizer, when the engine has one, at that recognizer's own input height.
+                if (recognizer.Display is { } displayRecognizer)
+                {
+                    var displayIndex = new List<int>();
+                    for (int k = 0; k < lineCount; k++)
+                    {
+                        if (strips[items[queue[first + k].Index].Strip].Display)
+                        {
+                            displayIndex.Add(k);
+                        }
+                    }
+
+                    if (displayIndex.Count > 0)
+                    {
+                        displayImages = new LineImage[lineCount];
+                        int dh = displayRecognizer.InputHeight;
+                        var take = new List<int>(displayIndex.Count);
+                        foreach (int k in displayIndex)
+                        {
+                            ReadItem item = items[queue[first + k].Index];
+                            LineBox crop = item.Crop;
+                            if (Math.Ceiling((double)crop.Width * dh / crop.Height) > limits.MaxLineWidth || PixelResizer.GetSize(crop.Width, crop.Height, null, dh).Width > limits.MaxLineWidth)
+                            {
+                                continue;
+                            }
+
+                            Gray8[] cut = strips[item.Strip].Tilt is { } tilt
+                                ? TiltedLines.Prepare(page, width, height, tilt, crop, dh, pixelPool, resizers, out int w)
+                                : LinePreprocessor.Prepare(page, width, crop, dh, pixelPool, resizers, out w, item.BlankFrom, item.BlankTo);
+                            displayImages[k] = new LineImage(cut, w, strips[item.Strip].Vertical);
+                            take.Add(k);
+                        }
+
+                        if (take.Count > 0)
+                        {
+                            var subset = new LineImage[take.Count];
+                            for (int j = 0; j < take.Count; j++)
+                            {
+                                subset[j] = displayImages[take[j]];
+                            }
+
+                            LineWords[] read = displayRecognizer.RecognizeWordsGroup(subset, cancellationToken, withChars: true);
+                            for (int j = 0; j < take.Count; j++)
+                            {
+                                if (DisplayFallback.Replace(read[j], lines[take[j]]))
+                                {
+                                    // The ordinary recognizer's reading of the same crop stands; the line is then handled like any other.
+                                    if (displayImages[take[j]].Pixels is { } unused)
+                                    {
+                                        pixelPool.Return(unused);
+                                    }
+
+                                    displayImages[take[j]] = default;
+                                    continue;
+                                }
+
+                                lines[take[j]] = read[j];
+                            }
+                        }
+                    }
+                }
+
                 StageClock.Stop("r0 network+split (group)", r0);
-                bool Latin(int k) => routed is null || routing!.Families[routed[k].Family].IsLatinFamily;
-                LineImage Image(int k) => routed is null ? images[k] : routed[k].Image;
-                int Height(int k) => routed is null ? modelHeight : routed[k].Height;
+                bool Latin(int k) => (displayImages is null || displayImages[k].Pixels is null) && (routed is null || routing!.Families[routed[k].Family].IsLatinFamily);
+                LineImage Image(int k) => displayImages is not null && displayImages[k].Pixels is not null ? displayImages[k] : routed is null ? images[k] : routed[k].Image;
+                int Height(int k) => displayImages is not null && displayImages[k].Pixels is not null ? recognizer.Display!.InputHeight : routed is null ? modelHeight : routed[k].Height;
                 long respaceClock = StageClock.Start();
                 for (int k = 0; k < lineCount && respace; k++)
                 {
@@ -561,6 +624,17 @@ internal static partial class PageReader
                     ReadItem item = items[itemIndex];
                     int index = item.Strip;
                     LineBox ink = item.Ink;
+                    if (strips[index].TileCandidate && !DisplayFallback.KeepsTileLine(lines[k]))
+                    {
+                        if (StageTrace.On)
+                        {
+                            StageTrace.Add("tile-reject", new OcrBox(ink.X, ink.Y, ink.X + ink.Width, ink.Y + ink.Height), lines[k].Text, lines[k].RawConfidence);
+                        }
+
+                        // Found only by the tile re-read of a display window, and not read like a readout (see DisplayFallback.TileMinConfidence).
+                        continue;
+                    }
+
                     var words = new List<OcrWord>(lines[k].Words.Count);
                     foreach (RecognizedWord w in lines[k].Words)
                     {
@@ -570,7 +644,7 @@ internal static partial class PageReader
                         OcrWord made = strips[index].Tilt is { } along
                             ? MakeTiltedWord(w, page, width, height, lineThreshold, lineBright, along, item.Crop, Image(k).Width, includeChars)
                             : MakeWord(w, page, width, height, lineThreshold, lineBright, ink, item.Crop, Image(k).Width, includeChars);
-                        words.Add(Latin(k) ? made : made with { Script = w.ScriptCode, ContinuesPrevious = w.ContinuesPrevious });
+                        words.Add(Latin(k) ? made with { FromTile = strips[index].TileCandidate } : made with { Script = w.ScriptCode, ContinuesPrevious = w.ContinuesPrevious, FromTile = strips[index].TileCandidate });
                     }
 
                     itemNonLatin[itemIndex] = !Latin(k);
@@ -610,6 +684,11 @@ internal static partial class PageReader
                         }
                     }
 
+                    if (strips[index].Display && strips[index].Tilt is null && !strips[index].Vertical)
+                    {
+                        DisplayFallback.ApplyBoxRule(words, ink.X, ink.Y, ink.Right, ink.Bottom);
+                    }
+
                     itemWords[itemIndex] = words;
                 }
 
@@ -632,6 +711,17 @@ internal static partial class PageReader
                         if (r.Owned is { } owned)
                         {
                             pixelPool.Return(owned);
+                        }
+                    }
+                }
+
+                if (displayImages is not null)
+                {
+                    foreach (LineImage d in displayImages)
+                    {
+                        if (d.Pixels is { } dp)
+                        {
+                            pixelPool.Return(dp);
                         }
                     }
                 }
@@ -959,6 +1049,7 @@ internal static partial class PageReader
         var blocks = new List<OcrBlock>(plan.Count);
         var tables = new List<OcrTable>();
         int wordIndex = 0;
+        bool speckPage = DisplayFallback.IsSpeckPage(plan, strips);
         foreach (OrderBlock block in plan)
         {
             if (block.Cells is not null)
@@ -1019,6 +1110,16 @@ internal static partial class PageReader
                 wordIndex += words.Count;
                 bool isVertical = ol.Fragments.Count > 0 && strips[ol.Fragments[0].Strip].Vertical;
                 lines.Add(MakeLine(words, cellStarts, text.ToString(), !isVertical && ScriptLayout.IsRightToLeft(words), isVertical));
+            }
+
+            if (speckPage && !block.IsTable)
+            {
+                // A photo read as grain (see DisplayFallback.IsSpeckPage): stray marks and printed labels are not readouts.
+                lines.RemoveAll(static l => DisplayFallback.IsJunk(l, true));
+                if (lines.Count == 0)
+                {
+                    continue;
+                }
             }
 
             // Paragraphs set with little space between them end up in one block; they are cut apart here (see ParagraphSplitter).
@@ -1133,6 +1234,7 @@ internal static partial class PageReader
         "header_footer" => (d.Top + d.Bottom) / 2 < pageHeight / 2.0 ? OcrRegionRole.Header : OcrRegionRole.Footer,
         "form_field" => OcrRegionRole.FormField,
         "checkbox" => OcrRegionRole.Checkbox,
+        "display" => OcrRegionRole.Display,
         _ => null,
     };
 

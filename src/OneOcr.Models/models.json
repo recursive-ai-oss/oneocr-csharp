@@ -20,6 +20,36 @@
       "asset": "dbnet-lite-v1-0.3.2.onm"
     },
     {
+      "name": "dbnet-lite-v1",
+      "role": "display-refiner",
+      "version": "0.4.0",
+      "container": 1,
+      "bytes": 1372936,
+      "sha256": "2033d91bece88384edd4734a5475f674c278bb73be53c95efd57ed407c9ef4f5",
+      "asset": "dbnet-lite-v1-display-refiner-0.4.0.onm",
+      "optional": true
+    },
+    {
+      "name": "dbnet-lite-v1",
+      "role": "display-window-finder",
+      "version": "0.2.0",
+      "container": 1,
+      "bytes": 1373448,
+      "sha256": "c6a4dac41baca6855437996a4e5ea4c22c3bc3735727c6ddd5e07ae61fbd5938",
+      "asset": "dbnet-lite-v1-display-window-finder-0.2.0.onm",
+      "optional": true
+    },
+    {
+      "name": "crnn-v0",
+      "role": "display-recognizer",
+      "version": "seg7-v3-0.1.1",
+      "container": 1,
+      "bytes": 4617872,
+      "sha256": "54cfd55591adfef1fad8809383c555b4fe71c73af5d5aebc2e76b881752e01bd",
+      "asset": "seg7-v3-0.1.1.onm",
+      "optional": true
+    },
+    {
       "name": "charlm-v1",
       "role": "language-model",
       "version": "1.0.0",

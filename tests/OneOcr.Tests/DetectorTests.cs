@@ -403,6 +403,15 @@ public class DetectorTests
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, "postprocess.json")));
             string[] classes = doc.RootElement.GetProperty("classes").EnumerateArray().Select(e => e.GetString()!).ToArray();
             bool[] allTrained = classes.Select(_ => true).ToArray();
+            // A model that names the classes it trained (a display refiner trains one) is decoded for those only; the reference lists the rest too.
+            if (File.Exists(Path.Combine(dir, "model.onm")))
+            {
+                IReadOnlyList<bool> trained = DbNetModel.FromContainer(ModelContainer.Load(Path.Combine(dir, "model.onm")), OcrLimits.Default).LayoutTrained;
+                if (trained.Count == allTrained.Length)
+                {
+                    allTrained = [.. trained];
+                }
+            }
 
             // A fixture made for a model with its own post-processing parameters (the manifest's config.postprocess) records them.
             DetectorPostprocess.Options? options = null;
@@ -432,7 +441,21 @@ public class DetectorTests
 
                 float[] orient = c.GetProperty("orient").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
                 int pageW = ps[1] * 2, pageH = ps[0] * 2;
-                PageDetection d = DetectorPostprocess.Decode(prob, ps[1], ps[0], layout, lw, lh, stride, classes, allTrained, orient, 1.0, pageW, pageH, OcrLimits.Default, options);
+                // The reference decodes the maps as the model's own thresholds say; the extra look inside display regions (see "Display regions" in the
+                // spec) and the recovery of weak isolated marks are the library's, so both are off while a fixture of a model with a display class is checked.
+                double displayLook = DetectorPostprocess.DisplayTextThreshold, loneLook = DetectorPostprocess.LoneThreshold;
+                DetectorPostprocess.DisplayTextThreshold = 0;
+                DetectorPostprocess.LoneThreshold = 0;
+                PageDetection d;
+                try
+                {
+                    d = DetectorPostprocess.Decode(prob, ps[1], ps[0], layout, lw, lh, stride, classes, allTrained, orient, 1.0, pageW, pageH, OcrLimits.Default, options);
+                }
+                finally
+                {
+                    DetectorPostprocess.DisplayTextThreshold = displayLook;
+                    DetectorPostprocess.LoneThreshold = loneLook;
+                }
 
                 var expectedLines = new List<(double[] Box, double Score)>();
                 var lineScores = c.GetProperty("line_scores").EnumerateArray().Select(e => e.GetDouble()).ToArray();
@@ -457,7 +480,7 @@ public class DetectorTests
                 var expectedRegions = new List<(int Class, double[] Box, double Score)>();
                 foreach (JsonElement r in c.GetProperty("regions").EnumerateArray())
                 {
-                    if (ClipBox(r.GetProperty("box").EnumerateArray().Select(e => e.GetDouble()).ToArray(), pageW, pageH) is { } box)
+                    if (allTrained[r.GetProperty("class").GetInt32()] && ClipBox(r.GetProperty("box").EnumerateArray().Select(e => e.GetDouble()).ToArray(), pageW, pageH) is { } box)
                     {
                         expectedRegions.Add((r.GetProperty("class").GetInt32(), box, r.GetProperty("score").GetDouble()));
                     }

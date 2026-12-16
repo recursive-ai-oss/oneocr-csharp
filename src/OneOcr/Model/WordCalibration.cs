@@ -39,11 +39,17 @@ public sealed class WordCalibration
     /// <summary>The suffix of a script map key that names the curve of vertical lines.</summary>
     internal const string VerticalSuffix = ":vertical";
 
+    /// <summary>The suffix of a script map key that names the curve of words on lines inside a device display.</summary>
+    internal const string DisplaySuffix = ":display";
+
     // One curve per ISO 15924 code. The three scripts of the first recognizers are also named Latin, Greek and Cyrillic in files.
     private readonly Dictionary<string, (double[] X, double[] Y)> _curves = new(StringComparer.Ordinal);
 
     // The curves of vertical lines, from script maps keys written <script>:vertical; a script without one uses its _curves entry.
     private readonly Dictionary<string, (double[] X, double[] Y)> _verticalCurves = new(StringComparer.Ordinal);
+
+    // The curves of words on lines in display regions, from keys written <script>:display; a script without one uses the vertical or plain curve.
+    private readonly Dictionary<string, (double[] X, double[] Y)> _displayCurves = new(StringComparer.Ordinal);
 
     private WordCalibration()
     {
@@ -76,7 +82,7 @@ public sealed class WordCalibration
     /// </returns>
     public float Apply(OcrScript script, float raw) => Apply(CodeOf(script), raw);
 
-    internal float Apply(OcrScript script, float raw, bool vertical) => Apply(CodeOf(script), raw, vertical);
+    internal float Apply(OcrScript script, float raw, bool vertical, bool display = false) => Apply(CodeOf(script), raw, vertical, display);
 
     /// <summary>Calibrates a raw word confidence with the curve of an ISO 15924 script code; the same arithmetic as <see cref="Apply(OcrScript, float)"/>.</summary>
     /// <param name="scriptCode">The word's script code, for example <c>Hebr</c>.</param>
@@ -89,10 +95,18 @@ public sealed class WordCalibration
     /// <param name="raw">The raw confidence in 0..1.</param>
     /// <param name="vertical">Whether the word is on a vertical line. Then the curve named <c>&lt;script&gt;:vertical</c> in the model's script map is used when it has one, the script's own curve otherwise.</param>
     /// <returns>The calibrated confidence; <paramref name="raw"/> itself when the model has no curve for the script.</returns>
-    public float Apply(string scriptCode, float raw, bool vertical)
+    public float Apply(string scriptCode, float raw, bool vertical) => Apply(scriptCode, raw, vertical, display: false);
+
+    /// <summary>Calibrates a raw word confidence of a line that may be vertical or lie in a device display; the same arithmetic as <see cref="Apply(OcrScript, float)"/>.</summary>
+    /// <param name="scriptCode">The word's script code, for example <c>Latn</c>.</param>
+    /// <param name="raw">The raw confidence in 0..1.</param>
+    /// <param name="vertical">Whether the word is on a vertical line (see <see cref="Apply(string, float, bool)"/>).</param>
+    /// <param name="display">Whether the word's line lies in a display region. Then the curve named <c>&lt;script&gt;:display</c> is used when the model has one; otherwise the vertical curve (for a vertical line) or the script's own curve.</param>
+    /// <returns>The calibrated confidence; <paramref name="raw"/> itself when the model has no curve for the script.</returns>
+    public float Apply(string scriptCode, float raw, bool vertical, bool display)
     {
         (double[] X, double[] Y) curve = default;
-        if (scriptCode is null || !((vertical && _verticalCurves.TryGetValue(scriptCode, out curve)) || _curves.TryGetValue(scriptCode, out curve)))
+        if (scriptCode is null || !((display && _displayCurves.TryGetValue(scriptCode, out curve)) || (vertical && _verticalCurves.TryGetValue(scriptCode, out curve)) || _curves.TryGetValue(scriptCode, out curve)))
         {
             return raw;
         }
@@ -132,9 +146,10 @@ public sealed class WordCalibration
         var result = new WordCalibration();
         foreach ((string name, KnotsDto knots) in dto.Scripts)
         {
-            // A key <script>:vertical is the curve of vertical lines in that script.
+            // A key <script>:vertical is the curve of vertical lines in that script, <script>:display the curve of lines in display regions.
             bool isVertical = name.EndsWith(VerticalSuffix, StringComparison.Ordinal);
-            string baseName = isVertical ? name[..^VerticalSuffix.Length] : name;
+            bool isDisplay = name.EndsWith(DisplaySuffix, StringComparison.Ordinal);
+            string baseName = isVertical ? name[..^VerticalSuffix.Length] : isDisplay ? name[..^DisplaySuffix.Length] : name;
             string code = baseName switch
             {
                 "Latin" => "Latn",
@@ -142,13 +157,13 @@ public sealed class WordCalibration
                 "Cyrillic" => "Cyrl",
                 _ => baseName,
             };
-            Dictionary<string, (double[] X, double[] Y)> target = isVertical ? result._verticalCurves : result._curves;
+            Dictionary<string, (double[] X, double[] Y)> target = isVertical ? result._verticalCurves : isDisplay ? result._displayCurves : result._curves;
             if (!OneOcr.Scripts.ScriptCodes.IsWellFormed(code))
             {
                 throw new OcrModelException($"Calibration names an unknown script '{name}'; use an ISO 15924 code such as Latn, Arab or Hani (Latin, Greek and Cyrillic are also accepted).");
             }
 
-            if (target.ContainsKey(code) || result._curves.Count + result._verticalCurves.Count >= 64)
+            if (target.ContainsKey(code) || result._curves.Count + result._verticalCurves.Count + result._displayCurves.Count >= 64)
             {
                 throw new OcrModelException($"Calibration names the script '{name}' twice or has more than 64 curves.");
             }

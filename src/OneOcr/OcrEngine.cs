@@ -249,7 +249,134 @@ public sealed partial class OcrEngine
 
     // confirmTurns: whether a quarter turn the detector's head asks for is checked by the classical decision before it is acted on.
     internal OcrEngine WithDetector(IPageDetector detector, bool confirmTurns = true) =>
-        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, detector, confirmTurns, _options, _extras, _identifier);
+        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _detector is DisplayRefiningDetector r ? r.WithInner(detector) : detector, confirmTurns, _options, _extras, _identifier);
+
+    /// <summary>Whether this engine has a display refiner (see <see cref="WithDisplayRefiner(string, OcrLimits?)"/>).</summary>
+    public bool HasDisplayRefiner => _detector is DisplayRefiningDetector;
+
+    /// <summary>
+    /// An engine that shares this one's models and, after the page detector, reads every window that may be a device display with a second
+    /// detector trained on display windows alone. A window is a <c>display</c> region of the page detector or a cluster of short lines it found; the crop
+    /// (the window and 15% on each side, scaled to 512 pixels on its long side) is detected again and the second detector's lines replace the page detector's inside the window.
+    /// Pages with no such window cost nothing extra. <see cref="OcrOptions.RefineDisplays"/> turns it off per call. The engine needs a page detector
+    /// (<see cref="WithDetector(string, OcrLimits?)"/>) first.
+    /// </summary>
+    /// <param name="refinerModelPath">Path of a detector model container made for display windows.</param>
+    /// <param name="limits">Bounds to enforce when reading the file; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="refinerModelPath"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The engine has no page detector.</exception>
+    /// <exception cref="OcrModelException">The file is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithDisplayRefiner(string refinerModelPath, OcrLimits? limits = null) =>
+        WithDisplayRefiner(ModelContainer.Load(refinerModelPath, limits ?? _limits), Dispatch.Best);
+
+    /// <summary>Like <see cref="WithDisplayRefiner(string, OcrLimits?)"/> with the model read from a stream, at most <see cref="OcrLimits.MaxModelFileBytes"/> bytes.</summary>
+    /// <param name="refinerModel">A stream positioned at the start of a model container.</param>
+    /// <param name="limits">Bounds to enforce when reading; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="refinerModel"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The engine has no page detector.</exception>
+    /// <exception cref="OcrModelException">The data is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithDisplayRefiner(Stream refinerModel, OcrLimits? limits = null) =>
+        WithDisplayRefiner(ModelContainer.Load(refinerModel, limits ?? _limits), Dispatch.Best);
+
+    internal OcrEngine WithDisplayRefiner(ModelContainer container, KernelPath path)
+    {
+        if (_detector is null)
+        {
+            throw new InvalidOperationException("A display refiner needs a page detector: call WithDetector first.");
+        }
+
+        IPageDetector inner = _detector is DisplayRefiningDetector r ? r.Inner : _detector;
+        var refiner = new PageDetector(DbNetModel.FromContainer(container, _limits), _limits, path, _recognizer.ScratchPool, DisplayRefiningDetector.CropLongSide) { PostprocessAdjust = DisplayRefiningDetector.RefinerAdjust };
+        IPageDetector? finder = _detector is DisplayRefiningDetector previous ? previous.Finder : null;
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, new DisplayRefiningDetector(inner, refiner, finder: finder), _confirmTurns, _options, _extras, _identifier);
+    }
+
+    /// <summary>Whether this engine has a display window finder (see <see cref="WithDisplayWindowFinder(string, OcrLimits?)"/>).</summary>
+    public bool HasDisplayWindowFinder => _detector is DisplayRefiningDetector { Finder: not null };
+
+    /// <summary>
+    /// An engine that shares this one's models and, on pages that may be photos of a device, first reads the whole picture once with a small detector trained to find display
+    /// windows. The windows it proposes are then read by the display refiner (<see cref="WithDisplayRefiner(string, OcrLimits?)"/>), which replaces the tile scan the refiner
+    /// otherwise runs over such pages. Pages that are plainly documents never reach it. The engine needs a display refiner first.
+    /// </summary>
+    /// <param name="finderModelPath">Path of a detector model container made to find display windows in whole photographs.</param>
+    /// <param name="limits">Bounds to enforce when reading the file; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="finderModelPath"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The engine has no display refiner.</exception>
+    /// <exception cref="OcrModelException">The file is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithDisplayWindowFinder(string finderModelPath, OcrLimits? limits = null) =>
+        WithDisplayWindowFinder(ModelContainer.Load(finderModelPath, limits ?? _limits), Dispatch.Best);
+
+    /// <summary>Like <see cref="WithDisplayWindowFinder(string, OcrLimits?)"/> with the model read from a stream, at most <see cref="OcrLimits.MaxModelFileBytes"/> bytes.</summary>
+    /// <param name="finderModel">A stream positioned at the start of a model container.</param>
+    /// <param name="limits">Bounds to enforce when reading; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="finderModel"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The engine has no display refiner.</exception>
+    /// <exception cref="OcrModelException">The data is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithDisplayWindowFinder(Stream finderModel, OcrLimits? limits = null) =>
+        WithDisplayWindowFinder(ModelContainer.Load(finderModel, limits ?? _limits), Dispatch.Best);
+
+    internal OcrEngine WithDisplayWindowFinder(ModelContainer container, KernelPath path)
+    {
+        if (_detector is not DisplayRefiningDetector r)
+        {
+            throw new InvalidOperationException("A display window finder needs a display refiner: call WithDisplayRefiner first.");
+        }
+
+        var finder = new PageDetector(DbNetModel.FromContainer(container, _limits), _limits, path, _recognizer.ScratchPool, DisplayRefiningDetector.FinderLongSide) { PostprocessAdjust = DisplayRefiningDetector.FinderAdjust };
+        return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, r.WithFinder(finder), _confirmTurns, _options, _extras, _identifier);
+    }
+
+    /// <summary>Whether this engine has a display recognizer (see <see cref="WithDisplayRecognizer(string, OcrLimits?)"/>).</summary>
+    public bool HasDisplayRecognizer => _recognizer.Display is not null;
+
+    /// <summary>
+    /// An engine that shares this one's models and reads the lines inside device-display regions (the page detector's <c>display</c> class and the lines the display refiner finds)
+    /// with a second recognizer made for seven-segment and similar readouts, in place of the first one. Lines elsewhere on the page are read as before, so a page without a display is
+    /// read exactly as it is without this recognizer. The recognizer has its own charset, input height and confidence curves.
+    /// </summary>
+    /// <param name="modelPath">Path of a recognizer model container (<c>crnn-v0</c> layer types) trained on displays.</param>
+    /// <param name="limits">Bounds to enforce when reading the file; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="modelPath"/> is null.</exception>
+    /// <exception cref="OcrModelException">The file is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithDisplayRecognizer(string modelPath, OcrLimits? limits = null) =>
+        WithDisplayRecognizer(ModelContainer.Load(modelPath, limits ?? _limits));
+
+    /// <summary>Like <see cref="WithDisplayRecognizer(string, OcrLimits?)"/> with the model read from a stream, at most <see cref="OcrLimits.MaxModelFileBytes"/> bytes.</summary>
+    /// <param name="model">A stream positioned at the start of a model container.</param>
+    /// <param name="limits">Bounds to enforce when reading; this engine's own limits when null.</param>
+    /// <returns>The new engine; this one is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+    /// <exception cref="OcrModelException">The data is malformed or describes another architecture.</exception>
+    /// <exception cref="OcrLimitException">The model exceeds the limits.</exception>
+    public OcrEngine WithDisplayRecognizer(Stream model, OcrLimits? limits = null) =>
+        WithDisplayRecognizer(ModelContainer.Load(model, limits ?? _limits));
+
+    internal OcrEngine WithDisplayRecognizer(ModelContainer container)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        var display = new LineRecognizer(CrnnModel.FromContainer(container, _limits), _limits, _recognizer.UsedPath, _recognizer.ScratchPool);
+        return new OcrEngine(_recognizer.WithDisplay(display), _limits, _pixels, _masks, _resizers, _decoding, _detector, _confirmTurns, _options, _extras, _identifier);
+    }
+
+    internal OcrEngine WithoutDisplayRefiner() =>
+        _detector is DisplayRefiningDetector r ? new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, r.Inner, _confirmTurns, _options, _extras, _identifier) : this;
+
+    // The engine a call with these options runs on: without the display refiner when the call turns it off.
+    private OcrEngine For(OcrOptions options) =>
+        !options.RefineDisplays && _detector is DisplayRefiningDetector r
+            ? new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, r.Inner, _confirmTurns, _options, _extras, _identifier)
+            : this;
 
     /// <summary>The engine set by <see cref="ConfigureDefault()"/>, used by the extension methods that take no engine.</summary>
     /// <exception cref="InvalidOperationException">No default engine has been configured.</exception>
@@ -397,7 +524,39 @@ public sealed partial class OcrEngine
             throw new OcrModelException(problem!);
         }
 
-        return engine.WithDetector(ModelContainer.Parse(detector, limits), Dispatch.Best);
+        engine = engine.WithDetector(ModelContainer.Parse(detector, limits), Dispatch.Best);
+        if (!BundledModels.HasDisplayRefiner)
+        {
+            return engine;
+        }
+
+        if (!BundledModels.TryReadDisplayRefiner(out byte[] refiner, out problem))
+        {
+            throw new OcrModelException(problem!);
+        }
+
+        engine = engine.WithDisplayRefiner(ModelContainer.Parse(refiner, limits), Dispatch.Best);
+        if (BundledModels.HasDisplayWindowFinder)
+        {
+            if (!BundledModels.TryReadDisplayWindowFinder(out byte[] finder, out problem))
+            {
+                throw new OcrModelException(problem!);
+            }
+
+            engine = engine.WithDisplayWindowFinder(ModelContainer.Parse(finder, limits), Dispatch.Best);
+        }
+
+        if (!BundledModels.HasDisplayRecognizer)
+        {
+            return engine;
+        }
+
+        if (!BundledModels.TryReadDisplayRecognizer(out byte[] displayRecognizer, out problem))
+        {
+            throw new OcrModelException(problem!);
+        }
+
+        return engine.WithDisplayRecognizer(ModelContainer.Parse(displayRecognizer, limits));
     }
 
     internal static OcrEngine Create(LineRecognizer recognizer, OcrLimits? limits = null)
@@ -520,7 +679,7 @@ public sealed partial class OcrEngine
         if (decoding.Mode != CtcDecoding.Beam)
         {
             // Only the text is wanted, so words are built without their characters.
-            return BuildPage(
+            return For(options).BuildPage(
                 image, 0, options.Dpi, options.VerticalDpi, options.MaxDegreeOfParallelism, includeChars: false, options.DetectOrientation, options.Deskew, JunkFor(options), options.FixWordSpacing,
                 options.FixDigitLookalikes, options.FixSeparators, options.SearchAngle, options.Languages, cancellationToken).ToText();
         }
@@ -762,7 +921,7 @@ public sealed partial class OcrEngine
 
     private OcrPage PageOf(Image image, int pageIndex, OcrOptions o, CancellationToken cancellationToken)
     {
-        OcrPage page = BuildPage(
+        OcrPage page = For(o).BuildPage(
             image, pageIndex, o.Dpi, o.VerticalDpi, o.MaxDegreeOfParallelism, o.IncludeChars, o.DetectOrientation, o.Deskew, JunkFor(o), o.FixWordSpacing, o.FixDigitLookalikes, o.FixSeparators,
             o.SearchAngle, o.Languages, cancellationToken);
         return o.MarkHeadersAndFooters ? Furniture.MarkWithinPage(page) : page;
@@ -1039,9 +1198,18 @@ public sealed partial class OcrEngine
             Collect(_recognizer);
         }
 
+        if (_recognizer.Display is { } displayRecognizer)
+        {
+            Collect(displayRecognizer);
+        }
+
+        page = DisplayLines.DropJunk(DisplayLines.Split(page));
         WordCalibration? latin = _recognizer.IsLatinFamily ? _recognizer.ReportCalibration : null;
         return latin is null && byScript is null ? page : ReportedConfidence.Apply(page, latin, byScript);
     }
+
+    /// <summary>Whether the angle search also reads the other quarter turns of a weakly read page that has a device display on it.</summary>
+    internal static int QuarterSearchForDisplays = 1;
 
     // The angle search (see PageAngleSearch): the page is read again turned by other whole-page angles and the best reading is kept.
     private OcrPage SearchAngles(
@@ -1083,7 +1251,31 @@ public sealed partial class OcrEngine
             }
         }
 
-        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, cancellationToken, light);
+        OcrPage? ReadQuarter(int extra)
+        {
+            Gray8[] rotated = PageOrientation.Rotate(source.Pixels.AsSpan(0, source.Width * source.Height), source.Width, source.Height, extra, _pixels, out int rw, out int rh);
+            try
+            {
+                if (StageTrace.On)
+                {
+                    StageTrace.NextReading();
+                }
+
+                var frame = new PageFrame(source.FrameWidth, source.FrameHeight, (source.FrameQuarter + extra) & 3, 0);
+                OcrPage page = PageReader.Read(
+                    _recognizer, _limits, _pixels, _masks, _resizers, _detector, rotated, rw, rh, pageIndex, dpi, degree, includeChars,
+                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing);
+                StageTrace.MapBack(frame);
+                return frame.MapPage(page, [.. source.Notes]);
+            }
+            finally
+            {
+                _pixels.Return(rotated);
+            }
+        }
+
+        bool display = QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, cancellationToken, light, display ? ReadQuarter : null);
         if (angle is int a)
         {
             var diagnostics = new List<OcrDiagnostic>(page.Diagnostics) { PageAngleSearch.Note(a) };

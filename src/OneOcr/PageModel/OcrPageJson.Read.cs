@@ -406,6 +406,7 @@ public static partial class OcrPageJson
                 "footer" => OcrRegionRole.Footer,
                 "formField" => OcrRegionRole.FormField,
                 "checkbox" => OcrRegionRole.Checkbox,
+                "display" => OcrRegionRole.Display,
                 _ => throw new OcrFormatException($"{path}.role is not a known region role."),
             };
             return new OcrRegion(role, Box(Req(e, "bounds", path), path + ".bounds"), Prob(Req(e, "confidence", path), path + ".confidence"), Source(e, path), Indices(Req(e, "blocks", path), path + ".blocks", blockCount), Quad(e, path));

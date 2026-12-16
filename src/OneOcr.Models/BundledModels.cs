@@ -22,6 +22,9 @@ public static class BundledModels
 {
     private static readonly Lazy<BundledModel> s_recognizer = new(() => ReadPin("recognizer"));
     private static readonly Lazy<BundledModel> s_detector = new(() => ReadPin("detector"));
+    private static readonly Lazy<BundledModel> s_displayRefiner = new(() => ReadPin("display-refiner"));
+    private static readonly Lazy<BundledModel> s_displayWindowFinder = new(() => ReadPin("display-window-finder"));
+    private static readonly Lazy<BundledModel> s_displayRecognizer = new(() => ReadPin("display-recognizer"));
     private static readonly Lazy<BundledModel> s_languageModel = new(() => ReadPin("language-model"));
     private static readonly Lazy<BundledModel> s_wordFrequencies = new(() => ReadPin("word-frequencies"));
     private static readonly Lazy<BundledModel> s_scriptIdentifier = new(() => ReadPin("script-identifier"));
@@ -34,6 +37,33 @@ public static class BundledModels
 
     /// <summary>The page detector this release pins.</summary>
     public static BundledModel Detector => s_detector.Value;
+
+    /// <summary>The display refiner this release pins: a second detector, trained on device-display windows, that the engine runs inside candidate windows.</summary>
+    public static BundledModel DisplayRefiner => s_displayRefiner.Value;
+
+    /// <summary>The display window finder this release pins: a detector that reads a whole photograph once and proposes the windows the display refiner then reads.</summary>
+    public static BundledModel DisplayWindowFinder => s_displayWindowFinder.Value;
+
+    /// <summary>Whether the display window finder file is embedded in this build of the package.</summary>
+    public static bool HasDisplayWindowFinder => typeof(BundledModels).Assembly.GetManifestResourceInfo(DisplayWindowFinder.Asset) is not null;
+
+    /// <summary>Reads the embedded display window finder and checks it against the pin.</summary>
+    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
+    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
+    /// <returns>True when <paramref name="data"/> holds the model.</returns>
+    public static bool TryReadDisplayWindowFinder(out byte[] data, out string? reason) => TryRead(DisplayWindowFinder, out data, out reason);
+
+    /// <summary>The display recognizer this release pins: a second line recognizer, with its own charset, that reads the lines inside device-display regions.</summary>
+    public static BundledModel DisplayRecognizer => s_displayRecognizer.Value;
+
+    /// <summary>Whether the display recognizer file is embedded in this build of the package.</summary>
+    public static bool HasDisplayRecognizer => typeof(BundledModels).Assembly.GetManifestResourceInfo(DisplayRecognizer.Asset) is not null;
+
+    /// <summary>Reads the embedded display recognizer and checks it against the pin.</summary>
+    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
+    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
+    /// <returns>True when <paramref name="data"/> holds the model.</returns>
+    public static bool TryReadDisplayRecognizer(out byte[] data, out string? reason) => TryRead(DisplayRecognizer, out data, out reason);
 
     /// <summary>The character language model this release pins; the engine uses it to decide where the spaces between words go.</summary>
     public static BundledModel LanguageModel => s_languageModel.Value;
@@ -80,6 +110,15 @@ public static class BundledModels
 
     /// <summary>Whether the detector file is embedded in this build of the package.</summary>
     public static bool HasDetector => typeof(BundledModels).Assembly.GetManifestResourceInfo(Detector.Asset) is not null;
+
+    /// <summary>Whether the display refiner file is embedded in this build of the package.</summary>
+    public static bool HasDisplayRefiner => typeof(BundledModels).Assembly.GetManifestResourceInfo(DisplayRefiner.Asset) is not null;
+
+    /// <summary>Reads the embedded display refiner and checks it against the pin.</summary>
+    /// <param name="data">The container bytes when the result is <see langword="true"/>.</param>
+    /// <param name="reason">A sentence saying why no model could be returned when the result is <see langword="false"/>; otherwise null.</param>
+    /// <returns>True when <paramref name="data"/> holds the model.</returns>
+    public static bool TryReadDisplayRefiner(out byte[] data, out string? reason) => TryRead(DisplayRefiner, out data, out reason);
 
     /// <summary>Whether the language model file is embedded in this build of the package.</summary>
     public static bool HasLanguageModel => typeof(BundledModels).Assembly.GetManifestResourceInfo(LanguageModel.Asset) is not null;

@@ -133,6 +133,13 @@ public sealed class OcrOptions
     public OcrDocumentRectification Rectification { get; init; } = OcrDocumentRectification.Auto;
 
     /// <summary>
+    /// Whether an engine that has a display refiner (<see cref="OcrEngine.WithDisplayRefiner(string, OcrLimits?)"/>) reads candidate device displays
+    /// (the readouts of meters, thermometers, clocks and scales) with it. Default true. It has no effect on an engine without a refiner, and a
+    /// page with no candidate window is read exactly as without it.
+    /// </summary>
+    public bool RefineDisplays { get; init; } = true;
+
+    /// <summary>
     /// A trained model that finds the outline of a document lying in a larger photo, used by <see cref="OcrEngine.ReadTemplate(OneImage.Image, OcrTemplateSet, OcrOptions?, CancellationToken)"/>
     /// when <see cref="Rectification"/> is <see cref="OcrDocumentRectification.Auto"/>. Null (the default) uses the classical finder alone. It changes nothing for
     /// <c>Ocr</c> and <c>OcrRegions</c>.
@@ -167,7 +174,7 @@ public sealed class OcrOptions
                 Dpi = declared.Value.X, VerticalDpi = VerticalDpi ?? (declared.Value.Y == declared.Value.X ? null : declared.Value.Y), MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
                 Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
                 FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = Languages, JunkTuning = JunkTuning,
-                Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentRanker = DocumentRanker, DocumentExtraModels = DocumentExtraModels, DocumentFindMode = DocumentFindMode,
+                Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentRanker = DocumentRanker, DocumentExtraModels = DocumentExtraModels, DocumentFindMode = DocumentFindMode, RefineDisplays = RefineDisplays,
             };
 
     // The same options with the language hint of one region.
@@ -176,7 +183,7 @@ public sealed class OcrOptions
         {
             Dpi = Dpi, VerticalDpi = VerticalDpi, MaxDegreeOfParallelism = MaxDegreeOfParallelism, IncludeChars = IncludeChars, PageIndex = PageIndex, DetectOrientation = DetectOrientation,
             Deskew = Deskew, SearchAngle = SearchAngle, DropNoise = DropNoise, FixWordSpacing = FixWordSpacing, FixDigitLookalikes = FixDigitLookalikes,
-            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages, Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentRanker = DocumentRanker, DocumentExtraModels = DocumentExtraModels, DocumentFindMode = DocumentFindMode,
+            FixSeparators = FixSeparators, FixStrayAccents = FixStrayAccents, MarkHeadersAndFooters = MarkHeadersAndFooters, Languages = languages, Rectification = Rectification, DocumentOutlineModel = DocumentOutlineModel, DocumentRanker = DocumentRanker, DocumentExtraModels = DocumentExtraModels, DocumentFindMode = DocumentFindMode, RefineDisplays = RefineDisplays,
             // One confident line is reference enough for a field cut from a form.
             JunkTuning = dropSpecks ? (JunkTuning ?? new global::OneOcr.Layout.JunkParameters()) with { MinAnchorLines = 1 } : JunkTuning,
         };

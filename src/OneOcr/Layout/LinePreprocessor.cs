@@ -17,6 +17,12 @@ internal static class LinePreprocessor
     private const double VerticalMargin = 0.25;
     private const double HorizontalMargin = 0.5;
 
+    /// <summary>Margins, as fractions of the line height, of the crop a device-display line is read from (the same as ordinary lines unless a measurement changes them).</summary>
+    internal static double DisplayHorizontalMargin = HorizontalMargin;
+
+    /// <summary>See <see cref="DisplayHorizontalMargin"/>; the vertical margin above and below the line.</summary>
+    internal static double DisplayVerticalMargin = VerticalMargin;
+
     /// <summary>The page's typical line height: the median of the found lines' heights (0 when there are none).</summary>
     public static int TypicalHeight(IReadOnlyList<LineBox> lines)
     {
@@ -36,12 +42,12 @@ internal static class LinePreprocessor
     }
 
     /// <summary>The crop rectangle for a line, clamped to the page, always at least one pixel.</summary>
-    public static LineBox CropBox(LineBox line, int typicalHeight, int pageWidth, int pageHeight)
+    public static LineBox CropBox(LineBox line, int typicalHeight, int pageWidth, int pageHeight, bool display = false)
     {
         double effective = Math.Max(line.Height, MinHeightFraction * typicalHeight);
         double centerY = line.Y + (line.Height / 2.0);
-        double halfHeight = effective * (0.5 + VerticalMargin);
-        double margin = effective * HorizontalMargin;
+        double halfHeight = effective * (0.5 + (display ? DisplayVerticalMargin : VerticalMargin));
+        double margin = effective * (display ? DisplayHorizontalMargin : HorizontalMargin);
         int x0 = Math.Max(0, (int)Math.Floor(line.X - margin));
         int x1 = Math.Min(pageWidth, (int)Math.Ceiling(line.Right + margin));
         int y0 = Math.Max(0, (int)Math.Floor(centerY - halfHeight));
@@ -50,12 +56,12 @@ internal static class LinePreprocessor
     }
 
     /// <summary>The crop rectangle for a line of a tilted strip, with the same margins as <see cref="CropBox"/> but in the line's own frame, where nothing is clamped to the page.</summary>
-    public static LineBox CropBoxInFrame(LineBox line, int typicalHeight)
+    public static LineBox CropBoxInFrame(LineBox line, int typicalHeight, bool display = false)
     {
         double effective = Math.Max(line.Height, MinHeightFraction * typicalHeight);
         double centerY = line.Y + (line.Height / 2.0);
-        double halfHeight = effective * (0.5 + VerticalMargin);
-        double margin = effective * HorizontalMargin;
+        double halfHeight = effective * (0.5 + (display ? DisplayVerticalMargin : VerticalMargin));
+        double margin = effective * (display ? DisplayHorizontalMargin : HorizontalMargin);
         int x0 = (int)Math.Floor(line.X - margin);
         int x1 = (int)Math.Ceiling(line.Right + margin);
         int y0 = (int)Math.Floor(centerY - halfHeight);

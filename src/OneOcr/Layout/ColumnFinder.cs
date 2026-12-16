@@ -267,7 +267,7 @@ internal static class ColumnFinder
         {
             DetectedLine l = lines[i];
             double w = l.Right - l.Left, h = l.Bottom - l.Top;
-            if (l.MinConfidence > 0 || l.Vertical || h < 1.5 * w)
+            if (l.Secondary || l.Vertical || h < 1.5 * w)
             {
                 continue;
             }
@@ -326,7 +326,7 @@ internal static class ColumnFinder
         {
             DetectedLine l = lines[i];
             double w = l.Right - l.Left, h = l.Bottom - l.Top;
-            if (seed[i] || (l.MinConfidence <= 0 && !l.Vertical && w <= FragmentWidth * typical && w < 2 * h))
+            if (seed[i] || (!l.Secondary && !l.Vertical && w <= FragmentWidth * typical && w < 2 * h))
             {
                 members.Add(i);
             }
@@ -584,7 +584,7 @@ internal static class ColumnFinder
         for (int i = 0; i < n; i++)
         {
             DetectedLine l = lines[i];
-            if (l.MinConfidence <= 0 && !l.Vertical)
+            if (!l.Secondary && !l.Vertical)
             {
                 order.Add(i);
                 tallest = Math.Max(tallest, l.Bottom - l.Top);

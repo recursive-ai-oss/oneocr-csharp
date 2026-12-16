@@ -81,6 +81,7 @@ internal static class Program
             "skew" => Skew(options),
             "reach" => WordReach.Run(options),
             "truthcrop" => TruthCrop.Run(options),
+            "dispcrop" => DisplayCrop.Run(options),
             "profile" => Profile(options),
             "ms" => MsRun.Run(options),
             "rectify" => RectifyEval.Run(options, args),

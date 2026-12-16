@@ -128,6 +128,9 @@ public enum OcrRegionRole
 
     /// <summary>A check box.</summary>
     Checkbox = 8,
+
+    /// <summary>A readout of a device: the seven-segment, LCD, LED or dot-matrix digits of a meter, clock, scale or instrument.</summary>
+    Display = 9,
 }
 
 /// <summary>One recognized character. Boxes of recognized characters are approximate. Records compare by value (collections element by element).</summary>
@@ -228,6 +231,12 @@ public sealed record OcrWord
     /// two are one word of the page (see <c>WordUnits</c>). Not part of the page model; the flag is gone once the words are put together.
     /// </summary>
     internal bool ContinuesPrevious { get; init; }
+
+    /// <summary>
+    /// The word was read from a line that only the tile re-read of a big display window found (see the display refiner). The page-level decisions that compare readings (is the page
+    /// weakly read, which turn reads best) leave such words out, so that a tile line cannot swing them; not part of the page model.
+    /// </summary>
+    internal bool FromTile { get; init; }
 
     /// <inheritdoc />
     public bool Equals(OcrWord? other) =>
