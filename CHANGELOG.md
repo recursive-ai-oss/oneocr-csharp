@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-16
+
+A patch for `ReadTemplate`. The weights are the same as in 1.4.0, the API is unchanged, and `Ocr`, `OcrRegions` and every other reading are byte-identical to 1.5.0.
+
+### Fixed
+
+- **`ReadTemplate` misread the last characters of short fields on some templates.** An anchor of more than six words (a printed line such as "Show this pass at the front desk") could only be matched without its last words, because the matcher looked at runs of up to six words and 64 characters. The partial match put the anchor's centre off its box, and anchors spread down a page then tipped the fitted frame by a degree or more even on a page that sits straight. The fields were cut from the turned frame, so their text was resampled at a slant and the end of a field read wrongly (`30 June 202/` for 2027, `Daniel Okator` for Okafor) while `Ocr` and `OcrRegions` read the same box correctly. The matcher now takes runs of up to 24 words and 128 characters (the limit on anchor text), so long anchors are found whole and the frame is not turned; a template whose anchors are all short matches as before. Templates made by `BuildTemplate` benefit in the same way.
+
 ## [1.5.0] - 2026-12-15
 
 Build a template from a reference image. Page reading is unchanged from 1.4.0 and the fifteen weight files are the same as in 1.4.0. Additive API.
