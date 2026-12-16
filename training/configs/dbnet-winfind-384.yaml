@@ -1,0 +1,37 @@
+# Display window finder: one read of the whole photograph on a 384 px canvas, trained to mark display windows (layout class display) and not to
+# mark anything on documents. Same graph as the display refiner and started from it, so the C# detector kernels run it unchanged.
+#   ONEOCR_DET_START   starting weights: the display refiner's final checkpoint
+#   ONEOCR_WIN         output of gen/make_display_windows.sh (real/, ai/, scene/, docs/ below it)
+name: dbnet-winfind-384
+seed: 2060
+size: 384
+scale: [0.55, 1.0]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/dbnet-winfind-384
+init_from: ${ONEOCR_DET_START}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_real, weight: 0.38, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/real",
+     label_source: "real photographs of meters and seven-segment displays with the box labels their datasets ship (held-out photos excluded): the whole picture, and tiles with no display window"}
+  - {name: scan_ai, weight: 0.20, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show; the prompt is the truth, the window is the generator's own"}
+  - {name: scan_scene, weight: 0.10, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/scene",
+     label_source: "exact-truth synthetic device scenes"}
+  - {name: scan_docs, weight: 0.32, rot_p: 0.1, marks_p: 0.15, dir: "${ONEOCR_WIN}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0); no display window"}
+loss: {prob: 0.5, binary: 0.5, thresh: 5.0, layout_bce: 1.0, layout_dice: 1.0, orient: 0.05}
+train:
+  steps: 8000
+  batch: 16
+  lr: 0.0001
+  warmup: 200
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 1000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 25
+  freeze_bn: true
+  snapshots: true

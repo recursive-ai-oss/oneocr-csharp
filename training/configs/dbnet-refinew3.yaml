@@ -1,0 +1,53 @@
+# Display refiner continued in the pool folds on generated in-scene device pictures (see dbnet-poolai.yaml): wide finder windows that
+# take in the surroundings of a display with several small readouts, and whole-picture scan crops of those pictures.
+# Each fold's refiner (dbnet-refinew2-f*, trained without that fold's photographs) continues from its own checkpoint.
+#   ONEOCR_FOLD_REF   output of `gen.display_refiner_folds fold --ai-scene DIR`
+#   ONEOCR_FOLD_RUN   run directory name, e.g. dbnet-refinew3-f0
+#   ONEOCR_FOLD_INIT  that fold's refiner checkpoint
+name: dbnet-refinew3
+seed: 2151
+size: 512
+scale: [0.8, 1.05]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/${ONEOCR_FOLD_RUN}
+init_from: ${ONEOCR_FOLD_INIT}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_pool_scene, weight: 0.1, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.12, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/pool-scene",
+     label_source: "pool photographs of devices in a scene (Wikimedia Commons, thermometer photographs) of the other folds with their eye-marked readout boxes, cut as finder windows that took in the scene"}
+  - {name: scan_panel, weight: 0.1, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.12, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/panel",
+     label_source: "panels composed from readout crops of labelled photographs (dataset-shipped boxes, or the boxes marked on the pool photographs of the other folds) pasted at several scales; truth is where each crop was pasted"}
+  - {name: scan_pool, weight: 0.11, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.12, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/pool",
+     label_source: "pool photographs of the other folds with their pool truth (dataset boxes, or the boxes marked on the evaluation slices), cut as finder windows; the fold's own photographs and their near-duplicates are absent"}
+  - {name: scan_pool_scan, weight: 0.05, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/pool-scan",
+     label_source: "the same pool photographs, whole picture and window-free tiles"}
+  - {name: scan_real, weight: 0.1, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/real",
+     label_source: "real display photographs with the box labels their datasets ship, cut as finder windows; near-duplicates of the fold removed"}
+  - {name: scan_real_neg, weight: 0.02, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/real-neg",
+     label_source: "window-free tiles of those photographs"}
+  - {name: scan_ai, weight: 0.05, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.12, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show; the prompt is the truth, the window is the generator's own"}
+  - {name: scan_scene, weight: 0.06, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.12, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/scene",
+     label_source: "exact-truth synthetic device scenes"}
+  - {name: scan_ai_scene, weight: 0.18, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.12, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/ai-scene",
+     label_source: "generated photographs of devices in real-looking surroundings with several readouts each, cut as wide finder windows; text is the requested string, boxes from the keep chain (open-weight model box, re-read, our display recognizer)"}
+  - {name: scan_ai_scene_scan, weight: 0.06, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/ai-scene-scan",
+     label_source: "the same generated pictures, whole picture and window-free tiles"}
+  - {name: scan_docs, weight: 0.17, rot_p: 0.1, marks_p: 0.15, scale: [0.8, 1.05], dir: "${ONEOCR_FOLD_REF}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0, word quads grouped into lines); no display window"}
+loss: {prob: 1.0, binary: 1.0, thresh: 10.0, layout_bce: 0.3, layout_dice: 0.5, orient: 0.1}
+train:
+  steps: 7000
+  batch: 14
+  lr: 0.00006
+  warmup: 200
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 2000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 75
+  freeze_bn: true
+  snapshots: true

@@ -21,7 +21,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 MAX_SIDE = 1600  # photos are 2560x1440 phone frames; the detector trains at about 1024 so more resolution is wasted bytes
 
@@ -181,9 +181,142 @@ def convert_zenodo(data: Path, out: Path, n_lines: int, seed: int) -> None:
     print(f"zenodo: {len(rows)} lines from {len(files)} digit crops -> {out}")
 
 
+def _oriented_quad(pts: list[tuple[float, float]]) -> list[list[float]]:
+    """Tightest rectangle around a polygon along its principal axis, as four corners (top-left first when upright)."""
+    import numpy as np
+
+    a = np.asarray(pts, dtype=float)
+    c = a.mean(0)
+    u, s, vt = np.linalg.svd(a - c, full_matrices=False)
+    ang = float(np.arctan2(vt[0][1], vt[0][0]))
+    if ang > np.pi / 2:
+        ang -= np.pi
+    if ang < -np.pi / 2:
+        ang += np.pi
+    if abs(ang) < np.deg2rad(3):  # nearly upright: an axis-aligned box is the honest one
+        ang = 0.0
+    ca, sa = np.cos(ang), np.sin(ang)
+    r = np.array([[ca, sa], [-sa, ca]])
+    q = (a - c) @ r.T
+    x0, y0 = q.min(0)
+    x1, y1 = q.max(0)
+    box = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    return [[float(x), float(y)] for x, y in (box @ r + c)]
+
+
+def _quad_window(quads: list[list[list[float]]]) -> list[float]:
+    allp = [p for q in quads for p in q]
+    x0, y0 = min(p[0] for p in allp), min(p[1] for p in allp)
+    x1, y1 = max(p[0] for p in allp), max(p[1] for p in allp)
+    hh = y1 - y0
+    return [x0 - 0.15 * hh, y0 - 0.25 * hh, x1 + 0.15 * hh, y1 + 0.25 * hh]
+
+
+def _is_val(pid: str, mod: int) -> bool:
+    return int(hashlib.sha256(f"display-real:{pid}".encode()).hexdigest(), 16) % mod == 0
+
+
+def _write_pano(out: Path, split: str, pid: str, img, truth: dict) -> None:
+    (out / split / "images").mkdir(parents=True, exist_ok=True)
+    (out / split / "truth").mkdir(parents=True, exist_ok=True)
+    img.save(out / split / "images" / f"{pid}.png")
+    (out / split / "truth").joinpath(f"{pid}.json").write_text(json.dumps(truth), encoding="utf-8")
+
+
+def convert_yandex(data: Path, out: Path, heldout_mod: int = 8) -> None:
+    """Water-meter photos: one readout region per photo (the dataset's counter polygon, as an oriented box) and the reading as shipped.
+
+    The reading is the file's own value (decimal point included), but the polygon covers the whole counter, wheels and unit, so the
+    box is detector data only. Photos have no device or scene id; the split is a hash of the photo id (1 in `heldout_mod` goes to
+    the held-out slice `dev`, never to training).
+    """
+    import ast
+    import csv
+
+    rows = list(csv.DictReader(open(data / "data.csv", encoding="utf-8")))
+    n = {"train": 0, "val": 0, "dev": 0}
+    for r in rows:
+        pid = "yw-" + Path(r["photo_name"]).stem
+        loc = ast.literal_eval(r["location"])
+        # The dataset's polygon is in the picture as a viewer shows it; a quarter of the files carry an EXIF turn (and the pixels are stored
+        # sideways), so without applying it the box lands beside the counter.
+        img = ImageOps.exif_transpose(Image.open(data / "images" / r["photo_name"])).convert("RGB")
+        w, h = img.size
+        s = min(1.0, MAX_SIDE / max(img.size))
+        if s < 1:
+            img = img.resize((round(w * s), round(h * s)), Image.LANCZOS)
+        pts = [(p["x"] * img.width, p["y"] * img.height) for p in loc["data"]]
+        quad = _oriented_quad(pts)
+        if _is_val(pid, heldout_mod):
+            split = "dev"
+        else:
+            split = "val" if _is_val(pid + "v", 20) else "train"
+        truth = {
+            "id": pid, "size": list(img.size), "lines": [{"quad": quad, "text": None, "digits": r["value"]}], "ignore": [],
+            "window": _quad_window([quad]), "tech": "meter-real", "source": "yandex_water_meters", "wheel": True, "text_exact": False,
+            "label_note": "dataset counter polygon as an oriented box; mechanical counters",
+        }  # fmt: skip
+        _write_pano(out, split, pid, img, truth)
+        n[split] += 1
+    print(f"yandex: {n} -> {out}")
+
+
+def convert_ssdi(data: Path, out: Path, keep: int = 48) -> None:
+    """Webcam frames of one fixed industrial display: each frame has two rows of four digit boxes (label.pickle).
+
+    Every frame shows the same scene, so only `keep` frames spread over the set are used (distinct readings first), as detector
+    data; the rest add nothing but near-duplicates. Rows are the union of their digit boxes. The whole set is one display and
+    cannot be split by device: it goes to training only, and no held-out number rests on it.
+    """
+    import pickle
+
+    lab = pickle.load(open(data / "label.pickle", "rb"))
+    rows = []
+    for rec in lab:
+        name = rec[0]
+        cells = [(rec[i], rec[i + 1]) for i in range(1, len(rec), 2)]
+        p = data / "Testing" / name
+        if p.exists():
+            rows.append((name, cells))
+    seen: set = set()
+    picked = []
+    for name, cells in rows:
+        key = tuple(d for _, d in cells)
+        if key in seen:
+            continue
+        seen.add(key)
+        picked.append((name, cells))
+    step = max(1, len(picked) // keep)
+    picked = picked[::step][:keep]
+    n = {"train": 0, "val": 0}
+    for name, cells in picked:
+        pid = "ssdi-" + re.sub(r"\W+", "", Path(name).stem)
+        img = Image.open(data / "Testing" / name).convert("RGB")
+        lines = []
+        for grp in (cells[:4], cells[4:8]):
+            if not grp:
+                continue
+            x0 = min(b[0] for b, _ in grp)
+            y0 = min(b[1] for b, _ in grp)
+            x1 = max(b[2] for b, _ in grp)
+            y1 = max(b[3] for b, _ in grp)
+            pad = 0.08 * (y1 - y0)
+            x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+            lines.append({"quad": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "text": None, "digits": "".join(str(d) for _, d in grp)})
+        quads = [ln["quad"] for ln in lines]
+        split = "val" if _is_val(pid, 10) else "train"
+        truth = {
+            "id": pid, "size": list(img.size), "lines": lines, "ignore": [], "window": _quad_window(quads), "tech": "seg7-real",
+            "source": "ssdi", "wheel": False, "text_exact": False, "label_note": "dataset digit boxes unioned per row of four",
+        }  # fmt: skip
+        _write_pano(out, split, pid, img, truth)
+        n[split] += 1
+    print(f"ssdi: {n} of {len(rows)} frames -> {out}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("source", choices=["yuva", "zenodo"])
+    ap.add_argument("source", choices=["yuva", "zenodo", "yandex", "ssdi"])
     ap.add_argument("--data", required=True, help="the source's fetched directory (…/display/v1/<source>)")
     ap.add_argument("--split", default=str(Path(__file__).resolve().parents[1] / "data" / "display_real_split.json"))
     ap.add_argument("--out", required=True)
@@ -192,6 +325,10 @@ def main() -> None:
     a = ap.parse_args()
     if a.source == "zenodo":
         convert_zenodo(Path(a.data), Path(a.out), a.lines, a.seed)
+    elif a.source == "yandex":
+        convert_yandex(Path(a.data), Path(a.out))
+    elif a.source == "ssdi":
+        convert_ssdi(Path(a.data), Path(a.out))
     else:
         convert_yuva(Path(a.data), Path(a.split), Path(a.out))
 

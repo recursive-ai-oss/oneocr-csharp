@@ -1,0 +1,60 @@
+# Display-only line recognizer (seg7-v4 fold: seg7-v3 plus crops of generated in-scene device pictures cut with window-finder style margins and shrinks): crnn-v0 layer types, 48 px input, ~2.3M parameters, random initialisation.
+# It reads only lines cut inside display regions, so there is no document rule; nothing is selected on the pool photographs (they are the evaluation): the last checkpoint is the model and the validation lines are a trace.
+# Data: real crops spelled by the datasets' own digit and point boxes (page-reader cut + variants, point-only rows), AI-generated device photo
+# lines whose text is the prompt's readout (kept or dropped by the keep chain, never relabelled), Zenodo meter digit lines, and exact-truth
+# procedural display lines and device-scene crops at 48 px (gen/make_display48.sh).
+#   ONEOCR_HOME  the worker's data root; ONEOCR_FOLD the held-out fold (0..3) or `all`; FOLDDATA the output of gen.display_fold_lines; DISPLAY_POOL_LINES the AI-photo and meter-crop line sets (train/ and val/, labels.jsonl + images)
+name: seg7-v4-${ONEOCR_FOLD}
+seed: 2062
+family: seg7
+charset: data/charset-seg7-v1.txt
+model:
+  input_height: 48
+  conv:
+    - {out: 32, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 64, kernel: [3, 3], padding: [1, 1], pool: [2, 2]}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: null}
+    - {out: 128, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [1, 1], pool: [2, 1]}
+    - {out: 192, kernel: [3, 3], padding: [0, 1], pool: null}
+  lstm: {hidden: 192, layers: 2}
+run_dir: ${ONEOCR_HOME}/runs/seg7-v4-${ONEOCR_FOLD}
+# ONEOCR_FOLD is 0..3 or `all`. ${FOLDDATA} holds gen.display_fold_lines output: for fold F the real-display rows without near-duplicates of F's photographs and
+# pool crops of the other folds only. Random initialisation: no earlier recognizer has seen the pool's photographs or their near-duplicates.
+sources:
+  - { name: real, kind: lines, dir: "${FOLDDATA}/f${ONEOCR_FOLD}/real", per_batch: 26, balance: { cap: 500, other_cap: 500 }, jitter: { p: 0.7, dy: 5, scale: [0.55, 1.15] },
+      provenance: "crops (page-reader cut plus three variants per row) of real display photos spelled by the datasets' own digit boxes: Roboflow 7-segment projects tmnsi, bhautik, labmonitor and pocorc (CC BY 4.0 / public domain as declared), Kaggle cramatsu (MIT), SSDI (academic use)" }
+  - { name: real-points, kind: lines, dir: "${FOLDDATA}/f${ONEOCR_FOLD}/real_dot", per_batch: 12, balance: { cap: 600, other_cap: 600 }, jitter: { p: 0.7, dy: 5, scale: [0.55, 1.15] },
+      provenance: "the rows of the same real display sets that carry a decimal point, spelled by the datasets' own digit and point boxes" }
+  - { name: ai-photo, kind: lines, dir: "${DISPLAY_POOL_LINES}/train", where: { src: ai-photo }, per_batch: 10, jitter: { p: 0.5, dy: 4, scale: [0.6, 1.1] },
+      provenance: "AI-generated device photos with a known readout (the prompt's text is the label); kept by the keep chain, box verified; labels are never read off an image" }
+  - { name: zenodo-meters, kind: lines, dir: "${DISPLAY_POOL_LINES}/train", where: { src: lcd-digit-crops }, per_batch: 6, jitter: { p: 0.5, dy: 4, scale: [0.6, 1.1] },
+      provenance: "Zenodo meter digit line crops with the dataset's own labels (CC BY)" }
+  - { name: scene-lines, kind: packs, dir: "${ONEOCR_HOME}/data/display48/scene_lines/lines", per_batch: 10, aug: none, jitter: { p: 0.6, dy: 4, scale: [0.55, 1.1] },
+      provenance: "exact-truth procedural device scenes (gen.seg7_joint scenes), line crops cut with the page reader's rule at 48 px (gen.display_scene_recut)" }
+  - { name: lines-train, kind: packs, dir: "${ONEOCR_HOME}/data/display48/lines/disp_train", per_batch: 8, aug: none, jitter: { p: 0.5, dy: 4, scale: [0.55, 1.1] },
+      provenance: "exact-truth procedural segment-display renderer (gen.seg7_joint lines, kind train)" }
+  - { name: lines-dp, kind: packs, dir: "${ONEOCR_HOME}/data/display48/lines/disp_dp", per_batch: 8, aug: none, jitter: { p: 0.5, dy: 4, scale: [0.55, 1.1] },
+      provenance: "exact-truth procedural segment-display renderer, decimal-point heavy (kind dp)" }
+  - { name: lines-ep, kind: packs, dir: "${ONEOCR_HOME}/data/display48/lines/disp_ep", per_batch: 8, aug: none, jitter: { p: 0.5, dy: 4, scale: [0.55, 1.1] },
+      provenance: "exact-truth procedural segment-display renderer, big wide cells (kind ep)" }
+  - { name: lines-dp2, kind: packs, dir: "${ONEOCR_HOME}/data/display48/lines/disp_dp2", per_batch: 8, aug: none, jitter: { p: 0.5, dy: 4, scale: [0.55, 1.1] },
+      provenance: "exact-truth procedural segment-display renderer, small faint points on tilted lines (kind dp2)" }
+  - { name: pool-text, kind: lines, dir: "${FOLDDATA}/f${ONEOCR_FOLD}/pool", per_batch: 10, jitter: { p: 0.5, dy: 4, scale: [0.7, 1.1] },
+      provenance: "crops of pool photographs of the other folds whose truth lines carry text: truth boxes and the fold refiner's own found lines, with random margins and end shifts; the text is the truth line's text" }
+  - { name: pool-dev, kind: lines, dir: "${FOLDDATA}/f${ONEOCR_FOLD}/pooldev", per_batch: 6, jitter: { p: 0.7, dy: 5, scale: [0.55, 1.15] },
+      provenance: "crops of the other folds' dev photographs of the real display sets, spelled by the datasets' own digit and point boxes" }
+  - { name: scene-ai-jit, kind: lines, dir: "${SCENELINES}", per_batch: 14, jitter: { p: 0.5, dy: 4, scale: [0.6, 1.1] },
+      provenance: "crops of generated in-scene device pictures (checked against the readout each was asked to show; the prompt's text is the label), cut with refiner-style margins and end shifts after a random shrink (gen.display_scene_lines)" }
+dev:
+  pool_val: ${DISPLAY_POOL_LINES}/val
+train:
+  steps: 40000
+  batch: 128
+  lr: 0.0015
+  warmup: 600
+  weight_decay: 0.01
+  log_every: 200
+  eval_every: 2000
+  ckpt_every: 1000
+  select: { pool_val: 1.0 }

@@ -1,0 +1,51 @@
+# Display window finder, continued in the pool folds on generated pictures of devices in real-looking surroundings.
+# Each fold's finder (dbnet-poolfold-f*, trained without that fold's photographs) continues on its own training pictures plus `ai-scene`:
+# generated photographs of several kinds of device (gas pumps, treadmills, ovens, monitors, ...) a few metres from the camera, each with
+# two to five readouts whose characters were named in the request; the boxes come from a keep chain (gen/display_scene_ai.py,
+# label/scene_chain.py), the text of a readout is the requested string. None of these pictures is a pool photograph, so every fold uses them.
+#   ONEOCR_FOLD_WIN   output of `gen.display_pool_folds fold --ai-scene DIR`
+#   ONEOCR_FOLD_RUN   run directory name, e.g. dbnet-poolai-f0
+#   ONEOCR_FOLD_INIT  that fold's finder checkpoint
+name: dbnet-poolai
+seed: 2141
+size: 512
+scale: [0.55, 1.0]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/${ONEOCR_FOLD_RUN}
+init_from: ${ONEOCR_FOLD_INIT}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_real, weight: 0.11, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/real",
+     label_source: "real display photographs with the box labels their datasets ship (training side of each source): the whole picture and window-free tiles"}
+  - {name: scan_real_far, weight: 0.07, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/real-far",
+     label_source: "the real photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_pool, weight: 0.12, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/pool",
+     label_source: "pool photographs of the other folds with their pool truth (dataset boxes, or the boxes marked on the evaluation slices); the fold's own photographs and their near-duplicates are absent"}
+  - {name: scan_pool_far, weight: 0.08, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/pool-far",
+     label_source: "the pool photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_ai, weight: 0.05, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show; the prompt is the truth, the window is the generator's own"}
+  - {name: scan_ai_far, weight: 0.03, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/ai-far",
+     label_source: "the generated photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_scene, weight: 0.04, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/scene",
+     label_source: "exact-truth synthetic device scenes"}
+  - {name: scan_ai_scene, weight: 0.25, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 12, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/ai-scene",
+     label_source: "generated photographs of devices in real-looking surroundings with several readouts each; the text of a readout is the string the request named, its box was proposed by an open-weight model and kept only when a re-read of the box and our display recognizer both gave that string; pictures with no display are negatives"}
+  - {name: scan_docs, weight: 0.25, rot_p: 0.1, marks_p: 0.15, dir: "${ONEOCR_FOLD_WIN}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0); no display window"}
+loss: {prob: 0.5, binary: 0.5, thresh: 5.0, layout_bce: 1.0, layout_dice: 1.0, orient: 0.05}
+train:
+  steps: 8000
+  batch: 16
+  lr: 0.00006
+  warmup: 200
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 2000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 75
+  freeze_bn: true
+  snapshots: true

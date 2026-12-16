@@ -7,3 +7,4 @@ data/cache/
 *.png
 fonts-cache/
 texts-cache/
+_scene_in/

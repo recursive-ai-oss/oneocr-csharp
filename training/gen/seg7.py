@@ -280,7 +280,8 @@ SEVERITY = {"train": [("clean", 0.2), ("light", 0.3), ("photo", 0.38), ("heavy",
 def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
     rng, nrng = rngs(seed, idx, split)
     is_ep = split.startswith("ep-")  # big-readout lines: wide cells, big points, dates and times
-    dp_mode = ("held" if split in ("dp-held", "ep-held") else "train") if (split.startswith("dp-") or is_ep) else None  # these splits draw train-pocket styles
+    small_dp = split.startswith("dp2-")  # small, faint points on tilted, tightly cropped lines (what meter photos show at the reader's input size)
+    dp_mode = ("held" if split in ("dp-held", "ep-held") else "train") if (split.startswith(("dp-", "dp2-")) or is_ep) else None  # these splits draw train-pocket styles
     # dp-conf: only readings without a point, on glass whose unlit points are drawn clearly (the distractor the model must not read as a point)
     st = sample_style(rng, "train" if dp_mode else split)
     if is_ep:
@@ -288,6 +289,13 @@ def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
         apply_ep_style(st, rng, dp_mode, kind)
     elif dp_mode:
         apply_dp_style(st, rng, dp_mode)
+        if small_dp:
+            # a point of 1.6-3.6 px at the 32 px input (segment thickness there is 2.3-3.6 px), faint to clear, never wider than the strokes
+            st.dp_size = float(np.clip(rng.uniform(1.6, 3.6) / max(1.0, st.t * 21.0), 0.5, 1.4))
+            st.dp_gain = rng.uniform(0.3, 0.95)
+            st.dp_blur = rng.choice([0.0, rng.uniform(0.0, 0.02)])
+            st.dp_dy = rng.uniform(-0.3, 0.2)
+            st.dp_dx = rng.uniform(-0.3, 0.3)
         if split == "dp-conf":
             st.ghost = max(st.ghost, rng.uniform(0.1, 0.25))
             st.dp_ghost = max(st.dp_ghost, rng.uniform(1.2, 2.4))
@@ -301,16 +309,17 @@ def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
             text = dp_text(rng, st).split(" ")[0].replace(":", "")
     d = draw(text, st, rng, pad_left=rng.choice([0, 0, 1, 2, 3]), pad_right=rng.choice([0, 0, 1, 2]), margin=rng.uniform(0.4, 1.2))
     c = compose(d, st, rng)
+    opts = {"tilt": rng.choice([3.0, 8.0, 16.0]), "tight": rng.random() < 0.5} if small_dp else {}
     sev_table = SEVERITY["dp"] if dp_mode else SEVERITY["train"]  # no heavy blur on decimal-point lines: it erases the point and leaves the label unsupported
     if not (dp_mode and "." in text):
-        return _finish(c["image"], list(c["box"]), text, st, rng, nrng, sev_table)
+        return _finish(c["image"], list(c["box"]), text, st, rng, nrng, sev_table, **opts)
     # a decimal-point line is kept only when its point is visible in the finished crop: the same crop is made again with the point unlit (same random
     # draws, same degradation) and the two must differ by at least DP_MIN_DIFF gray levels somewhere, so no label rests on a point nobody could see
-    r = _finish(c["image"], list(c["box"]), text, st, copy.deepcopy(rng), copy.deepcopy(nrng), sev_table)
+    r = _finish(c["image"], list(c["box"]), text, st, copy.deepcopy(rng), copy.deepcopy(nrng), sev_table, **opts)
     if r is None:
         return None
     d2 = dict(d, lit=d["lit_main"], dp_lit=np.zeros_like(d["dp_lit"]))
-    r2 = _finish(compose(d2, st, rng)["image"], list(c["box"]), text, st, copy.deepcopy(rng), copy.deepcopy(nrng), sev_table)
+    r2 = _finish(compose(d2, st, rng)["image"], list(c["box"]), text, st, copy.deepcopy(rng), copy.deepcopy(nrng), sev_table, **opts)
     if r2 is None or r2["gray"].shape != r["gray"].shape:
         return None
     diff = np.abs(r["gray"].astype(np.int16) - r2["gray"].astype(np.int16)).max()
@@ -323,15 +332,18 @@ def make_line(seed: int, idx: int, split: str = "train") -> dict | None:
 DP_MIN_DIFF = 18
 
 
-def _finish(img: np.ndarray, box: list, text: str, st: Style, rng: random.Random, nrng: np.random.Generator, sev_table: list) -> dict | None:
-    """Distractors, camera chain and the crop the reading stage would cut, from a composed display image."""
+def _finish(
+    img: np.ndarray, box: list, text: str, st: Style, rng: random.Random, nrng: np.random.Generator, sev_table: list, tilt: float = 3.0, tight: bool = False
+) -> dict | None:
+    """Distractors, camera chain and the crop the reading stage would cut, from a composed display image. `tilt` is the largest rotation in
+    degrees; `tight` cuts like an ink strip (a sliver of margin above and below) instead of the looser truth-box crop."""
     if rng.random() < 0.38:
         img = line_distractors(img, tuple(box), st, rng)
     sev = rng.choices([s for s, _ in sev_table], [w for _, w in sev_table])[0]
     H, W, _ = img.shape
     quad = np.array([[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]], dtype=np.float64)
-    if sev in ("photo", "heavy") or (sev == "light" and rng.random() < 0.4):
-        src, dst = ph.corner_jitter(W, H, nrng, nrng.uniform(0.0, 0.05 if sev != "heavy" else 0.09), rot_deg=nrng.uniform(0.0, 3.0))
+    if sev in ("photo", "heavy") or (sev == "light" and rng.random() < 0.4) or tilt > 3.0:
+        src, dst = ph.corner_jitter(W, H, nrng, nrng.uniform(0.0, 0.05 if sev != "heavy" else 0.09), rot_deg=nrng.uniform(0.0, tilt))
         hm = ph.homography(src, dst)
         bgc = np.array(st.bg, dtype=np.float32)
         img = ph.warp(img, hm, (W, H), bgc)
@@ -342,8 +354,9 @@ def _finish(img: np.ndarray, box: list, text: str, st: Style, rng: random.Random
     hh = st.h
     cx0 = x0 - hh * rng.uniform(0.12, 0.7) - 0.0
     cx1 = x1 + hh * rng.uniform(0.12, 0.7)
-    cy0 = y0 - hh * rng.uniform(0.08, 0.4)
-    cy1 = y1 + hh * rng.uniform(0.08, 0.4)
+    vm = (0.0, 0.1) if tight else (0.08, 0.4)
+    cy0 = y0 - hh * rng.uniform(*vm)
+    cy1 = y1 + hh * rng.uniform(*vm)
     ix0, iy0, ix1, iy1 = max(0, int(cx0)), max(0, int(cy0)), min(W, math.ceil(cx1)), min(H, math.ceil(cy1))
     if ix1 - ix0 < 8 or iy1 - iy0 < 8:
         return None

@@ -38,12 +38,16 @@ def _resize_h(im: np.ndarray, height: int) -> np.ndarray:
 
 
 class LineSet:
-    def __init__(self, root: str | Path, charset: list[str], limit: int | None = None, height: int | None = None):
+    def __init__(self, root: str | Path, charset: list[str], limit: int | None = None, height: int | None = None, drop_unknown: bool | set = False):
         root = Path(root)
         rows = [json.loads(line) for line in (root / "labels.jsonl").read_text(encoding="utf-8").splitlines() if line]
         if limit:
             rows = rows[:limit]
         index = {c: i for i, c in enumerate(charset)}
+        if drop_unknown:  # a model with a small charset (the display recognizer) skips lines it cannot spell
+            allowed = set(index) if drop_unknown is True else set(drop_unknown) & set(index)
+            rows = [r for r in rows if all(c in allowed for c in r["text"])]
+        self.rows = rows
         with ThreadPoolExecutor(16) as ex:
             self.images = list(ex.map(lambda r: load_gray(root / "images" / (r["id"] + ".png")), rows))
         if height:  # crops cut at another height (the photograph pool is 48 px) come down to the model's input height, as the page reader scales a line

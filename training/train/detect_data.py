@@ -187,6 +187,29 @@ def as_quads(lines: list) -> np.ndarray:
     return np.stack(out)
 
 
+def tilt(img: Image.Image, lq: np.ndarray, wq: np.ndarray | None, ignore: list, deg: float):
+    """Turns the picture by `deg` degrees counter-clockwise (the canvas grows, new corners take the picture's border colour) and carries every
+    layout box, line quad and ignore box along; an ignore box becomes the box around its turned corners. Labels stay exact: they are the
+    original geometry through the same rotation as the pixels."""
+    w, h = img.size
+    border = np.concatenate([np.asarray(img)[0], np.asarray(img)[-1], np.asarray(img)[:, 0], np.asarray(img)[:, -1]])
+    med = np.median(border, axis=0)
+    out = img.rotate(deg, resample=Image.BILINEAR, expand=True, fillcolor=int(med) if med.ndim == 0 else tuple(int(v) for v in med))
+    nw, nh = out.size
+    th = np.deg2rad(deg)
+    c, s = np.cos(th), np.sin(th)
+
+    def turn(p: np.ndarray) -> np.ndarray:
+        x, y = p[..., 0] - w / 2, p[..., 1] - h / 2
+        return np.stack([nw / 2 + x * c + y * s, nh / 2 - x * s + y * c], -1).astype(np.float32)
+
+    ig = []
+    for x0, y0, x1, y1 in ignore:
+        q = turn(np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float32))
+        ig.append([*q.min(0), *q.max(0)])
+    return out, turn(lq), None if wq is None else turn(wq), ig
+
+
 def rot90_points(p: np.ndarray, k: int, w: int, h: int) -> tuple[np.ndarray, int, int]:
     """Rotate points (..., 2) with np.rot90(img, k) on an image of width w, height h (counter-clockwise)."""
     for _ in range(k % 4):
@@ -199,8 +222,9 @@ def rot90_points(p: np.ndarray, k: int, w: int, h: int) -> tuple[np.ndarray, int
 class DetDataset(Dataset):
     def __init__(
         self, records: list[dict], size: int = 1024, train: bool = True, seed: int = 0, scale=(0.7, 1.15), rot_p: float = 0.25,
-        min_core: float = 0.0, small_weight: float = 1.0, n_classes: int = N_CLASSES_V1,
+        min_core: float = 0.0, small_weight: float = 1.0, n_classes: int = N_CLASSES_V1, color: bool = False,
     ):  # fmt: skip
+        self.color = color  # RGB pictures (H, W, 3) instead of gray
         self.recs, self.size, self.train, self.seed, self.scale, self.rot_p = records, size, train, seed, scale, rot_p
         self.n_classes = n_classes
         self.min_core, self.small_weight = min_core, small_weight
@@ -213,7 +237,7 @@ class DetDataset(Dataset):
         i, nonce = key if isinstance(key, tuple) else (key, 0)
         rec = self.recs[i]
         rng = random.Random(f"{self.seed}-{i}-{nonce}")
-        img = Image.open(rec["path"]).convert("L")
+        img = Image.open(rec["path"]).convert("RGB" if self.color else "L")
         w0, h0 = img.size
         s = self.size / max(w0, h0)
         if self.train:
@@ -227,6 +251,11 @@ class DetDataset(Dataset):
         keep_c = lc < self.n_classes  # a model without the display class never sees display boxes
         lq, lc = lq[keep_c], lc[keep_c]
         wq = None if rec["lines"] is None else as_quads(rec["lines"]) * np.array([sx, sy], np.float32)
+        ignore = [[v * f for v, f in zip(b, (sx, sy, sx, sy), strict=True)] for b in rec.get("ignore", ())]
+        if self.train and rng.random() < rec.get("tilt_p", 0.0):
+            img, lq, wq, ignore = tilt(img, lq, wq, ignore, rng.uniform(-1, 1) * rec.get("tilt_deg", 25.0))
+            nw, nh = img.size
+            sx = sy = 1.0
         arr = np.asarray(img)
         k = 0
         # pixels of the text maps that carry a label: CORD annotates only the item/total rows of a receipt, so text above and
@@ -236,8 +265,8 @@ class DetDataset(Dataset):
             b0, b1 = rec["text_band"]
             ok[: max(0, int(b0 * sy))] = 0
             ok[max(0, int(b1 * sy)) :] = 0
-        for x0, y0, x1, y1 in rec.get("ignore", ()):  # text we could not verify: neither a line nor background
-            ok[max(0, int(y0 * sy)) : int(np.ceil(y1 * sy)) + 1, max(0, int(x0 * sx)) : int(np.ceil(x1 * sx)) + 1] = 0
+        for x0, y0, x1, y1 in ignore:  # text we could not verify: neither a line nor background (boxes already in the scaled frame)
+            ok[max(0, int(y0)) : int(np.ceil(y1)) + 1, max(0, int(x0)) : int(np.ceil(x1)) + 1] = 0
         if self.train and rng.random() < rec.get("rot_p", self.rot_p):
             k = rng.choice([1, 2, 3])
             arr = np.rot90(arr, k)
@@ -245,9 +274,9 @@ class DetDataset(Dataset):
             lq, _, _ = rot90_points(lq, k, nw, nh)
             if wq is not None:
                 wq, _, _ = rot90_points(wq, k, nw, nh)
-        ah, aw = arr.shape
+        ah, aw = arr.shape[:2]
         S = self.size
-        canvas = np.full((S, S), 255, np.uint8)
+        canvas = np.full((S, S, 3) if self.color else (S, S), 255, np.uint8)
         # crop offset (source) and paste offset (canvas)
         ox = rng.randint(0, aw - S) if aw > S else 0
         oy = rng.randint(0, ah - S) if ah > S else 0
@@ -277,6 +306,8 @@ class DetDataset(Dataset):
         lq, lc = lq[ok], lc[ok]
         lb = np.clip(np.concatenate([lq.min(1), lq.max(1)], 1), 0, S)
         if self.train:
+            if self.color:
+                canvas = self.colour_aug(canvas, rec, rng)
             if rng.random() < rec.get("faint_p", 0.0):
                 canvas = self.faint_text(canvas, rng)
             if wq is not None and rng.random() < rec.get("marks_p", 0.0):
@@ -284,7 +315,7 @@ class DetDataset(Dataset):
                 canvas = self.faint_marks(canvas, q2, okc, rng)
             canvas = self._photometric(canvas, rng)
         out = {
-            "image": torch.from_numpy(canvas)[None],
+            "image": torch.from_numpy(canvas).permute(2, 0, 1).contiguous() if self.color else torch.from_numpy(canvas)[None],
             "layout": torch.from_numpy(layout_targets(lb, lc, S, S, self.n_classes)),
             "cmask": torch.tensor((list(rec["cmask"]) + [rec.get("display_flag", 0)] * self.n_classes)[: self.n_classes], dtype=torch.float32),
             "orient": torch.tensor(k),
@@ -311,6 +342,10 @@ class DetDataset(Dataset):
 
         Truth stays exact by construction: nothing here is a word and the marks never touch a labelled line.
         """
+        if a.ndim == 3:  # colour: the marks are drawn on the luma and added to every channel, so they stay neutral grey marks
+            y = np.rint(a.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)).astype(np.uint8)
+            y2 = DetDataset.faint_marks(y, quads, ok, rng)
+            return np.clip(a.astype(np.int16) + (y2.astype(np.int16) - y.astype(np.int16))[..., None], 0, 255).astype(np.uint8)
         h, w = a.shape
         img = Image.fromarray(a)
         d = ImageDraw.Draw(img)
@@ -370,8 +405,23 @@ class DetDataset(Dataset):
         if rng.random() < 0.5:
             bg = np.asarray(Image.fromarray(a).filter(ImageFilter.GaussianBlur(rng.uniform(4.0, 8.0))), np.float32)
         else:
-            bg = np.float32(np.median(x))
+            bg = np.median(x, axis=(0, 1)).astype(np.float32)  # per channel for colour
         return np.clip(np.rint(bg + (x - bg) * c), 0, 255).astype(np.uint8)
+
+    @staticmethod
+    def colour_aug(a: np.ndarray, rec: dict, rng: random.Random) -> np.ndarray:
+        """Keeps a colour finder from reading "has colour" as "is a display": pages and documents (gray files, or tinted by `tint_p`) get
+        per-channel gains, and display photographs turn gray with `desat_p`, so both kinds are seen with and without chroma."""
+        x = a.astype(np.float32)
+        if rng.random() < rec.get("desat_p", 0.0):
+            x = np.repeat((x @ np.array([0.299, 0.587, 0.114], np.float32))[..., None], 3, 2)
+        if rng.random() < rec.get("tint_p", 0.0):
+            lo = rng.uniform(0.6, 0.9)
+            gain = np.array([rng.uniform(lo, 1.0) for _ in range(3)], np.float32)
+            x = 255 - (255 - x) * gain if rng.random() < 0.5 else x * gain  # tinted paper or tinted ink
+        elif rng.random() < 0.3:
+            x = x * np.array([rng.uniform(0.88, 1.12) for _ in range(3)], np.float32)
+        return np.clip(np.rint(x), 0, 255).astype(np.uint8)
 
     @staticmethod
     def _photometric(a: np.ndarray, rng: random.Random) -> np.ndarray:
@@ -467,7 +517,7 @@ def load_records(name: str, root: Path, split: str, src: dict | None = None) -> 
             Path(src["dir"]), "train" if split == "train" else "heldout", int(src.get("dark_repeat", 1)), float(src.get("rot_p", 0.1)),
             None if split == "train" else src.get("val_publishers"),
         )
-    if name in ("display_scene", "display_pool"):  # the pool is a directory of the same layout built from photographs, see its own truth files
+    if name in ("display_scene", "display_pool", "display_real") or name.startswith("scan_"):  # the pool is a directory of the same layout built from photographs, see its own truth files
         return load_scene_records(Path(src["dir"]), split)
     if name.startswith("display"):  # "display", "display_big": panels in different directories
         return load_display_records(Path(src["dir"]), split)
@@ -694,7 +744,7 @@ def load_scene_records(root: Path, split: str) -> list[dict]:
         img = d / "images" / t["image"] if "image" in t else next(iter((d / "images").glob(t["id"] + ".*")), d / "images" / "missing")
         if not img.exists():
             continue
-        recs.append({"path": str(img), "kind": "display_scene", "id": t["id"], "layout": [[CLASSES.index("display"), *[round(v, 1) for v in t["window"]]]],
+        recs.append({"path": str(img), "kind": "display_scene", "id": t["id"], "layout": [[CLASSES.index("display"), *[round(v, 1) for v in t["window"]]]] if t.get("window") else [],
                      "lines": [[round(v, 1) for p in ln["quad"] for v in p] for ln in t["lines"]], "cmask": [0] * 8, "display_flag": 1, "ignore": t["ignore"],
                      "style": t.get("style", "")})  # fmt: skip
     return recs

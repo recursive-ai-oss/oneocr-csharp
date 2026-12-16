@@ -71,6 +71,18 @@ def load_init(model: torch.nn.Module, state: dict) -> None:
             if k.endswith("bias"):
                 new[v.shape[0] :] = -4.0
             state[k] = new
+        if k == "stem.0.weight" and k in own and own[k].shape[1] > v.shape[1] and own[k].shape[0] == v.shape[0]:
+            # input planes added after the gray channel: the gray weights are kept, the new channels start small (a tenth of the gray spread)
+            new = own[k].clone().normal_(0.0, 0.1 * float(v.float().std()))
+            if getattr(model, "cfg", {}).get("color") and v.shape[1] == 1:
+                for c, wgt in enumerate((0.299, 0.587, 0.114)):  # a gray picture gives the same stem output as before
+                    new[:, c : c + 1] = v * wgt
+            else:
+                new[:, : v.shape[1]] = v
+            state[k] = new
+    for k, v in own.items():  # the frozen detector of the heat plane comes from its own checkpoint (`heat_from`)
+        if k.startswith("heat_net."):
+            state.setdefault(k, v)
     model.load_state_dict(state)
 
 
@@ -136,6 +148,10 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     dev = os.environ.get("ONEOCR_DEVICE", "cuda")  # "cpu" only for smoke runs
     torch.manual_seed(seed)
+    mc = cfg.get("model") or {}
+    if "heat" in mc.get("planes", []) and not mc.get("heat_cfg"):
+        mc["heat_cfg"] = torch.load(cfg["heat_from"], map_location="cpu", weights_only=False)["config"]
+        cfg["model"] = mc
     model = DBNetLite(cfg.get("model")).to(dev).to(memory_format=torch.channels_last)
 
     root = Path(cfg["datasets_root"])
@@ -145,7 +161,8 @@ def main() -> None:
         recs = load_records(src["name"], root, "train", src)
         # per-source augmentation shares: low-contrast text (DetDataset.faint_text), non-text marks drawn as labelled background
         # (DetDataset.faint_marks), quarter turns
-        extra = {k: src[k] for k in ("faint_p", "marks_p", "rot_p", "display_flag") if k in src}
+        keys = ("faint_p", "marks_p", "rot_p", "display_flag", "tilt_p", "tilt_deg", "scale", "desat_p", "tint_p")
+        extra = {k: src[k] for k in keys if k in src}
         if extra:
             recs = [{**r, **extra} for r in recs]
         bounds.append((len(train_recs), len(train_recs) + len(recs)))
@@ -164,7 +181,7 @@ def main() -> None:
         val_sets[src["name"]] = v[:: max(1, len(v) // tc["val_pages"])][: tc["val_pages"]]
     ds = DetDataset(
         train_recs, cfg["size"], True, seed, tuple(cfg["scale"]), cfg["rot_p"], cfg.get("min_core", 0.0), cfg.get("small_weight", 1.0),
-        n_classes=(cfg.get("model") or {}).get("classes", 8),
+        n_classes=(cfg.get("model") or {}).get("classes", 8), color=bool((cfg.get("model") or {}).get("color")),
     )
 
     macs = count_macs(model, 1024, 736)["total"]
@@ -176,7 +193,11 @@ def main() -> None:
     }  # fmt: skip
     (run_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
 
-    opt = torch.optim.AdamW(model.parameters(), lr=tc["lr"], weight_decay=tc["weight_decay"])
+    if "heat" in (cfg.get("model") or {}).get("planes", []):
+        hk = torch.load(cfg["heat_from"], map_location=dev, weights_only=False)
+        model.heat_net.load_state_dict(hk["model"])
+        model.heat_net.eval()
+    opt = torch.optim.AdamW([q for q in model.parameters() if q.requires_grad], lr=tc["lr"], weight_decay=tc["weight_decay"])
     step, best = 0, -1.0
     ckpt_path = run_dir / "ckpt-latest.pt"
     if not ckpt_path.exists() and cfg.get("init_from"):  # continue from our own earlier run's weights, fresh optimizer and schedule
@@ -247,6 +268,8 @@ def main() -> None:
                 r["layout"]["mAP"] + (r["text"]["recall" if n == "cord" else "f1"] if "text" in r else 0.0) for n, r in v.items()
             ) / len(v)
             emit({"step": step, "val": v, "score": score})
+            if tc.get("snapshots"):  # a file per evaluation, for choosing among them on other held-out sets afterwards
+                save(run_dir / f"snap-{step}.pt")
             if score > best:  # picked on validation pages only
                 best = score
                 save(run_dir / "best.pt")

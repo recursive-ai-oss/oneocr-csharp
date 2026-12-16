@@ -48,6 +48,7 @@ def main() -> None:
     ap.add_argument("--pages", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=5)
+    ap.add_argument("--photo-long", type=int, default=0, help="also store the heads of one whole picture at this long side")
     a = ap.parse_args()
     out = Path(a.out)
     (out / "inputs").mkdir(parents=True, exist_ok=True)
@@ -67,6 +68,10 @@ def main() -> None:
     tiles.append(("noise", rng.integers(0, 256, (64, 96), dtype=np.uint8), False, True))
     canvas, _ = prepare(Image.open(picks[0]))
     tiles.append(("wide", ink_crop(canvas, 224, 288, rng), True, False))
+
+    if a.photo_long:
+        canvas, _ = prepare(Image.open(picks[1]), a.photo_long)
+        tiles.append(("photo", canvas, True, False))
 
     samples, floor = [], {}
     for sid, arr, save_png, all_layers in tiles:

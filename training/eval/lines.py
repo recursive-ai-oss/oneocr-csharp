@@ -16,6 +16,7 @@ def evaluate(model: torch.nn.Module, data: LineSet, charset: list[str], device: 
     n = min(len(data), limit or len(data))
     order = sorted(range(n), key=lambda i: data.widths[i])
     char_err = char_tot = word_err = word_tot = exact = 0
+    dot_lines = dot_exact = dot_dropped = dot_added = 0  # lines whose reference has a decimal point, and what the reading does with it
     for s in range(0, n, batch_size):
         idx = order[s : s + batch_size]
         x, widths = data.batch(idx)
@@ -30,7 +31,14 @@ def evaluate(model: torch.nn.Module, data: LineSet, charset: list[str], device: 
             word_err += edit_distance(hyp.split(), ref.split())
             word_tot += len(ref.split())
             exact += hyp == ref
-    return {"cer": char_err / char_tot, "wer": word_err / word_tot, "line_acc": exact / n, "lines": n}
+            if "." in ref:
+                dot_lines += 1
+                dot_exact += hyp == ref
+                dot_dropped += "." not in hyp
+            elif "." in hyp:
+                dot_added += 1
+    return {"cer": char_err / char_tot, "wer": word_err / word_tot, "line_acc": exact / n, "lines": n, "dot_lines": dot_lines,
+            "dot_exact": dot_exact / dot_lines if dot_lines else None, "dot_dropped": dot_dropped, "dot_added": dot_added}
 
 
 def main() -> None:

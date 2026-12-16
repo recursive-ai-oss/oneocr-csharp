@@ -62,18 +62,19 @@ def layout_boxes(maps: np.ndarray, thr: float = LAYOUT_THRESHOLD, expand: float 
 
 def to_input(gray: np.ndarray) -> torch.Tensor:
     """uint8 gray -> float, (p / 255 - 0.5) / 0.5, the recognizer's normalisation."""
-    return torch.from_numpy(gray).float().div(127.5).sub(1.0)[None, None]
+    t = torch.from_numpy(gray).float().div(127.5).sub(1.0)
+    return t[None, None] if t.ndim == 2 else t.permute(2, 0, 1)[None]  # (H, W) gray or (H, W, 3) colour
 
 
-def prepare(img: Image.Image, long_side: int = LONG_SIDE) -> tuple[np.ndarray, float]:
+def prepare(img: Image.Image, long_side: int = LONG_SIDE, color: bool = False) -> tuple[np.ndarray, float]:
     """Resize so the long side is `long_side`, pad right/bottom with white to a multiple of 32."""
-    g = img.convert("L")
+    g = img.convert("RGB" if color else "L")
     w, h = g.size
     s = long_side / max(w, h)
     nw, nh = max(1, round(w * s)), max(1, round(h * s))
     g = g.resize((nw, nh), Image.BILINEAR, reducing_gap=2.0)
     W, H = -(-nw // MULTIPLE) * MULTIPLE, -(-nh // MULTIPLE) * MULTIPLE
-    canvas = np.full((H, W), 255, np.uint8)
+    canvas = np.full((H, W, 3) if color else (H, W), 255, np.uint8)
     canvas[:nh, :nw] = np.asarray(g)
     return canvas, s
 
@@ -81,7 +82,7 @@ def prepare(img: Image.Image, long_side: int = LONG_SIDE) -> tuple[np.ndarray, f
 @torch.no_grad()
 def raw_maps(model, img: Image.Image, device="cuda", long_side: int = LONG_SIDE) -> dict:
     """Network outputs for one page: text probability (stride 2), layout probabilities (stride 8), orientation softmax, resize scale."""
-    canvas, s = prepare(img, long_side)
+    canvas, s = prepare(img, long_side, bool(getattr(model, "cfg", {}).get("color")))
     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
         out = model(to_input(canvas).to(device), train_heads=False)
     return {

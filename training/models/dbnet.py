@@ -41,7 +41,30 @@ DEFAULT = {
     "layout16_blocks": 0,  # > 0: a stride-16 context branch feeding the layout head
     "layout16": 128,
     "orient16": False,  # True: orientation from the mean of the stride-16 and stride-32 features
+    # extra input planes computed from the gray input inside the model (empty = the plain one-channel graph). "heat" needs `heat_cfg`: the
+    # graph of a frozen detector whose text map becomes a plane (its weights are `heat_net.*` in the state dict).
+    "planes": [],
+    "heat_cfg": None,
+    # colour: the input is RGB (3 channels in [-1, 1]); the planes are computed from its luma, plus the colour planes "emis" and "sat"
+    "color": False,
 }
+
+PLANE_NAMES = ("contrast", "tophat", "blackhat", "edge", "heat", "emis", "sat")
+LUMA = (0.299, 0.587, 0.114)
+
+
+def _box(x, k):
+    return F.avg_pool2d(F.pad(x, (k // 2,) * 4, mode="reflect"), k, 1)
+
+
+def _open(x, k):
+    p = k // 2
+    lo = -F.max_pool2d(F.pad(-x, (p,) * 4, mode="replicate"), k, 1)
+    return F.max_pool2d(F.pad(lo, (p,) * 4, mode="replicate"), k, 1)
+
+
+def _close(x, k):
+    return -_open(-x, k)
 
 
 def arch_id(cfg: dict) -> str:
@@ -76,7 +99,14 @@ class DBNetLite(nn.Module):
         super().__init__()
         c = {**DEFAULT, **(cfg or {})}
         self.cfg = c
-        self.stem = conv_bn(1, c["stem"], 3, 2)
+        self.plane_names = list(c.get("planes") or [])
+        assert all(n in PLANE_NAMES for n in self.plane_names), self.plane_names
+        self.stem = conv_bn((3 if c["color"] else 1) + len(self.plane_names), c["stem"], 3, 2)
+        if "heat" in self.plane_names:
+            hc = {**c["heat_cfg"], "planes": []}
+            self.heat_net = DBNetLite(hc)
+            for q in self.heat_net.parameters():
+                q.requires_grad_(False)
         stages = []
         cin = c["stem"]
         for w, d in zip(c["widths"], c["depths"], strict=False):
@@ -108,8 +138,57 @@ class DBNetLite(nn.Module):
         self.thr_out = nn.Conv2d(c["text"], 1, 1)
         self.orient = nn.Linear(c["widths"][-1] + (c["widths"][2] if c["orient16"] else 0), 4)
 
+    def train(self, mode: bool = True):
+        super().train(mode)
+        if "heat" in self.plane_names:
+            self.heat_net.eval()  # frozen: batch norm statistics stay those of the detector it was trained as
+        return self
+
+    def planes(self, x):
+        """x: gray in [-1, 1], (B, 1, H, W). Returns x with the configured planes stacked after it, each roughly in [-1, 1]."""
+        if not self.plane_names:
+            return x
+        rgb = (x.float() + 1) * 0.5
+        if self.cfg["color"]:
+            g = sum(rgb[:, i : i + 1] * w for i, w in enumerate(LUMA))
+        else:
+            g = rgb
+        xg = g * 2 - 1  # gray input of the frozen heat detector
+        out = [x]
+        mu = sd = None
+        for n in self.plane_names:
+            if n in ("contrast", "edge") and mu is None:
+                mu = _box(g, 17)
+                sd = (_box(g * g, 17) - mu * mu).clamp_min(0).sqrt()
+            if n == "contrast":  # local normalisation (CLAHE-like): a dim display on a dark ground gets the same range as a bright one
+                out.append(((g - mu) / (sd + 0.03)).clamp(-4, 4) / 2)
+            elif n == "tophat":  # thin bright strokes and lit segments (opening removes anything thinner than the window)
+                out.append((g - _open(g, 9)).clamp(0, 1) * 4 - 1)
+            elif n == "blackhat":  # thin dark strokes
+                out.append((_close(g, 9) - g).clamp(0, 1) * 4 - 1)
+            elif n == "edge":  # Sobel magnitude relative to the local spread
+                gx = F.pad(g, (1, 1, 1, 1), mode="replicate")
+                dx = gx[..., 1:-1, 2:] - gx[..., 1:-1, :-2]
+                dy = gx[..., 2:, 1:-1] - gx[..., :-2, 1:-1]
+                out.append(((dx * dx + dy * dy).sqrt() / (sd + 0.03)).clamp(0, 4) / 2 - 1)
+            elif n == "emis":  # emissive: brighter than the local ground (a lit segment on a dark panel), positive part only
+                v = rgb.amax(1, keepdim=True)
+                m = _box(v, 17)
+                s2 = (_box(v * v, 17) - m * m).clamp_min(0).sqrt()
+                out.append(((v - m) / (s2 + 0.03)).clamp(0, 4) / 2 - 1)
+            elif n == "sat":  # saturated and bright: coloured light (red/green/blue LED, backlight), not grey ink or paper
+                v = rgb.amax(1, keepdim=True)
+                sat = (v - rgb.amin(1, keepdim=True)) / (v + 0.05)
+                out.append(sat * v * 2 - 1)
+            elif n == "heat":  # the detector's own text map (stride 2), nearest-up to input size
+                with torch.no_grad():
+                    h = self.heat_net(xg.to(x.dtype), train_heads=False)["prob"].float().sigmoid()
+                    h = F.interpolate(h, size=x.shape[-2:], mode="nearest")
+                out.append(h * 2 - 1)
+        return torch.cat([t.to(x.dtype) for t in out], 1)
+
     def forward(self, x, train_heads: bool = True):
-        s2 = self.stem(x)
+        s2 = self.stem(self.planes(x))
         feats = []
         h = s2
         for st in self.stages:
@@ -164,7 +243,7 @@ def count_macs(model: DBNetLite, h: int, w: int) -> dict:
     was = model.training
     model.eval()
     with torch.no_grad():
-        model(torch.zeros(1, 1, h, w, device=next(model.parameters()).device), train_heads=False)
+        model(torch.zeros(1, 3 if model.cfg["color"] else 1, h, w, device=next(model.parameters()).device), train_heads=False)
     model.train(was)
     for hk in hooks:
         hk.remove()

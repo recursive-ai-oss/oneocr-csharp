@@ -1,0 +1,41 @@
+# Display window finder, second round: zoomed-out copies of the real and generated photographs (gen/display_far_scenes.py) are added so
+# that small displays are common, and training continues from the first round (dbnet-winfind-512).
+#   ONEOCR_WIN_START   starting weights: the first round's final checkpoint
+#   ONEOCR_WIN         output of gen/make_display_windows.sh plus real-far/ and ai-far/ (gen/display_far_scenes.py on real/ and ai/)
+name: dbnet-winfind-512f
+seed: 2062
+size: 512
+scale: [0.55, 1.0]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/dbnet-winfind-512f
+init_from: ${ONEOCR_WIN_START}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_real, weight: 0.22, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/real",
+     label_source: "real photographs of meters and seven-segment displays with the box labels their datasets ship (held-out photos excluded): the whole picture, and tiles with no display window"}
+  - {name: scan_real_far, weight: 0.20, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/real-far",
+     label_source: "the real photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_ai, weight: 0.12, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show; the prompt is the truth, the window is the generator's own"}
+  - {name: scan_ai_far, weight: 0.08, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/ai-far",
+     label_source: "the generated photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_scene, weight: 0.06, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_WIN}/scene",
+     label_source: "exact-truth synthetic device scenes"}
+  - {name: scan_docs, weight: 0.32, rot_p: 0.1, marks_p: 0.15, dir: "${ONEOCR_WIN}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0); no display window"}
+loss: {prob: 0.5, binary: 0.5, thresh: 5.0, layout_bce: 1.0, layout_dice: 1.0, orient: 0.05}
+train:
+  steps: 8000
+  batch: 16
+  lr: 0.00006
+  warmup: 200
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 1000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 40
+  freeze_bn: true
+  snapshots: true

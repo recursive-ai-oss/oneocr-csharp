@@ -23,7 +23,15 @@ def main() -> None:
     a = ap.parse_args()
     b = torch.load(a.base, map_location="cpu", weights_only=False)
     t = torch.load(a.tuned, map_location="cpu", weights_only=False)
-    assert b["config"] == t["config"], "different architectures"
+    if b["config"] != t["config"]:  # a tuned detector with more layout classes than its parent: the parent's missing channels are "not present"
+        grown = {**b["config"], "classes": t["config"].get("classes")}
+        assert grown == t["config"], "different architectures"
+        for k, v in list(b["model"].items()):
+            if k.startswith("layout_out.") and k in t["model"] and t["model"][k].shape[0] > v.shape[0]:
+                new = t["model"][k].clone().float()
+                new[: v.shape[0]] = v
+                new[v.shape[0] :] = -4.0 if k.endswith("bias") else t["model"][k][v.shape[0] :].float() * 0
+                b["model"][k] = new
     out = dict(t)
     out["model"] = {
         k: ((1 - a.alpha) * b["model"][k].float() + a.alpha * v.float()).to(v.dtype) if v.is_floating_point() else v

@@ -36,7 +36,8 @@ from gen import seg7 as s7
 from gen import seg7_photo as ph
 from gen import seg7_scene as sc
 
-OUT_H = 32
+# 32 px feeds the document recognizer; the display-only recognizer reads 48 px lines (ONEOCR_LINE_H=48)
+OUT_H = int(os.environ.get("ONEOCR_LINE_H", "32"))
 BASE = Path(__file__).resolve().parent.parent
 _G: dict = {}
 
@@ -154,7 +155,7 @@ def _line_task(idx: int):
 
 
 def build_lines(kind: str, n: int, seed: int, out: Path, jobs: int, shard: int) -> None:
-    split = {"train": "train", "dp": "dp-train", "ep": "ep-train"}[kind]
+    split = {"train": "train", "dp": "dp-train", "ep": "ep-train", "dp2": "dp2-train"}[kind]
     name = f"disp_{kind}"
     out.mkdir(parents=True, exist_ok=True)
     allowed = _charset()
@@ -213,7 +214,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--shard", type=int, default=500)
-    ap.add_argument("--kind", default="train", choices=["train", "dp", "ep"])
+    ap.add_argument("--kind", default="train", choices=["train", "dp", "ep", "dp2"])
     ap.add_argument("--cats", default="", help="comma list of scene categories (default: the training mix)")
     ap.add_argument("--size", default="", help="WxH of the picture (default: drawn)")
     ap.add_argument("--jpeg", type=int, default=90, help="picture JPEG quality; 0 writes PNG")

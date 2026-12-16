@@ -1,0 +1,45 @@
+# Display refiner v2: the refiner is run by the page scan over the whole picture and over half-size tiles, every crop scaled to a long side of
+# 512 (detector-v1, "Page scan"), so it is trained on exactly those crops (gen.display_scan_crops) beside the tight window crops of the first
+# refiner. Pictures with no display (background tiles, receipts, pages) teach it to stay quiet: a scan keeps only lines inside a display region.
+#   ONEOCR_DET_START   starting weights (the first refiner's final checkpoint)
+#   ONEOCR_CROPS       output of gen.display_crops (real/, ai/, scenes/ below it)
+#   ONEOCR_SCAN        output of gen.make_display_scan (real/, ai/, scene/, docs/ below it)
+name: dbnet-refine2
+seed: 2199
+size: 512
+scale: [0.8, 1.05]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/dbnet-refine2
+init_from: ${ONEOCR_DET_START}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_real, weight: 0.32, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/real",
+     label_source: "real photographs of meters and seven-segment displays with the box labels their datasets ship (held-out photos excluded), cut like the page scan: whole picture and half tiles"}
+  - {name: scan_ai, weight: 0.12, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show, cut like the page scan"}
+  - {name: scan_scene, weight: 0.10, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/scene",
+     label_source: "exact-truth synthetic device scenes, cut like the page scan"}
+  - {name: scan_docs, weight: 0.26, rot_p: 0.1, marks_p: 0.15, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0, word quads grouped into lines), cut like the page scan; no display window"}
+  - {name: display_scene, weight: 0.04, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.15, marks_p: 0.1, scale: [0.45, 1.0], dir: "${ONEOCR_CROPS}/scenes",
+     label_source: "exact-truth synthetic device scenes cropped to the display window"}
+  - {name: display_pool, weight: 0.04, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.15, marks_p: 0.1, scale: [0.45, 1.0], dir: "${ONEOCR_CROPS}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show, cropped to the display window"}
+  - {name: display_real, weight: 0.12, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.45, 1.0], dir: "${ONEOCR_CROPS}/real",
+     label_source: "real photographs with the box labels their datasets ship, held-out photos excluded, cropped to the display window"}
+loss: {prob: 1.0, binary: 1.0, thresh: 10.0, layout_bce: 0.3, layout_dice: 0.5, orient: 0.1}
+train:
+  steps: 12000
+  batch: 12
+  lr: 0.0001
+  warmup: 200
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 1000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 100
+  freeze_bn: true
+  snapshots: true

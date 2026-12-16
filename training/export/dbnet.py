@@ -173,10 +173,21 @@ def read_tensors(path: Path) -> tuple[dict, dict[str, np.ndarray]]:
     return manifest, t
 
 
+def class_names(model: DBNetLite) -> list[str]:
+    """The layout class names of a model's output channels: the first eight are the document classes, the ninth is `display`."""
+    from train.detect_data import CLASSES
+
+    n = model.cfg["classes"]
+    if n > len(CLASSES):
+        raise ValueError(f"the model has {n} layout channels but only {len(CLASSES)} classes are named")
+    return CLASSES[:n]
+
+
 def export(
     model: DBNetLite, path: Path, version: str, provenance: dict, postprocess: dict | None = None, layout_trained: list | None = None
 ) -> dict:
     tensors = fold(model)
+    names = class_names(model)
     manifest = {
         "architecture": arch_id(model.cfg),
         "name": "text-detector-layout",
@@ -184,15 +195,15 @@ def export(
         "license": "MIT OR Apache-2.0",
         "input": INPUT,
         # a detector has no output alphabet; the layout class names stand in so the v1 reader's charset checks pass (index i + 1 = class i)
-        "charset": ["<blank>", *LAYOUT_CLASSES],
+        "charset": ["<blank>", *names],
         "config": {
             **model.cfg,
-            "layout_classes": LAYOUT_CLASSES,
+            "layout_classes": names,
             # probabilities and growth factors the post-processing uses (spec: post-processing); picked on validation pages
             "postprocess": postprocess
             or {"text_threshold": TEXT_THRESHOLD, "text_expand": 1.0, "layout_threshold": LAYOUT_THRESHOLD, "layout_expand": EXPAND_LAYOUT},
             # classes the training data labelled; the other channels exist in the file but were never trained
-            "layout_trained": layout_trained or LAYOUT_CLASSES,
+            "layout_trained": layout_trained or names,
         },
         "provenance": provenance,
     }
@@ -244,8 +255,11 @@ def main() -> None:
     if "run" in prov:
         from train.detect_data import CMASK
 
-        names = [src["name"] for src in prov["run"]["config"]["sources"]]
-        trained = [c for i, c in enumerate(LAYOUT_CLASSES) if any(CMASK[n][i] for n in names)]
+        srcs = prov["run"]["config"]["sources"]
+        names = [src["name"] for src in srcs]
+        # the display class is labelled by every source that carries display windows (device scenes, the photograph pool, device pages)
+        shows_display = any("display_flag" in src or src["name"].startswith("display") for src in srcs)
+        trained = [c for i, c in enumerate(class_names(model)) if (i < 8 and any(CMASK[n][i] for n in names if n in CMASK)) or (i == 8 and shows_display)]
     if trained and a.exclude_classes:
         trained = [c for c in trained if c not in a.exclude_classes.split(",")]
     export(model, out, a.version, prov, json.loads(a.postprocess) if a.postprocess else None, trained)

@@ -30,7 +30,7 @@ def softmax(x: np.ndarray) -> np.ndarray:
     return (e / e.sum()).astype(np.float32)
 
 
-def synthetic(rng: np.random.Generator, ph: int, pw: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def synthetic(rng: np.random.Generator, ph: int, pw: int, n_classes: int = len(LAYOUT_CLASSES)) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     prob = rng.normal(-2.5, 0.8, (ph, pw)).astype(np.float32)
     for _ in range(int(rng.integers(3, 9))):
         h, w = int(rng.integers(2, 7)), int(rng.integers(8, pw // 2))
@@ -43,8 +43,8 @@ def synthetic(rng: np.random.Generator, ph: int, pw: int) -> tuple[np.ndarray, n
             prob[y + 1, x + 1] = 3.0
     prob[: int(rng.integers(2, 5)), : int(rng.integers(6, 20))] = 2.0  # touching the page edge
     lh, lw = ph // 4, pw // 4
-    layout = rng.normal(-2.5, 0.8, (len(LAYOUT_CLASSES), lh, lw)).astype(np.float32)
-    for c in range(len(LAYOUT_CLASSES)):
+    layout = rng.normal(-2.5, 0.8, (n_classes, lh, lw)).astype(np.float32)
+    for c in range(n_classes):
         for _ in range(int(rng.integers(0, 4))):
             h, w = int(rng.integers(1, max(2, lh // 2))), int(rng.integers(1, max(2, lw // 2)))
             y, x = int(rng.integers(0, lh - h + 1)), int(rng.integers(0, lw - w + 1))
@@ -68,10 +68,13 @@ def main() -> None:
     rng = np.random.default_rng(a.seed)
     cases = []
     post = {}
+    classes = LAYOUT_CLASSES
     if a.model:
         from export.dbnet import read_tensors
 
-        pp = read_tensors(Path(a.model))[0]["config"]["postprocess"]
+        cfg = read_tensors(Path(a.model))[0]["config"]
+        classes = cfg["layout_classes"]
+        pp = cfg["postprocess"]
         post = {
             "text_thr": pp["text_threshold"],
             "expand_text": pp["text_expand"],
@@ -105,9 +108,9 @@ def main() -> None:
                 got[layer["name"]] = np.frombuffer((root / layer["file"]).read_bytes(), "<f4").reshape(layer["shape"])
         add(f"fixture-{s['id']}", got["prob"][0], got["layout"], got["orient"])
     for k, (ph, pw) in enumerate([(64, 80), (96, 128), (128, 96), (200, 160), (48, 256), (256, 64)]):
-        add(f"synthetic-{k}", *synthetic(rng, ph, pw))
+        add(f"synthetic-{k}", *synthetic(rng, ph, pw, len(classes)))
     (root / "postprocess.json").write_text(
-        json.dumps({"classes": LAYOUT_CLASSES, "postprocess": post or None, "cases": cases}, indent=1), encoding="utf-8"
+        json.dumps({"classes": classes, "postprocess": post or None, "cases": cases}, indent=1), encoding="utf-8"
     )
     print(f"{len(cases)} cases -> {root / 'postprocess.json'}")
 

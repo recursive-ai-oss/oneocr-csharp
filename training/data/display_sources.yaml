@@ -45,15 +45,30 @@ sources:
     what: 2,000 photos of electricity meters (mechanical and digital counters), per-digit boxes
     url: https://github.com/raysonlaroca/ufpr-amr-dataset
     licence_as_found: "released for academic research only, free to researchers from educational or research institutes for non-commercial purposes"
-    status: "dropped for now: access needs a signed agreement sent to the authors"
+    status: "not obtained: the licence agreement asks for an e-mail from a university account stating that the data is for research use and will not be shared (license-agreement.md in the dataset repository)"
     role: would be train (digit boxes; mechanical wheels tagged)
 
   - name: yandex_water_meters
-    what: 1,244 water-meter photos with a mask of the counter and the reading in the file name; mechanical wheel counters
+    what: 1,244 water-meter photos with a polygon around the counter and the reading as the file name's value; mechanical wheel counters and some digital ones
     url: https://www.kaggle.com/datasets/tapakah68/yandextoloka-water-meters-dataset
-    licence_as_found: "CC BY-NC-ND 4.0 (as listed on the Dataset Ninja mirror page)"
-    status: "dropped for now: the download needs a Kaggle account"
-    role: would be train for the detector and for wheel-digit reading, tagged wheel
+    licence_as_found: "Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0), the Kaggle page's licence field; the page also offers the full set for purchase for commercial use"
+    status: "fetched from a public Hugging Face mirror of the same files, pinned to one revision (datasets/fetch_display_real.py); the Kaggle download needs an account"
+    counts: {photos: 1244, train: 1031, val: 56, held_out_dev: 157}
+    role: train for the detector (counter polygon as an oriented box, tagged wheel); 1 photo in 8 by hash is held out as a development slice and never trained on; no recognizer lines (the polygon covers wheels and unit)
+
+  - name: ssdi
+    what: Seven Segment Display on Industry, 257 labelled webcam frames (1280x720) of one fixed industrial display, a box and digit per segment cell, plus digit crops
+    url: https://prip.it.kmitl.ac.th/seven-segment-display-on-industry-ssdi-dataset/
+    licence_as_found: "It is free to use the SSDI Database for academic researches. All publications which use this database should acknowledge the use of 'the SSDI Database' and reference S. Popayorm et al., JCSSE 2019, pp. 224-229"
+    status: "fetched (datasets/fetch_display_real.py, SHA-256 pinned)"
+    counts: {frames_used: 48, rows_per_frame: 2}
+    role: train for the detector (rows of four digit boxes unioned); one device and one scene, so no held-out number rests on it
+
+  - name: nrc_gamma
+    what: 28,883 frames of one gas meter, left and right dial crops
+    url: https://github.com/nrc-cnrc/NRC-GAMMA
+    licence_as_found: "CC-BY-4.0"
+    status: "not fetched: one device and one scene, mechanical dials; adds nothing the other sets do not"
 
   - name: datacluster_thermometer
     what: open sample of a crowd-collected set of home digital thermometer photos with boxes and readings

@@ -2,6 +2,7 @@
 
 Usage: uv run python -m train.run CONFIG.yaml [--until STEP]
 
+--steps N shortens the schedule (probes), --run-dir DIR moves the run, --accum N splits each step into N micro-batches.
 --until stops the process at that step after writing the resumable checkpoint, so a long schedule runs as chunks of a
 few hours: start the same command again and it continues from `ckpt-latest.pt` (weights, optimizer, step, best validation
 CER). Nothing else is state: the learning rate is a function of the step, the batch order of the seed and epoch, and the
@@ -128,6 +129,12 @@ def main() -> None:
     until = int(sys.argv[sys.argv.index("--until") + 1]) if "--until" in sys.argv else None
     cfg = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
     cfg = json.loads(os.path.expandvars(json.dumps(cfg)))
+    if "--steps" in sys.argv:  # a short schedule for probes: the cosine runs over this many steps
+        cfg["train"]["steps"] = int(sys.argv[sys.argv.index("--steps") + 1])
+    if "--accum" in sys.argv:  # micro-batches per step: memory only, the step is the same batch
+        cfg["train"]["accum"] = int(sys.argv[sys.argv.index("--accum") + 1])
+    if "--run-dir" in sys.argv:
+        cfg["run_dir"] = sys.argv[sys.argv.index("--run-dir") + 1]
     tc = cfg["train"]
     seed = cfg["seed"]
     charset_path = BASE / cfg["charset"]
@@ -224,6 +231,18 @@ def main() -> None:
         model.load_state_dict(torch.load(cfg["init_from"], map_location=dev, weights_only=False)["model"])
         print(f"initialised from {cfg['init_from']}", flush=True)
 
+    # distillation: a frozen teacher (the production recognizer, same architecture and input height) holds the student's per-frame
+    # output distribution on the lines of every source not marked `distill: false` (display lines are the new behaviour, not held)
+    teacher = None
+    if tc.get("distill"):
+        tck = torch.load(tc["distill"]["teacher"], map_location=dev, weights_only=False)
+        assert tck["config"].get("input_height", 32) == model_cfg.get("input_height", 32) and tck["charset"] == charset
+        teacher = build(tck["config"]).to(dev)
+        teacher.load_state_dict(tck["model"])
+        teacher.eval().requires_grad_(False)
+        distill_w = float(tc["distill"].get("weight", 1.0))
+    src_distill = {0: True} | {si: sc.get("distill", True) for si, (sc, _, _) in enumerate(sources, 1)}
+
     train = sets["train"]
     steps_per_epoch = math.ceil(len(train) / main_batch)
     log = open(run_dir / "metrics.jsonl", "a", encoding="utf-8")
@@ -242,11 +261,14 @@ def main() -> None:
             tc["val_baseline"] = {"val": evaluate(model, sets["val"], charset, dev, limit=1500)["cer"]} | {
                 k: evaluate(model, d, charset, dev, limit=3000)["cer"] for k, d in extra_val.items()}  # fmt: skip
             tc["val_baseline_wer"] = {k: evaluate(model, d, charset, dev, limit=3000)["wer"] for k, d in extra_val.items()}
-            emit({"baseline": tc["val_baseline"], "baseline_wer": tc["val_baseline_wer"]})
+            # share of lines with a decimal point that are read exactly, on the sets named in `point_sets`
+            tc["val_baseline_dot"] = {k: evaluate(model, extra_val[k], charset, dev, limit=3000)["dot_exact"] or 0.0 for k in tc.get("point_sets", [])}
+            emit({"baseline": tc["val_baseline"], "baseline_wer": tc["val_baseline_wer"], "baseline_dot": tc["val_baseline_dot"]})
         else:
             lines = (run_dir / "metrics.jsonl").read_text().splitlines()
             first = next(json.loads(ln) for ln in lines if '"baseline"' in ln)
             tc["val_baseline"], tc["val_baseline_wer"] = first["baseline"], first.get("baseline_wer", {})
+            tc["val_baseline_dot"] = first.get("baseline_dot", {})
 
     balanced = {si: ds.balanced_weights(sc["balance"]["cap"], sc["balance"]["other_cap"]) for si, (sc, ds, _) in enumerate(sources, 1) if sc.get("balance")}
 
@@ -296,7 +318,7 @@ def main() -> None:
                 emit({"adapt": report})
         groups = q.get()
         gen.manual_seed(seed * 1_000_003 + step)
-        imgs, ws, tl = [], [], []
+        imgs, ws, tl, dflag = [], [], [], []
         for si, gx, gw, gt in groups:
             gx, gw = gx.to(dev, non_blocking=True), gw.to(dev)
             if si == 0:
@@ -313,6 +335,7 @@ def main() -> None:
                 imgs.append(gx[k : k + 1, :, :, : int(gl[k])].float())
                 ws.append(int(gl[k]))
             tl += gt
+            dflag += [src_distill[si]] * gx.shape[0]
         for g in opt.param_groups:
             g["lr"] = lr_at(step, tc)
         model.train()
@@ -342,6 +365,15 @@ def main() -> None:
             else:
                 loss = F.ctc_loss(lp, tgt, ilen, tlen, blank=0, reduction="mean", zero_infinity=True)
             share = len(mi) / len(imgs)
+            if teacher is not None:
+                with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
+                    tlog = teacher(x, widths)
+                lp_t = tlog.float().log_softmax(-1)
+                lp_s = lp.transpose(0, 1)
+                kl = (lp_t.exp() * (lp_t - lp_s)).sum(-1)  # [B, T]: KL(teacher || student) per frame
+                valid = torch.arange(kl.shape[1], device=dev)[None, :] < ilen.to(dev)[:, None]
+                valid &= torch.tensor(dflag[cut[m] : cut[m + 1]], device=dev)[:, None]
+                loss = loss + distill_w * (kl * valid).sum() / valid.sum().clamp(min=1)
             (loss * share).backward()
             loss_sum += loss.item() * share
         loss = torch.tensor(loss_sum)
@@ -367,6 +399,11 @@ def main() -> None:
                     1 + sum(w.get(k, 1.0) for k in ev)
                 )
                 score += tc.get("val_penalty", 3.0) * max(0.0, v["cer"] / base["val"] - 1.0)
+                # point-exact term: the share of decimal-point lines that are still misread, relative to the starting model's, averaged over
+                # `point_sets` and weighted by `point_weight`, so a checkpoint that reads points beats one that only lowers CER
+                if tc.get("point_sets"):
+                    miss = [(1.0 - (ev[k]["dot_exact"] or 0.0)) / max(1.0 - tc["val_baseline_dot"][k], 0.05) for k in tc["point_sets"]]
+                    score += tc.get("point_weight", 0.2) * sum(miss) / len(miss)
                 # hard guard: a named set more than `tol` worse than the starting model cannot give the best checkpoint
                 cur = {"val": v["cer"]} | {k: r["cer"] for k, r in ev.items()}
                 # word-level guard (space errors show up as word errors): a set whose WER rises above the starting model's by more

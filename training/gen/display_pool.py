@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Assembles the display training pool from converted sources.
 
-    python3 -m gen.display_pool --ai AI_POOL --agree agree.jsonl --yuva YUVA_OUT --zenodo ZEN_OUT --out POOL
+    python3 -m gen.display_pool --ai AI_POOL --agree agree.jsonl --yuva YUVA_OUT --out POOL
+    python3 -m gen.display_pool_zenodo --data ZENODO_DIR --pool POOL      # the meter-digit lines, split per source crop (after this step)
 
 Inputs are the converters' outputs (gen.display_real, label.seg7_aiboxes). Generated-photo lines pass only if both the open-weight
 model's keep check (already applied by label.seg7_aiboxes) and our own recognizer's agreement (label.seg7_engine_agree) hold. A generated
@@ -32,7 +33,6 @@ def main() -> None:
     ap.add_argument("--ai", required=True)
     ap.add_argument("--agree", required=True)
     ap.add_argument("--yuva")
-    ap.add_argument("--zenodo")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     out = Path(a.out)
@@ -77,13 +77,6 @@ def main() -> None:
         for split in ("train", "val"):
             for t in sorted((Path(a.yuva) / split / "truth").glob("*.json")):
                 put_det(Path(a.yuva) / split / "images" / f"{t.stem}.png", t, split, "yuva_eb")
-    if a.zenodo:
-        z = Path(a.zenodo)
-        for r in map(json.loads, (z / "labels.jsonl").read_text().splitlines()):
-            if r:
-                put_rec(
-                    r | {"vis": r["text"]}, z / "images" / f"{r['id']}.png", "val" if is_val(r["id"]) else "train", "zenodo_meter_digits"
-                )
     for split, rows in rec_rows.items():
         d = out / "recognizer" / split
         d.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,45 @@
+# Second detector run on real display photographs: continues the first real-photo run from its selected snapshot with the Roboflow and Kaggle sets added (gen.display_real_boxes), one source cap per video or scene. The real photographs
+# (meter and seven-segment photos with dataset-supplied boxes; see data/display_sources.yaml) are a source of their own beside the generated
+# photographs and the synthetic scenes, and the document sources keep the joint run's shares so its guards hold. Checkpoints are saved at every
+# evaluation; one is picked on the synthetic display dev and tune cuts and the held-out real development sets, never on the evaluation photographs.
+#   ONEOCR_DET_START   the snapshot to continue from
+#   ONEOCR_REAL_POOL   output of gen.display_real_pool (ai/ and real/ below it)
+name: dbnet-real2
+seed: 199
+size: 1024
+scale: [0.7, 1.15]
+rot_p: 0.25
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/dbnet-real2
+init_from: ${ONEOCR_DET_START}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: doclaynet, weight: 0.20, label_source: "DocLayNet 1.0.0 layout boxes + extra-archive text cells (CDLA-Permissive-1.0)"}
+  - {name: pages, weight: 0.136, display_flag: 1, dir: "${ONEOCR_PAGES}", cache: "${ONEOCR_HOME}/cache/pages-{split}.json", label_source: "exact-truth synthetic pages (browser layout geometry)"}
+  - {name: pages_dark, weight: 0.096, display_flag: 1, marks_p: 0.2, dir: "${ONEOCR_PAGES_DARK}", cache: "${ONEOCR_HOME}/cache/pages-dark-{split}.json", label_source: "exact-truth synthetic light-on-dark pages (browser layout geometry)"}
+  - {name: cord, weight: 0.08, label_source: "CORD v2 train word quads (CC BY 4.0), grouped into lines; annotated rows only"}
+  - {name: web, weight: 0.224, dark_repeat: 3, rot_p: 0.1, val_publishers: [nrc], dir: "${ONEOCR_WEB_WINDOWS}",
+     label_source: "DOM line boxes of public-domain US federal web pages rendered in Chromium (train sites only); unverified DOM lines ignored"}
+  - {name: display_scene, weight: 0.05, rot_p: 0.6, tilt_p: 0.5, tilt_deg: 18, faint_p: 0.15, marks_p: 0.1, scale: [0.45, 1.2], dir: "${ONEOCR_DISPLAY_SCENES}",
+     label_source: "exact-truth synthetic device scenes (gen.seg7_scene: displayed and printed text, window and icons are the generator's inputs)"}
+  - {name: display_pool, enabled: true, weight: 0.02, rot_p: 0.6, tilt_p: 0.5, tilt_deg: 18, faint_p: 0.15, marks_p: 0.1, scale: [0.45, 1.2], dir: "${ONEOCR_REAL_POOL}/ai",
+     label_source: "device photos: generated images checked against the readout they were asked to show (box labels from the generator's own text placement where known), and CC0 photographs with box labels"}
+  - {name: display_real, enabled: true, weight: 0.14, rot_p: 0.4, tilt_p: 0.5, tilt_deg: 18, faint_p: 0.1, marks_p: 0.1, scale: [0.45, 1.2], dir: "${ONEOCR_REAL_POOL}/real",
+     label_source: "real photographs of meters and seven-segment displays with the box labels their datasets ship (YUVA EB CC0, Yandex water meters CC BY-NC-ND, SSDI, Roboflow and Kaggle sets with their own boxes), held-out photos excluded"}
+  - {name: pages_devices, weight: 0.05, display_flag: 1, dir: "${ONEOCR_DEVICE_PAGES}", cache: "${ONEOCR_HOME}/cache/pages-devices-{split}.json",
+     label_source: "exact-truth synthetic pages with device photos placed in figures (pages/devices.py; browser layout geometry plus the scene truth)"}
+loss: {prob: 1.0, binary: 1.0, thresh: 10.0, layout_bce: 1.0, layout_dice: 2.0, orient: 0.3}
+train:
+  steps: 12000
+  batch: 12
+  lr: 0.0001
+  warmup: 300
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 2000
+  ckpt_every: 500
+  val_pages: 150
+  max_minutes: 100
+  freeze_bn: true
+  snapshots: true

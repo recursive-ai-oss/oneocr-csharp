@@ -1,0 +1,50 @@
+# Display refiner v3: the v2 recipe (from the first refiner) with the scan crops it still misses a readout on drawn more often (gen.display_hard_mine picks them,
+# gen.display_scan_crops --only cuts every overlapping tile of those photos; scenes are not mined, their truth lists every printed legend). Same page-scan crops, same labels (each source's own boxes), same
+# document and background tiles to stay quiet on; only the shares change.
+#   ONEOCR_DET_START   starting weights: the first refiner (v1) final checkpoint, as the v2 run began
+#   ONEOCR_CROPS       output of gen.display_crops (real/, ai/, scenes/ below it)
+#   ONEOCR_SCAN        output of gen.make_display_scan (real/, ai/, scene/, docs/ below it)
+#   ONEOCR_HARD        output of the mined rebuild (real/, ai/, scene/ below it)
+name: dbnet-refine3
+seed: 3199
+size: 512
+scale: [0.8, 1.05]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/dbnet-refine3
+init_from: ${ONEOCR_DET_START}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_real, weight: 0.20, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/real",
+     label_source: "real photographs of meters and seven-segment displays with the box labels their datasets ship (held-out photos excluded), cut like the page scan: whole picture and half tiles"}
+  - {name: scan_ai, weight: 0.08, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show, cut like the page scan"}
+  - {name: scan_scene, weight: 0.09, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/scene",
+     label_source: "exact-truth synthetic device scenes, cut like the page scan"}
+  - {name: scan_hard_real, weight: 0.16, rot_p: 0.5, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.15, marks_p: 0.1, scale: [0.7, 1.15], dir: "${ONEOCR_HARD}/real",
+     label_source: "real photographs with the box labels their datasets ship (held-out photos excluded): the photos the v2 refiner missed a readout on, every tile of the scan grid that touches the display"}
+  - {name: scan_hard_ai, weight: 0.05, rot_p: 0.5, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.15, marks_p: 0.1, scale: [0.7, 1.15], dir: "${ONEOCR_HARD}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show: the ones the v2 refiner missed a readout on, scan tiles"}
+  - {name: scan_docs, weight: 0.26, rot_p: 0.1, marks_p: 0.15, scale: [0.8, 1.05], dir: "${ONEOCR_SCAN}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0, word quads grouped into lines), cut like the page scan; no display window"}
+  - {name: display_scene, weight: 0.04, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.15, marks_p: 0.1, scale: [0.45, 1.0], dir: "${ONEOCR_CROPS}/scenes",
+     label_source: "exact-truth synthetic device scenes cropped to the display window"}
+  - {name: display_pool, weight: 0.04, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.15, marks_p: 0.1, scale: [0.45, 1.0], dir: "${ONEOCR_CROPS}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show, cropped to the display window"}
+  - {name: display_real, weight: 0.08, rot_p: 0.5, tilt_p: 0.5, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, scale: [0.45, 1.0], dir: "${ONEOCR_CROPS}/real",
+     label_source: "real photographs with the box labels their datasets ship, held-out photos excluded, cropped to the display window"}
+loss: {prob: 1.0, binary: 1.0, thresh: 10.0, layout_bce: 0.3, layout_dice: 0.5, orient: 0.1}
+train:
+  steps: 10000
+  batch: 12
+  lr: 0.00008
+  warmup: 200
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 1000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 92
+  freeze_bn: true
+  snapshots: true

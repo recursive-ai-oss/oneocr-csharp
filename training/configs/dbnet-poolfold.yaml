@@ -1,0 +1,48 @@
+# Display window finder trained in folds over the whole pool of real display photographs (gen/display_pool_folds.py).
+# One run per fold, each trained without that fold's photographs (and without the base pictures that are near-duplicates of them), and one run
+# on every fold for the candidate that ships. All start from our own 0.3.0 detector weights, which have never seen a display photograph, so a fold's
+# model has no earlier stage that saw the pictures it is scored on.
+#   ONEOCR_FOLD_WIN   output of `gen.display_pool_folds fold` (real, real-far, pool, pool-far, ai, ai-far, docs, scene)
+#   ONEOCR_FOLD_RUN   run directory name, e.g. dbnet-poolfold-f0
+#   ONEOCR_DET_BASE   our 0.3.0 detector checkpoint
+name: dbnet-poolfold
+seed: 2081
+size: 512
+scale: [0.55, 1.0]
+rot_p: 0.3
+datasets_root: ${ONEOCR_DATASETS}
+run_dir: ${ONEOCR_HOME}/runs/${ONEOCR_FOLD_RUN}
+init_from: ${ONEOCR_DET_BASE}
+model: {orient16: true, layout16_blocks: 4, widths: [32, 72, 176, 288], depths: [2, 3, 6, 4], fpn: 48, text: 32, layout: 96, layout16: 160, classes: 9}
+sources:
+  - {name: scan_real, weight: 0.15, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/real",
+     label_source: "real display photographs with the box labels their datasets ship (training side of each source): the whole picture and window-free tiles"}
+  - {name: scan_real_far, weight: 0.12, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/real-far",
+     label_source: "the real photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_pool, weight: 0.12, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/pool",
+     label_source: "pool photographs of the other folds with their pool truth (dataset boxes, or the boxes marked on the evaluation slices); the fold's own photographs and their near-duplicates are absent"}
+  - {name: scan_pool_far, weight: 0.10, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/pool-far",
+     label_source: "the pool photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_ai, weight: 0.10, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/ai",
+     label_source: "generated device photographs checked against the readout they were asked to show; the prompt is the truth, the window is the generator's own"}
+  - {name: scan_ai_far, weight: 0.06, rot_p: 0.3, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/ai-far",
+     label_source: "the generated photographs above shrunk into a larger scene made of their own blurred colours; truth moved with the paste"}
+  - {name: scan_scene, weight: 0.05, rot_p: 0.35, tilt_p: 0.4, tilt_deg: 15, faint_p: 0.1, marks_p: 0.1, dir: "${ONEOCR_FOLD_WIN}/scene",
+     label_source: "exact-truth synthetic device scenes"}
+  - {name: scan_docs, weight: 0.30, rot_p: 0.1, marks_p: 0.15, dir: "${ONEOCR_FOLD_WIN}/docs",
+     label_source: "exact-truth synthetic pages and CORD v2 receipts (CC BY 4.0); no display window"}
+loss: {prob: 0.5, binary: 0.5, thresh: 5.0, layout_bce: 1.0, layout_dice: 1.0, orient: 0.05}
+train:
+  steps: 16000
+  batch: 16
+  lr: 0.0001
+  warmup: 300
+  weight_decay: 0.0001
+  workers: 8
+  log_every: 200
+  eval_every: 2000
+  ckpt_every: 500
+  val_pages: 100
+  max_minutes: 100
+  freeze_bn: true
+  snapshots: true

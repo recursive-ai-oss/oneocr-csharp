@@ -1,0 +1,13 @@
+# Calibration line sets of the joint recognizer: the text recipes and degradation sides of the replay mix, a seed of their own and both font sides, so the
+# confidence curves are fitted on lines no training or validation set holds. Render with
+#   CFG=configs/lines-joint-calib.yaml gen/make_lines_r1.sh OUT_DIR
+name: lines-joint-calib
+seed: 20269290
+charset: data/charset-v1.txt
+fonts: data/fonts.yaml
+sets:
+  calib: { n: 20000, fonts: any, books: heldout, degrade: all, degrade_from: configs/lines-v4.yaml }
+  calib_receipt: { n: 10000, fonts: any, books: heldout, degrade: page, degrade_from: configs/lines-v5.yaml, mix: { tight: 0.5, gap: 0.5 } }
+  calib6: { n: 12000, fonts: any, books: heldout, degrade: adapt, degrade_from: configs/lines-v6.yaml, mix: { figures: 0.30, receipt: 0.12, numbers: 0.08, codes: 0.08, book: 0.25, pseudo: 0.05, rare: 0.04 } }
+mix: { book: 0.80, numbers: 0.07, codes: 0.05, rare: 0.03, pseudo: 0.05 }
+gpu_degrade: {}
