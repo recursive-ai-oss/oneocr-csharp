@@ -45,7 +45,7 @@ and writes back to the same bytes (the writer emits members in the order of the 
 ## Matching
 
 The page is read once (`OcrEngine.Ocr`, the call's options). Its words give the **runs** of the matching: in each line, every stretch of
-up to 6 consecutive words whose letters and digits (case folded, spaces and punctuation dropped) make at most 64 characters.
+up to 24 consecutive words whose letters and digits (case folded, spaces and punctuation dropped) make at most 128 characters (the limit on anchor text), so an anchor printed as a whole sentence is found whole.
 
 **Anchor search.** An anchor's text is normalized the same way. A run is a candidate for the anchor when its word count differs by at most
 one from the anchor's, its length is within 0.6 to 1.4 times the anchor's, and its **similarity** `1 - edits / longer length` (Levenshtein
@@ -114,7 +114,7 @@ confidence weighted by length, and its normalized form the letters and digits of
 - its normalized form has at least `MinAnchorCharacters` (default 4) characters, of which at least 3 are letters and at most a quarter digits (values such as dates, amounts and numbers differ between documents), and its text is no longer than the limit on anchor text;
 - its mean confidence is at least `MinConfidence` (default 0.9) and no word is under 0.6;
 - it does not overlap a field box: at most 2% of its area lies inside one (unless `AllowAnchorsOverFields`). Text that lies at least 80% inside a field is the field's value; text that a field cuts partly is a printed label the field will also read, and the build says so (`OCR512`);
-- it is unique: searching the page for the text with the matcher's own search (runs of up to six words of a line, word count within one of the text's, similarity at least 0.75 after dropping case, spaces and punctuation) finds no run other than the text itself (a run that lies at least 30% over the text's box is the text). A search that reaches its work bound counts as not unique.
+- it is unique: searching the page for the text with the matcher's own search (runs of up to 24 words of a line, word count within one of the text's, similarity at least 0.75 after dropping case, spaces and punctuation) finds no run other than the text itself (a run that lies at least 30% over the text's box is the text). A search that reaches its work bound counts as not unique.
 
 **Choice.** A text at least 1.25 times as tall as the median text, whose centre is in the top 30% of the page and that shares no rows with another text is title-like; the title-like text with the greatest height and nearest the top is taken first, with weight 3 (every other anchor has weight 1). Further anchors are chosen one at a time by farthest-point choice in the frame (page height 1, width the aspect ratio): each step takes the eligible text that maximizes (distance to the nearest anchor chosen so far) × quality, where quality is the confidence times min(1, normalized length / 10) times up to 1.5 for taller text; the first step with no title measures from the page centre. Choice stops at `MaxAnchors` (default 6, at most the limit), or, once `MinAnchors` anchors (default 3) are chosen, when the best remaining text lies within 0.12 page heights of an anchor. Ties are broken by text, and the anchors are written in reading order, so the same reference gives the same template at any degree of parallelism.
 

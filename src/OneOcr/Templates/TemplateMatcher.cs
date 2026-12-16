@@ -17,8 +17,10 @@ internal static class TemplateMatcher
 {
     // How close a printed label and what was read must be: 1 - edits / longer length, after dropping case, spaces and punctuation.
     private const double MinSimilarity = 0.75;
-    private const int MaxRunWords = 6;
-    private const int MaxRunChars = 64;
+    // The longest text a run can spell, so that an anchor printed as a whole sentence is found whole. A run that stops short of the anchor's last
+    // words has its centre off the anchor's, and a few such anchors on one side of a page tip the fitted frame by a degree or more.
+    private const int MaxRunWords = 24;
+    private const int MaxRunChars = 128;
     // Cells of edit-distance work across a whole match; a page that would exceed it has its remaining anchors counted as not found.
     private const long WorkBound = 200_000_000;
     // A turn smaller than this is read as none, so a page that sits straight is cropped, not resampled.
