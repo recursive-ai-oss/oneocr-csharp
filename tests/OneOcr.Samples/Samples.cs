@@ -29,6 +29,28 @@ internal static class Samples
     {
     }
 
+    public static void BuildTemplateFromReference()
+    {
+        #region BuildTemplate
+        OcrEngine engine = OcrEngine.LoadBundled();
+        Image reference = Image.Load("licence-front.png");   // straight, cropped to the card's edges
+
+        OcrTemplateBuildResult built = reference.BuildTemplate(engine,
+        [
+            new OcrReferenceField("surname", new OcrBox(300, 205, 900, 265)) { SingleLine = true },   // boxes in pixels of the reference
+            new OcrReferenceField("number", new OcrBox(300, 415, 700, 475)) { SingleLine = true },
+        ],
+        new OcrTemplateBuildOptions { DocumentType = "driver-licence", Name = "front" });
+
+        Console.WriteLine(built.Describe());                           // the labels picked as anchors, and what each field read on the reference
+        File.WriteAllText("templates.json", built.AddTo().ToJson());   // build once, ship the JSON
+
+        OcrTemplateSet templates = OcrTemplateSet.Load("templates.json");
+        OcrTemplateResult result = Image.Load("photo.jpg").ReadTemplate(engine, templates);
+        Console.WriteLine(result.Text("surname"));
+        #endregion
+    }
+
     public static void QuickStart()
     {
         #region QuickStart

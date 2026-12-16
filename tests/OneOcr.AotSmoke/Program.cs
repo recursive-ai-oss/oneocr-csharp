@@ -486,6 +486,14 @@ if (OneOcr.OcrTemplateSet.Parse(templates.ToJson()).ToJson() != templates.ToJson
     return 1;
 }
 
+// A template built from a reference: it has the field, its JSON round-trips, and the build report is produced.
+OneOcr.OcrTemplateBuildResult built = engine.BuildTemplate(page, [new OneOcr.OcrReferenceField("all", new OneOcr.OcrBox(50, 40, 400, 200))], new OneOcr.OcrTemplateBuildOptions { MinAnchors = 0 });
+if (built.Template.Fields.Count != 1 || OneOcr.OcrTemplateSet.Parse(built.AddTo().ToJson()).ToJson() != built.AddTo().ToJson() || built.Describe().Length == 0)
+{
+    Console.Error.WriteLine("template build differs");
+    return 1;
+}
+
 // Documents lying in a photo: a light sheet on a dark table is found, straightened to its own shape, and read with every box back in the picture's pixels.
 var sheetPixels = new OneImage.Rgb24[400 * 300];
 for (int y = 0; y < 300; y++)

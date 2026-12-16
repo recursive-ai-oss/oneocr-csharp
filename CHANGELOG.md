@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Build a template from a reference image.** `OcrEngine.BuildTemplate` (with `Image`, path and bytes overloads, `BuildTemplateAsync` and the `image.BuildTemplate` extension methods) takes one reference image and the field boxes in pixels (`OcrReferenceField`, a rectangle or a quad) and returns an `OcrTemplateBuildResult`: the `OcrTemplate`, the printed labels it picked as anchors, and a read-back of the reference against the new template with each field's text. Anchors are lines outside every field box, confidently read, mostly letters, and unique on the page under the matcher `ReadTemplate` uses; a title-like line goes first and the rest are spread over the page. `OcrTemplateBuildOptions` sets the type, name, aspect ratio, anchor count range, minimum characters and confidence, whether anchors may lie over fields, the set to check against, and `Strict`. `built.AddTo()` and `OcrTemplateSet.With` put the template into a set, and `ToJson` saves it. New diagnostics `OCR509` to `OCR512`. See "Build a template in three steps" in `docs/regions-and-templates.md` and "Building a template from a reference" in `docs/spec/template-v1.md`.
+
 ## [1.4.0] - 2026-12-15
 
 Documents lying in a photo: find a card, receipt or sheet in a larger picture, straighten it, and read templates on the straightened document. Two table-reading fixes change some page output (see Fixed); otherwise `Ocr` and `OcrRegions` read as in 1.3.0, and with the optional outline files left out the document search is the classical one of 1.3.0. Additive API.
