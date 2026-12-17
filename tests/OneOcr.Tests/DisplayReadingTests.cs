@@ -187,4 +187,22 @@ public class DisplayReadingTests
         Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.1f, OcrRegionRole.Display)));
         Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.97f, OcrRegionRole.Text)));
     }
+
+    [Fact]
+    public void ADisplayIsTheSubjectOnlyWhenItsWindowTakesALargeShareOfThePicture()
+    {
+        OcrPage Read(string text, OcrBox window, int width = 1000, int height = 800)
+        {
+            var box = new OcrBox(window.Left + 5, window.Top + 5, window.Right - 5, window.Bottom - 5);
+            var word = new OcrWord(text, box, 0.2f, 0.9f, OcrSource.Ocr, []);
+            var line = new OcrLine(text, [word], [0], box, 0.9f, OcrSource.Ocr);
+            return new OcrPage(0, width, height, 72, [new OcrBlock(OcrBlockRole.Body, false, box, [line], 0.9f)], [new OcrRegion(OcrRegionRole.Display, window, 0.9f, OcrSource.Ocr, [0])]);
+        }
+
+        // A window of half the picture is the subject; a small one (a clock on a wall) is not, and a window with no readout in it never is.
+        Assert.True(DisplayFallback.IsSubject(Read("36.0", new OcrBox(100, 100, 800, 500))));
+        Assert.True(DisplayFallback.IsSubject(Read("36.0", new OcrBox(0, 0, 400, 300))));
+        Assert.False(DisplayFallback.IsSubject(Read("12:00", new OcrBox(400, 50, 520, 110))));
+        Assert.False(DisplayFallback.IsSubject(Read("Express", new OcrBox(100, 100, 800, 500))));
+    }
 }

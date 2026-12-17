@@ -954,10 +954,11 @@ public sealed partial class OcrEngine
                     return ordinary;
                 }
 
-                // The display stages may only add to a picture that has a display on it: unless they read a confident readout, the ordinary reading is the page
-                // (a few-word picture such as a short list or a screenshot is not a document by the counts above, and the stages would add specks to it).
+                // The display stages may only add to a picture whose subject is a display: unless they read a confident readout in a window that takes a large share of the
+                // picture (see DisplayFallback.SubjectMinShare), the ordinary reading is the page. A few-word picture such as a short list or a screenshot is not a document by the
+                // counts above, and a clock on a wall is not the subject of its photo; the stages would add specks and phantom readouts to both.
                 OcrPage withDisplays = BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
-                return DisplayFallback.HasReadout(withDisplays) ? withDisplays : ordinary;
+                return DisplayFallback.IsSubject(withDisplays) ? withDisplays : ordinary;
             }
 
             return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);

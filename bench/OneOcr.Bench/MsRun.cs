@@ -113,6 +113,12 @@ internal static class MsRun
             OneOcr.Layout.DisplayFallback.ReadoutMinConfidence = double.Parse(displayAccept, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("displaysubject", out string? displaySubject))
+        {
+            // --displaysubject X: a page read with the display stages keeps that reading only when the largest display window holding a readout covers at least X of the page (0 off, default 0.10).
+            OneOcr.Layout.DisplayFallback.SubjectMinShare = double.Parse(displaySubject, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("displayband", out string? displayBand))
         {
             // --displayband S[,G]: a display line whose ink band is shorter than S of its box (0 off, default 0.5) tries its own threshold, kept when the band grows G times (default 1.5).

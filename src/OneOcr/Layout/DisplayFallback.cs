@@ -98,13 +98,32 @@ internal static class DisplayFallback
     internal static double ReadoutMinConfidence = 0.3;
 
     /// <summary>Whether a reading made with the display stages holds a confidently read readout (see <see cref="ReadoutMinConfidence"/>).</summary>
-    internal static bool HasReadout(OcrPage page)
-    {
-        if (ReadoutMinConfidence <= 0)
-        {
-            return true;
-        }
+    internal static bool HasReadout(OcrPage page) => ReadoutWindowShare(page) >= 0;
 
+    /// <summary>
+    /// Default 0.10; 0 or less: no test. A page the display stages read is kept only when the display is the subject of the picture: the largest display window that holds a readout
+    /// (see <see cref="ReadoutMinConfidence"/>) covers at least this share of the page. A picture that merely has a display in it (a clock on a wall, a meter in a street)
+    /// is read as ordinary text, as it is without the display stages. Picked by leaving one photo source out of the real display pool and sorting its photos into those whose
+    /// readouts cover at least 5% of the frame (by the photo's truth, before any reading) and the rest. Missing a display that is the subject counted three times a kept
+    /// incidental one, so a real readout is lost less often than a wall clock is read; every held-out source gave 0.10 to 0.12.
+    /// </summary>
+    internal static double SubjectMinShare = 0.10;
+
+    /// <summary>Whether the display of a reading made with the display stages is the subject of the picture (see <see cref="SubjectMinShare"/>).</summary>
+    internal static bool IsSubject(OcrPage page)
+    {
+        double share = ReadoutWindowShare(page);
+        return share >= 0 && (SubjectMinShare <= 0 || share >= SubjectMinShare);
+    }
+
+    /// <summary>
+    /// The share of the page that the largest display window holding a confidently read readout covers, or -1 when no window holds one (see <see cref="ReadoutMinConfidence"/>).
+    /// With <see cref="ReadoutMinConfidence"/> off every reading counts as holding a readout and the share is that of the largest window.
+    /// </summary>
+    internal static double ReadoutWindowShare(OcrPage page)
+    {
+        double area = page.Width * page.Height;
+        double best = -1;
         foreach (OcrRegion r in page.Regions)
         {
             if (r.Role != OcrRegionRole.Display)
@@ -112,22 +131,35 @@ internal static class DisplayFallback
                 continue;
             }
 
-            foreach (OcrBlock b in page.Blocks)
+            if (ReadoutMinConfidence > 0 && !HoldsReadout(page, r))
             {
-                foreach (OcrLine line in b.Lines)
-                {
-                    double cx = (line.Box.Left + line.Box.Right) / 2, cy = (line.Box.Top + line.Box.Bottom) / 2;
-                    if (cx < r.Box.Left || cx > r.Box.Right || cy < r.Box.Top || cy > r.Box.Bottom)
-                    {
-                        continue;
-                    }
+                continue;
+            }
 
-                    foreach (OcrWord w in line.Words)
+            double share = area > 0 ? (r.Box.Right - r.Box.Left) * (r.Box.Bottom - r.Box.Top) / area : 0;
+            best = Math.Max(best, share);
+        }
+
+        return ReadoutMinConfidence > 0 || best >= 0 ? best : 0;
+    }
+
+    private static bool HoldsReadout(OcrPage page, OcrRegion r)
+    {
+        foreach (OcrBlock b in page.Blocks)
+        {
+            foreach (OcrLine line in b.Lines)
+            {
+                double cx = (line.Box.Left + line.Box.Right) / 2, cy = (line.Box.Top + line.Box.Bottom) / 2;
+                if (cx < r.Box.Left || cx > r.Box.Right || cy < r.Box.Top || cy > r.Box.Bottom)
+                {
+                    continue;
+                }
+
+                foreach (OcrWord w in line.Words)
+                {
+                    if (w.RawConfidence >= ReadoutMinConfidence && HasDigit(w.Text))
                     {
-                        if (w.RawConfidence >= ReadoutMinConfidence && HasDigit(w.Text))
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
             }
