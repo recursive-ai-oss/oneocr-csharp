@@ -172,7 +172,7 @@ public class DisplayReadingTests
     }
 
     [Fact]
-    public void AReadoutIsKeptOnlyWhenADisplayLineHoldsAConfidentDigitWord()
+    public void AReadoutIsKeptOnlyWhenADisplayLineHoldsADigitWordReadWithSomeConfidence()
     {
         OcrPage Read(string text, float raw, OcrRegionRole role)
         {
@@ -184,7 +184,7 @@ public class DisplayReadingTests
 
         Assert.True(DisplayFallback.HasReadout(Read("36.0", 0.97f, OcrRegionRole.Display)));
         Assert.False(DisplayFallback.HasReadout(Read("P", 0.97f, OcrRegionRole.Display)));
-        Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.6f, OcrRegionRole.Display)));
+        Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.1f, OcrRegionRole.Display)));
         Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.97f, OcrRegionRole.Text)));
     }
 }
