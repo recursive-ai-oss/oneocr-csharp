@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.2]
+## [1.6.2] - 2026-12-17
 
 A patch to device-display reading (1.6.0, 1.6.1): a display is read only when it is the subject of the photo. Pages that read as documents are read as before; the API is unchanged.
 
