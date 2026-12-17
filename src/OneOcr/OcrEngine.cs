@@ -949,7 +949,7 @@ public sealed partial class OcrEngine
                 // (see DisplayFallback.DocumentWords), so a receipt or a form is read exactly as it is without them.
                 OcrPage ordinary = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier)
                     .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
-                if (DisplayFallback.ReadsAsDocument(ordinary))
+                if (DisplayFallback.ReadsAsDocument(ordinary) || DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
                 {
                     return ordinary;
                 }
@@ -1146,7 +1146,7 @@ public sealed partial class OcrEngine
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
                 long searchClock = StageClock.Start();
-                finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), routing, cancellationToken);
+                finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), orient, routing, cancellationToken);
                 StageClock.Stop("a angle search", searchClock);
             }
 
@@ -1232,7 +1232,7 @@ public sealed partial class OcrEngine
     // The angle search (see PageAngleSearch): the page is read again turned by other whole-page angles and the best reading is kept.
     private OcrPage SearchAngles(
         OcrPage first, SearchSource source, int pageIndex, double? dpi, int degree, bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, bool light,
-        ScriptRouting? routing, CancellationToken cancellationToken)
+        bool orient, ScriptRouting? routing, CancellationToken cancellationToken)
     {
         // The page's background value is the same for every angle tried.
         byte background = PageRotation.Background(PixelSpans.AsBytes(source.Pixels.AsSpan(0, source.Width * source.Height)));
@@ -1292,7 +1292,8 @@ public sealed partial class OcrEngine
             }
         }
 
-        bool display = QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display);
+        // The quarter turns are an orientation decision: with DetectOrientation off a page is never turned by a quarter, whatever is on it.
+        bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
         (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, cancellationToken, light, display ? ReadQuarter : null);
         if (angle is int a)
         {

@@ -168,6 +168,27 @@ internal static class DisplayFallback
         return false;
     }
 
+    /// <summary>
+    /// Default 65,536 (256 by 256 pixels at 200 dpi); 0 or less: no test. A picture with fewer pixels than this, counted at 200 dpi (a picture that declares another resolution is scaled to it),
+    /// is a crop of a line or a field of a page, and is read as ordinary text without the display stages. To the window finder a crop of printed or handwritten digits next to a label looks
+    /// like a window with a readout in it, and the display recognizer reads such text with high confidence, so the crop would be read with the display's glyphs and turned like a photo of a
+    /// device. A photo of a device is not that small. Chosen to cover every field crop of a set of 698 form fields cut at 200 dpi (the largest is 54,720 pixels); the real display photos below it
+    /// are a few tight crops of thermometer and blood-pressure readouts, which are read as ordinary text too.
+    /// </summary>
+    internal static double CropMaxPixels = 65536;
+
+    /// <summary>Whether a picture of this size is a crop of a line or a field of a page (see <see cref="CropMaxPixels"/>); <paramref name="dpi"/> is the declared resolution, if any.</summary>
+    internal static bool IsFieldCrop(int width, int height, double? dpi)
+    {
+        if (CropMaxPixels <= 0)
+        {
+            return false;
+        }
+
+        double scale = dpi is > 0 ? 200.0 / dpi.Value : 1.0;
+        return (double)width * height * scale * scale < CropMaxPixels;
+    }
+
     /// <summary>Whether the ordinary reading of a page is a document's (see <see cref="DocumentWords"/>).</summary>
     internal static bool ReadsAsDocument(OcrPage ordinary)
     {

@@ -1050,7 +1050,9 @@ internal static partial class PageReader
         var blocks = new List<OcrBlock>(plan.Count);
         var tables = new List<OcrTable>();
         int wordIndex = 0;
-        bool speckPage = DisplayFallback.IsSpeckPage(plan, strips);
+        // Only a page with a display window on it is looked at for stray marks: a page the display stages did not read, and every picture a document is read from, keeps its marks as the
+        // page reader of earlier releases kept them (a scribble or a page on its side is full of them).
+        bool speckPage = detected.Exists(static r => r.Name == "display") && DisplayFallback.IsSpeckPage(plan, strips);
         foreach (OrderBlock block in plan)
         {
             if (block.Cells is not null)
