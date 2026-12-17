@@ -35,7 +35,7 @@ internal static partial class PageReader
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, BufferPool<byte> masks, ResizerPool resizers, IPageDetector? detector,
         Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, PageDetection? first, bool turn,
         FoundStrips? found, CancellationToken cancellationToken, (int Level, bool InkIsBright)? known = null, JunkParameters? junk = null, bool respace = true, bool digits = true, bool separators = true,
-        ScriptRouting? routing = null, bool strayMarks = false)
+        ScriptRouting? routing = null)
     {
         if (detector is null)
         {
@@ -45,7 +45,7 @@ internal static partial class PageReader
             List<StripLine> cut = TableStructure.SplitStrips(strips.Strips, ruled, PixelSpans.AsBytes(gray.AsSpan(0, width * height)), width, height, strips.Threshold, strips.InkIsBright);
             return ReadStrips(
                 recognizer, limits, pixelPool, resizers, gray, width, height, cut, strips.Threshold, strips.InkIsBright, [], [], ruled, pageIndex, dpi, degree, includeChars,
-                junk, respace, digits, separators, cancellationToken, routing, strayMarks);
+                junk, respace, digits, separators, cancellationToken, routing);
         }
 
         bool scripts = routing is { IsPlain: false };
@@ -84,7 +84,7 @@ internal static partial class PageReader
             StageClock.Stop("8b split strips", clock);
             return ReadStrips(
                 recognizer, limits, pixelPool, resizers, located.Gray, located.Width, located.Height, cut, located.Threshold, located.InkIsBright,
-                located.Regions, located.Notes, ruled, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, cancellationToken, routing, strayMarks);
+                located.Regions, located.Notes, ruled, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, cancellationToken, routing);
         }
         finally
         {
@@ -291,7 +291,7 @@ internal static partial class PageReader
     private static OcrPage ReadStrips(
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, ResizerPool resizers, Gray8[] gray, int width, int height,
         List<StripLine> strips, int threshold, bool inkIsBright, List<DetectedRegion> regions, List<OcrDiagnostic> notes, List<RuleGrid> grids, int pageIndex, double? dpi, int degree,
-        bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken, ScriptRouting? routing = null, bool strayMarks = false)
+        bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken, ScriptRouting? routing = null)
     {
         int count = checked(width * height);
         var diagnostics = new List<OcrDiagnostic>(notes);
@@ -932,7 +932,7 @@ internal static partial class PageReader
                 TableStructure.Apply(ReadingOrder.Arrange(ordered, cancellationToken), grids), regions, null,
                 () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright),
                 wrapped: ordered.Exists(static s => s.NonLatin));
-        OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics, strayMarks);
+        OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics);
         StageClock.Stop("8f order+tables+assemble", t);
         return assembled;
     }
@@ -1045,14 +1045,14 @@ internal static partial class PageReader
 
     internal static OcrPage Assemble(
         List<OrderBlock> plan, List<OrderStrip> strips, List<DetectedRegion> detected, int pageIndex, int width, int height, double units,
-        List<OcrDiagnostic> diagnostics, bool strayMarks = false)
+        List<OcrDiagnostic> diagnostics)
     {
         var blocks = new List<OcrBlock>(plan.Count);
         var tables = new List<OcrTable>();
         int wordIndex = 0;
-        // Only a picture the display stages looked at is checked for stray marks: a page with a display window on it, or one they gave up on (strayMarks). A document, a crop of a
-        // field and every picture the stages were not run on keep their marks, as the page reader of earlier releases kept them (a scribble or a page on its side is full of them).
-        bool speckPage = (strayMarks || detected.Exists(static r => r.Name == "display")) && DisplayFallback.IsSpeckPage(plan, strips);
+        // Only a page with a display window on it is looked at for stray marks: a page the display stages did not read, and every picture a document is read from, keeps its marks as the
+        // page reader of earlier releases kept them (a scribble or a page on its side is full of them).
+        bool speckPage = detected.Exists(static r => r.Name == "display") && DisplayFallback.IsSpeckPage(plan, strips);
         foreach (OrderBlock block in plan)
         {
             if (block.Cells is not null)

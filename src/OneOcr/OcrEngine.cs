@@ -33,9 +33,6 @@ public sealed partial class OcrEngine
     internal IReadOnlyList<LineRecognizer> ExtraRecognizers => _extras;
     private readonly IScriptIdentifier? _identifier;
 
-    // Set on the engine that re-reads a picture the display stages looked at and gave up on: its page reader drops stray marks as it did when the display stages ran (see DisplayFallback.IsSpeckPage).
-    private bool _strayMarks;
-
     private static OcrEngine? s_default;
 
     private OcrEngine(
@@ -961,15 +958,7 @@ public sealed partial class OcrEngine
                 // picture (see DisplayFallback.SubjectMinShare), the ordinary reading is the page. A few-word picture such as a short list or a screenshot is not a document by the
                 // counts above, and a clock on a wall is not the subject of its photo; the stages would add specks and phantom readouts to both.
                 OcrPage withDisplays = BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
-                if (DisplayFallback.IsSubject(withDisplays))
-                {
-                    return withDisplays;
-                }
-
-                // The display stages ran on this picture and it is not a display photo: it is read as ordinary text, and its stray marks are cleaned up as they are on a display photo.
-                // A picture the stages were not run on (a document, a field crop) keeps its marks.
-                return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier) { _strayMarks = true }
-                    .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                return DisplayFallback.IsSubject(withDisplays) ? withDisplays : ordinary;
             }
 
             return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
@@ -1098,7 +1087,7 @@ public sealed partial class OcrEngine
 
             OcrPage page = PageReader.Read(
                 _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
-                first, turn: false, ReferenceEquals(prepared.Pixels, gray) ? evidence.Strips : null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing, strayMarks: _strayMarks);
+                first, turn: false, ReferenceEquals(prepared.Pixels, gray) ? evidence.Strips : null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing);
             long t = StageClock.Start();
             StageTrace.MapBack(prepared.Frame);
             OcrPage finished = prepared.Finish(page);
@@ -1122,7 +1111,7 @@ public sealed partial class OcrEngine
                 {
                     OcrPage unread = PageReader.Read(
                         _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
-                        first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing.Decided(seen), strayMarks: _strayMarks);
+                        first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing.Decided(seen));
                     finished = prepared.Finish(unread);
                     searchAngle = false;
                 }
@@ -1142,7 +1131,7 @@ public sealed partial class OcrEngine
                         {
                             OcrPage unreadGiven = PageReader.Read(
                                 _recognizer, _limits, _pixels, _masks, _resizers, _detector, given.Pixels, given.Width, given.Height, pageIndex, dpi, degree, includeChars,
-                                givenLook, turn: false, null, cancellationToken, given.Level, junk, respace, digits, separators, routing.Decided(seenGiven), strayMarks: _strayMarks);
+                                givenLook, turn: false, null, cancellationToken, given.Level, junk, respace, digits, separators, routing.Decided(seenGiven));
                             finished = given.Finish(unreadGiven);
                             searchAngle = false;
                         }
@@ -1166,7 +1155,7 @@ public sealed partial class OcrEngine
                 // The search found no better angle for a page whose lines the identifier mostly names in scripts nobody reads: left unread, as for a page of those scripts for sure.
                 OcrPage unread = PageReader.Read(
                     _recognizer, _limits, _pixels, _masks, _resizers, _detector, prepared.Pixels, prepared.Width, prepared.Height, pageIndex, dpi, degree, includeChars,
-                    first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing!.Decided(doubtful), strayMarks: _strayMarks);
+                    first, turn: false, null, cancellationToken, prepared.Level, junk, respace, digits, separators, routing!.Decided(doubtful));
                 finished = prepared.Finish(unread);
             }
 
@@ -1269,7 +1258,7 @@ public sealed partial class OcrEngine
                 StageClock.Stop("a search warp", warpClock);
                 OcrPage page = PageReader.Read(
                     _recognizer, _limits, _pixels, _masks, _resizers, _detector, turned, frame.DeskewedWidth, frame.DeskewedHeight, pageIndex, dpi, degree, includeChars,
-                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing, strayMarks: _strayMarks);
+                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing);
                 var notes = new List<OcrDiagnostic>(source.Notes);
                 StageTrace.MapBack(frame);
                 return frame.MapPage(page, notes);
@@ -1293,7 +1282,7 @@ public sealed partial class OcrEngine
                 var frame = new PageFrame(source.FrameWidth, source.FrameHeight, (source.FrameQuarter + extra) & 3, 0);
                 OcrPage page = PageReader.Read(
                     _recognizer, _limits, _pixels, _masks, _resizers, _detector, rotated, rw, rh, pageIndex, dpi, degree, includeChars,
-                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing, strayMarks: _strayMarks);
+                    null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing);
                 StageTrace.MapBack(frame);
                 return frame.MapPage(page, [.. source.Notes]);
             }
