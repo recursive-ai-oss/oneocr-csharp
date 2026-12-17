@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.3]
+## [1.6.3] - 2026-12-17
 
 A patch for the display reading of 1.6.0 to 1.6.2: small pictures that hold a line or a form field, such as a name or a number cut out of a scanned form, are read as ordinary text again. The API is unchanged.
 
