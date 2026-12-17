@@ -189,8 +189,11 @@ internal static class DisplayFallback
         return (double)width * height * scale * scale < CropMaxPixels;
     }
 
-    /// <summary>Whether the ordinary reading of a page is a document's (see <see cref="DocumentWords"/>).</summary>
-    internal static bool ReadsAsDocument(OcrPage ordinary)
+    /// <summary>
+    /// Whether the ordinary reading of a page is a document's (see <see cref="DocumentWords"/>). With <paramref name="leaveOutStrays"/> a page with a speck page's worth of stray marks is
+    /// judged without them; a read with orientation detection off does not, so a page on its side that is read as given stays what it was before the display stages.
+    /// </summary>
+    internal static bool ReadsAsDocument(OcrPage ordinary, bool leaveOutStrays = true)
     {
         if (DocumentWords <= 0)
         {
@@ -199,19 +202,7 @@ internal static class DisplayFallback
 
         // A page with a speck page's worth of stray one-character lines is judged without them, as it was when the page reader cleaned them up before this test: grain read as text
         // must not make a photo of a device a document by the number of its words.
-        int strays = 0;
-        if (SpeckPageMin > 0)
-        {
-            foreach (OcrBlock block in ordinary.Blocks)
-            {
-                foreach (OcrLine line in block.Lines)
-                {
-                    strays += IsJunk(line, false) ? 1 : 0;
-                }
-            }
-        }
-
-        bool skipStrays = SpeckPageMin > 0 && strays >= SpeckPageMin;
+        bool skipStrays = leaveOutStrays && HasStrayMarks(ordinary);
         int confident = 0, all = 0, half = 0, withDigit = 0;
         foreach (OcrBlock block in ordinary.Blocks)
         {
@@ -250,6 +241,29 @@ internal static class DisplayFallback
         return confident >= DocumentWords
             || (DocumentAllWords > 0 && all >= DocumentAllWords)
             || (DocumentNumberWords > 0 && confident >= DocumentNumberWords && half > 0 && withDigit >= DocumentNumberShare * half);
+    }
+
+    /// <summary>Whether the page holds a speck page's worth of stray one-character lines (see <see cref="SpeckPageMin"/>).</summary>
+    internal static bool HasStrayMarks(OcrPage page)
+    {
+        if (SpeckPageMin <= 0)
+        {
+            return false;
+        }
+
+        int strays = 0;
+        foreach (OcrBlock block in page.Blocks)
+        {
+            foreach (OcrLine line in block.Lines)
+            {
+                if (IsJunk(line, false) && ++strays >= SpeckPageMin)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool HasDigit(string text)
