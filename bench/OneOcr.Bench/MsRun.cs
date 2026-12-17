@@ -109,7 +109,7 @@ internal static class MsRun
 
         if (o.TryGetValue("displayaccept", out string? displayAccept))
         {
-            // --displayaccept X: a page read with the display stages keeps that reading only when a display line holds a digit word of raw confidence >= X (0 off, default 0.9).
+            // --displayaccept X: a page read with the display stages keeps that reading only when a display line holds a digit word of raw confidence >= X (0 off, default 0.3).
             OneOcr.Layout.DisplayFallback.ReadoutMinConfidence = double.Parse(displayAccept, CultureInfo.InvariantCulture);
         }
 

@@ -91,10 +91,11 @@ internal static class DisplayFallback
     internal static double DocumentNumberShare = 0.2;
 
     /// <summary>
-    /// Default 0.9; 0 or less: every reading of the display stages is kept. A page the display stages read is kept only when a line inside one of its display regions holds a word with a digit
-    /// whose raw confidence is at least this; otherwise the ordinary reading of the page stands, so a picture with no display on it is read as it is without the stages.
+    /// Default 0.3; 0 or less: every reading of the display stages is kept. A page the display stages read is kept only when a line inside one of its display regions holds a word with a digit
+    /// whose raw confidence is at least this; otherwise the ordinary reading of the page stands, so a picture with no display on it is read as it is without the stages. Picked by leaving one
+    /// photo source out of the pool: 0.001 and 0.3 give the same pooled result on held-out sources, 0.6 and above lose real readouts.
     /// </summary>
-    internal static double ReadoutMinConfidence = 0.9;
+    internal static double ReadoutMinConfidence = 0.3;
 
     /// <summary>Whether a reading made with the display stages holds a confidently read readout (see <see cref="ReadoutMinConfidence"/>).</summary>
     internal static bool HasReadout(OcrPage page)
@@ -123,7 +124,7 @@ internal static class DisplayFallback
 
                     foreach (OcrWord w in line.Words)
                     {
-                        if (!w.FromTile && w.RawConfidence >= ReadoutMinConfidence && HasDigit(w.Text))
+                        if (w.RawConfidence >= ReadoutMinConfidence && HasDigit(w.Text))
                         {
                             return true;
                         }
