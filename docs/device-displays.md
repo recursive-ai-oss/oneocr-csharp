@@ -22,7 +22,7 @@ Three small optional files do the work: a window finder (looks over the whole ph
 
 - Without the files an engine behaves as in 1.5: a photo of a device reads as ordinary text and nothing else changes.
 - `OcrOptions.RefineDisplays` (default true) turns the display reading off for a call. The finder, refiner and recognizer can also be attached by hand with `WithDisplayWindowFinder`, `WithDisplayRefiner` and `WithDisplayRecognizer`.
-- A page is first read as ordinary text. When that reading looks like a document (20 confidently read words, 40 words of any confidence, or 15 confident words of which a fifth hold digits), it is the result and the display stages never run, so document pages and photographed receipts are read exactly as before, byte for byte. A page that reads poorly to begin with goes on to the display stages.
+- A page is first read as ordinary text. When that reading looks like a document (20 confidently read words, 40 words of any confidence, or 15 confident words of which a fifth hold digits), it is the result and the display stages never run, so document pages and photographed receipts are read exactly as before, byte for byte. A page that reads poorly to begin with goes on to the display stages. Even then the display reading stands only when a line inside a display region holds a number read with some confidence (a word with a digit, raw confidence 0.3 or more); otherwise the page keeps its ordinary reading, so a short list, a notice or a picture with no display on it is read as before. A display that shows only letters ("OFF") is read as ordinary text too.
 
 ## Cost
 
@@ -32,6 +32,6 @@ Three small optional files do the work: a window finder (looks over the whole ph
 
 ## What to expect
 
-On a set of 111 real photos (166 readouts, small, dim and meter displays favoured) the engine reads about 60 % of the readouts exactly. It finds fewer lines than the best detectors on cluttered scenes: a small secondary readout on a device that sits among other objects is the typical miss. Photos where the display fills a good part of the frame do much better. Readings stay local: nothing is sent anywhere.
+On a set of 111 real photos (166 readouts, small, dim and meter displays favoured) the engine reads about 60 % of the readouts exactly right and finds the box of about 55 % of them. It finds fewer readouts than the best detectors on cluttered scenes: a small secondary readout on a device that sits among other objects is the typical miss. Photos where the display fills a good part of the frame do much better. Readings stay local: nothing is sent anywhere.
 
 Tips: a straight-on, well-lit photo with the display filling a third or more of the frame reads best; if a value matters, check the confidence of its words.
