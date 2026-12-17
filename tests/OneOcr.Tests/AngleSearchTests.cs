@@ -39,6 +39,29 @@ public class AngleSearchTests
     }
 
     [Fact]
+    public void StrayMarksDoNotMakeAPageADocumentByTheirNumber()
+    {
+        static OcrLine LineOf(string text, float confidence)
+        {
+            var word = new OcrWord(text, new OcrBox(0, 0, 10, 10), confidence, confidence, OcrSource.Ocr, []);
+            return new OcrLine(text, [word], [0], new OcrBox(0, 0, 10, 10), 1f, OcrSource.Ocr);
+        }
+
+        static OcrPage Of(int marks, float markConfidence)
+        {
+            var lines = new List<OcrLine> { LineOf("36.0", 0.95f), LineOf("Quad", 0.97f) };
+            lines.AddRange(Enumerable.Range(0, marks).Select(_ => LineOf("x", markConfidence)));
+            return new OcrPage(0, 100, 100, 72, [new OcrBlock(OcrBlockRole.Body, false, new OcrBox(0, 0, 10, 10), lines, 1f)]);
+        }
+
+        // Forty-odd lines of single characters read with low confidence are the grain of a photo read as text, and are not counted; the same number read with confidence are words.
+        Assert.False(DisplayFallback.ReadsAsDocument(Of(45, 0.2f)));
+        Assert.True(DisplayFallback.ReadsAsDocument(Of(45, 0.9f)));
+        // A handful of them is not a document either way.
+        Assert.False(DisplayFallback.ReadsAsDocument(Of(11, 0.2f)));
+    }
+
+    [Fact]
     public void TheScoreCountsOnlyConfidentWordsByLength()
     {
         OcrPage page = PageOf(("hello", 0.95f), ("noise", 0.5f), ("ab", 1f));
