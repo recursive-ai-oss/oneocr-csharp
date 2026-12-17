@@ -952,15 +952,9 @@ public sealed partial class OcrEngine
                 // (see DisplayFallback.DocumentWords), so a receipt or a form is read exactly as it is without them.
                 OcrPage ordinary = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier)
                     .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
-                if (DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
+                if (DisplayFallback.ReadsAsDocument(ordinary) || DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
                 {
                     return ordinary;
-                }
-
-                if (DisplayFallback.ReadsAsDocument(ordinary, orient))
-                {
-                    // A document is not looked at for displays; one with a speck page's worth of stray marks (grain read as text) loses them, as it did when the display stages were run on it.
-                    return orient && DisplayFallback.HasStrayMarks(ordinary) ? WithStrayMarks(refining).BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken) : ordinary;
                 }
 
                 // The display stages may only add to a picture whose subject is a display: unless they read a confident readout in a window that takes a large share of the
@@ -972,15 +966,15 @@ public sealed partial class OcrEngine
                     return withDisplays;
                 }
 
-                // The display stages ran on this picture and the display is not its subject: it is read as ordinary text, and its stray marks are cleaned up as they are on a display
-                // photo (grain read as text). A field crop keeps its marks, and so does every picture read with orientation detection off, which is read as the caller gave it,
-                // as before the display stages.
-                if (!orient)
+                // The display stages ran on this picture and found a display window in it, but the display is not its subject: it is read as ordinary text, and its stray marks are
+                // cleaned up as they are on a display photo. A picture the stages were not run on (a document, a field crop) or found no window in (a page on its side) keeps its marks.
+                if (!withDisplays.Regions.Any(static r => r.Role == OcrRegionRole.Display))
                 {
                     return ordinary;
                 }
 
-                return WithStrayMarks(refining).BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier) { _strayMarks = true }
+                    .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
             }
 
             return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
@@ -991,10 +985,6 @@ public sealed partial class OcrEngine
             throw new OcrLimitException(e.LimitName, _limits.MaxLinesPerPage, e.Actual);
         }
     }
-
-    // An engine that reads like the one that runs the page detector alone and also cleans up stray marks (see _strayMarks).
-    private OcrEngine WithStrayMarks(DisplayRefiningDetector refining) =>
-        new(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier) { _strayMarks = true };
 
     private OcrPage BuildPageCore(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, IReadOnlyList<string>? languages, CancellationToken cancellationToken)
     {
