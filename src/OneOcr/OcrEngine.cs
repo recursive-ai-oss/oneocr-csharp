@@ -966,13 +966,8 @@ public sealed partial class OcrEngine
                     return withDisplays;
                 }
 
-                // The display stages ran on this picture and found a display window in it, but the display is not its subject: it is read as ordinary text, and its stray marks are
-                // cleaned up as they are on a display photo. A picture the stages were not run on (a document, a field crop) or found no window in (a page on its side) keeps its marks.
-                if (!withDisplays.Regions.Any(static r => r.Role == OcrRegionRole.Display))
-                {
-                    return ordinary;
-                }
-
+                // The display stages ran on this picture and it is not a display photo: it is read as ordinary text, and its stray marks are cleaned up as they are on a display photo.
+                // A picture the stages were not run on (a document, a field crop) keeps its marks.
                 return new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier) { _strayMarks = true }
                     .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
             }

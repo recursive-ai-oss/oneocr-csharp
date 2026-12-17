@@ -197,52 +197,26 @@ internal static class DisplayFallback
             return false;
         }
 
-        // A page with a speck page's worth of stray one-character lines is judged without them, as it was when the page reader cleaned them up before this test: grain read as text
-        // must not make a photo of a device a document by the number of its words.
-        int strays = 0;
-        if (SpeckPageMin > 0)
-        {
-            foreach (OcrBlock block in ordinary.Blocks)
-            {
-                foreach (OcrLine line in block.Lines)
-                {
-                    strays += IsJunk(line, false) ? 1 : 0;
-                }
-            }
-        }
-
-        bool skipStrays = SpeckPageMin > 0 && strays >= SpeckPageMin;
         int confident = 0, all = 0, half = 0, withDigit = 0;
-        foreach (OcrBlock block in ordinary.Blocks)
+        foreach (OcrWord w in ordinary.Words)
         {
-            foreach (OcrLine line in block.Lines)
+            if (w.FromTile)
             {
-                if (skipStrays && IsJunk(line, false))
+                continue;
+            }
+
+            all++;
+            if (w.Confidence >= PageAngleSearch.ConfidentWord)
+            {
+                confident++;
+            }
+
+            if (w.Confidence >= 0.5f)
+            {
+                half++;
+                if (HasDigit(w.Text))
                 {
-                    continue;
-                }
-
-                foreach (OcrWord w in line.Words)
-                {
-                    if (w.FromTile)
-                    {
-                        continue;
-                    }
-
-                    all++;
-                    if (w.Confidence >= PageAngleSearch.ConfidentWord)
-                    {
-                        confident++;
-                    }
-
-                    if (w.Confidence >= 0.5f)
-                    {
-                        half++;
-                        if (HasDigit(w.Text))
-                        {
-                            withDigit++;
-                        }
-                    }
+                    withDigit++;
                 }
             }
         }
