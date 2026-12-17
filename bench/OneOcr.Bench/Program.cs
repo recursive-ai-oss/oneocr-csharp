@@ -631,6 +631,11 @@ internal static class Program
         ApplyEndExt(o);
 
         bool angleOff = false;
+        if (Int(o, "displaytrace", 0) != 0)
+        {
+            OneOcr.Detection.DisplayRefiningDetector.Trace = line => Console.WriteLine("  display " + line);
+        }
+
         if (Int(o, "angletrace", 0) != 0)
         {
             PageAngleSearch.Trace = line => Console.WriteLine("  angle " + line);

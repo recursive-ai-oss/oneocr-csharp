@@ -19,6 +19,23 @@ internal static class CropDump
 
     public static void Install(Dictionary<string, string> o)
     {
+        if (o.TryGetValue("displaycrops", out string? dcDir))
+        {
+            // --displaycrops DIR: every crop handed to the display recognizer, as a PNG named after its box on the page.
+            Directory.CreateDirectory(dcDir);
+            int dcN = 0;
+            DisplayFallback.CropLog = (px, w, h, box) =>
+            {
+                var g = new Gray8[w * h];
+                for (int i = 0; i < g.Length; i++)
+                {
+                    g[i] = new Gray8(px[i]);
+                }
+
+                Image.FromPixels<Gray8>(g, w, h).Save(Path.Combine(dcDir, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Page}-crop{System.Threading.Interlocked.Increment(ref dcN)}_{box.X}_{box.Y}_{box.Width}x{box.Height}.png")));
+            };
+        }
+
         if (!o.TryGetValue("cropdump", out string? dir))
         {
             return;

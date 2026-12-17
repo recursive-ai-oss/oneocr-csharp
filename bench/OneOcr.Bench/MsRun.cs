@@ -107,6 +107,23 @@ internal static class MsRun
             }
         }
 
+        if (o.TryGetValue("displayaccept", out string? displayAccept))
+        {
+            // --displayaccept X: a page read with the display stages keeps that reading only when a display line holds a digit word of raw confidence >= X (0 off, default 0.9).
+            OneOcr.Layout.DisplayFallback.ReadoutMinConfidence = double.Parse(displayAccept, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("displayband", out string? displayBand))
+        {
+            // --displayband S[,G]: a display line whose ink band is shorter than S of its box (0 off, default 0.5) tries its own threshold, kept when the band grows G times (default 1.5).
+            string[] b = displayBand.Split(',');
+            OneOcr.Layout.DetectorLines.DisplayShortBand = double.Parse(b[0], System.Globalization.CultureInfo.InvariantCulture);
+            if (b.Length > 1)
+            {
+                OneOcr.Layout.DetectorLines.DisplayBandGain = double.Parse(b[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         if (o.TryGetValue("docwords", out string? docWords))
         {
             // --docwords N[,M[,G,D]]: a page whose ordinary reading has at least N confident words, or M words in all, or G confident words with a share D of numbers, skips the display stages
@@ -340,7 +357,7 @@ internal static class MsRun
                 CropDump.Page = id;
                 scanFile = Path.Combine(outDir, "scan.tsv");
                 // --latinshare 1 (with no families installed): the Latin-first gate's look at every page, angle search off, written to latin.tsv.
-                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare") };
+                var options = new OcrOptions { MaxDegreeOfParallelism = degree, Languages = setLanguages, SearchAngle = !o.ContainsKey("latinshare"), RefineDisplays = !o.ContainsKey("norefine") };
                 // --drops 1: <id>.drops.tsv lists what the noise rules took away (rule, box, confidence, text).
                 List<OneOcr.Layout.TraceEntry>? dropSink = o.ContainsKey("drops") ? [] : null;
                 OneOcr.Layout.StageTrace.Sink = dropSink;
@@ -362,6 +379,11 @@ internal static class MsRun
                 }
 
                 OneOcr.Layout.StageTrace.Sink = null;
+                if (page.Regions.Any(r => r.BlockIndices.Any(i => i < 0 || i >= page.Blocks.Count)))
+                {
+                    File.AppendAllText(Path.Combine(outDir, "badregions.txt"), id + "\n");
+                }
+
                 if (dropSink is not null && o.ContainsKey("stagelog"))
                 {
                     // --stagelog 1 (with --drops 1): <id>.stages.tsv lists every entry the page reader traced: stage, reading, box in input pixels, confidence, text.

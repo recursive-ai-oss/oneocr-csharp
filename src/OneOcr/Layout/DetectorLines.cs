@@ -224,6 +224,11 @@ internal static class DetectorLines
                     local = InkBoxes(detection.Lines[i], page, width, height, threshold, inkIsBright, boxes, darkInk, limits.Left?[i] ?? 0, limits.Right?[i] ?? width, typicalBox, null, null, scripts);
                 }
 
+                if (!cut && detection.Lines[i].InDisplay)
+                {
+                    local = DisplayOwnInk(detection.Lines[i], page, width, height, threshold, inkIsBright, boxes, local, limits.Left?[i] ?? 0, limits.Right?[i] ?? width);
+                }
+
                 foreach (LineBox b in boxes)
                 {
                     strips.Add(new StripLine(b, leaf, Local: local, MinConfidence: detection.Lines[i].MinConfidence, LoneDigits: detection.Lines[i].LoneDigits, Display: detection.Lines[i].InDisplay, TileCandidate: detection.Lines[i].TileCandidate));
@@ -247,6 +252,49 @@ internal static class DetectorLines
             throw;
         }
     }
+
+    /// <summary>
+    /// A readout's ink band is cut short when the page-wide binarization lies inside the readout's own pixels: pale lit segments on a light panel, in a picture that is mostly
+    /// a dark bezel and a light panel, put the threshold between the two, and only the darkest rows of the digits count as ink. When the band that comes out is less than
+    /// <see cref="DisplayShortBand"/> of the detected box's height, the line's own threshold (Otsu over the box, see <see cref="LocalInk.Own"/>) is tried, and its band replaces
+    /// the page's when it is at least <see cref="DisplayBandGain"/> times as tall. Returns the line's binarization when it replaced the page's, otherwise <paramref name="local"/>.
+    /// </summary>
+    internal static LocalInk? DisplayOwnInk(
+        DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, List<LineBox> boxes, LocalInk? local, int leftLimit, int rightLimit)
+    {
+        if (DisplayShortBand <= 0 || threshold < 0 || local is not null || boxes.Count != 1)
+        {
+            return local;
+        }
+
+        int x0 = Math.Clamp((int)Math.Floor(line.Left), 0, width), x1 = Math.Clamp((int)Math.Ceiling(line.Right), 0, width);
+        int y0 = Math.Clamp((int)Math.Floor(line.Top), 0, height), y1 = Math.Clamp((int)Math.Ceiling(line.Bottom), 0, height);
+        if (x1 <= x0 || y1 <= y0 || boxes[0].Height >= DisplayShortBand * (y1 - y0))
+        {
+            return local;
+        }
+
+        if (LocalInk.Own(page, width, x0, x1, y0, y1) is not { } own || (own.Threshold == threshold && own.InkIsBright == inkIsBright))
+        {
+            return local;
+        }
+
+        var again = new List<LineBox>(1);
+        LocalInk? used = InkBoxes(line, page, width, height, threshold, inkIsBright, again, null, leftLimit, rightLimit, 0, null, null, false, own);
+        if (used is null || again.Count != 1 || again[0].Height < DisplayBandGain * boxes[0].Height)
+        {
+            return local;
+        }
+
+        boxes[0] = again[0];
+        return used;
+    }
+
+    /// <summary>A display line whose ink band is shorter than this share of its detected box gets its own threshold tried (see <see cref="DisplayOwnInk"/>); 0 turns the rule off.</summary>
+    internal static double DisplayShortBand = 0.5;
+
+    /// <summary>How many times taller than the page-wide band the line's own band must be to replace it (see <see cref="DisplayOwnInk"/>).</summary>
+    internal static double DisplayBandGain = 1.5;
 
     /// <summary>
     /// For every detected line, the page rows a column of vertical text may be followed into: the lower edge of the nearest column above it
@@ -967,7 +1015,7 @@ internal static class DetectorLines
     // the page-wide one does not fit the line (see LocalInk), which the line's word boxes must then use too; null otherwise.
     internal static LocalInk? InkBoxes(
         DetectedLine line, ReadOnlySpan<byte> page, int width, int height, int threshold, bool inkIsBright, List<LineBox> result, bool? pageIsDarkInk = null,
-        int leftLimit = 0, int rightLimit = int.MaxValue, int typicalBox = 0, List<(double Top, double Bottom)>? neighbours = null, bool[]? cutFlag = null, bool markSafe = false)
+        int leftLimit = 0, int rightLimit = int.MaxValue, int typicalBox = 0, List<(double Top, double Bottom)>? neighbours = null, bool[]? cutFlag = null, bool markSafe = false, LocalInk? forced = null)
     {
         int x0 = Math.Clamp((int)Math.Floor(line.Left), 0, width), x1 = Math.Clamp((int)Math.Ceiling(line.Right), 0, width);
         int y0 = Math.Clamp((int)Math.Floor(line.Top), 0, height), y1 = Math.Clamp((int)Math.Ceiling(line.Bottom), 0, height);
@@ -979,7 +1027,7 @@ internal static class DetectorLines
         LocalInk? local = null;
         if (threshold >= 0)
         {
-            local = pageIsDarkInk is { } dark ? LocalInk.Choose(page, width, x0, x1, y0, y1, threshold, inkIsBright, dark) : null;
+            local = forced ?? (pageIsDarkInk is { } dark ? LocalInk.Choose(page, width, x0, x1, y0, y1, threshold, inkIsBright, dark) : null);
             if (local is { } own)
             {
                 threshold = own.Threshold;

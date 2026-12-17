@@ -156,4 +156,35 @@ public class DisplayReadingTests
         Assert.Null(angle);
         Assert.Same(first, page);
     }
+    [Fact]
+    public void DroppingABlockKeepsTheRegionsBlockIndicesInRange()
+    {
+        // Three blocks inside one display region; the first holds a label that is dropped, so the blocks after it move up one place.
+        var region = new OcrBox(0, 0, 300, 100);
+        OcrBlock Block(params OcrLine[] lines) => new(OcrBlockRole.Body, false, new OcrBox(0, 0, 300, 100), lines, 0.9f);
+        var page = new OcrPage(
+            0, 400, 200, 72,
+            [Block(Line("Express Wash", new OcrBox(10, 5, 120, 18))), Block(Line("36.0", new OcrBox(10, 20, 150, 80))), Block(Line("105", new OcrBox(160, 20, 280, 80)))],
+            [new OcrRegion(OcrRegionRole.Display, region, 0.9f, OcrSource.Ocr, [0, 1, 2])]);
+        OcrPage kept = DisplayLines.DropJunk(page);
+        Assert.Equal(2, kept.Blocks.Count);
+        Assert.Equal([0, 1], kept.Regions[0].BlockIndices.ToArray());
+    }
+
+    [Fact]
+    public void AReadoutIsKeptOnlyWhenADisplayLineHoldsAConfidentDigitWord()
+    {
+        OcrPage Read(string text, float raw, OcrRegionRole role)
+        {
+            var box = new OcrBox(10, 10, 90, 40);
+            var word = new OcrWord(text, box, 0.2f, raw, OcrSource.Ocr, []);
+            var line = new OcrLine(text, [word], [0], box, raw, OcrSource.Ocr);
+            return new OcrPage(0, 100, 100, 72, [new OcrBlock(OcrBlockRole.Body, false, box, [line], raw)], [new OcrRegion(role, new OcrBox(0, 0, 100, 50), 0.9f, OcrSource.Ocr, [0])]);
+        }
+
+        Assert.True(DisplayFallback.HasReadout(Read("36.0", 0.97f, OcrRegionRole.Display)));
+        Assert.False(DisplayFallback.HasReadout(Read("P", 0.97f, OcrRegionRole.Display)));
+        Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.6f, OcrRegionRole.Display)));
+        Assert.False(DisplayFallback.HasReadout(Read("36.0", 0.97f, OcrRegionRole.Text)));
+    }
 }

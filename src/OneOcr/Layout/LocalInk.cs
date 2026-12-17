@@ -117,6 +117,47 @@ internal readonly record struct LocalInk(int Threshold, bool InkIsBright)
         return visible ? new LocalInk(t, false) : null;
     }
 
+    /// <summary>
+    /// The binarization of a rectangle's own pixels (Otsu, ink is the smaller class), when the two classes are clearly apart: the ink covers at least
+    /// <see cref="MinInkShare"/> of the rectangle and its mean gray differs from the rest's by at least <see cref="MinContrast"/>. Null otherwise.
+    /// Unlike <see cref="Choose"/> it applies to any page and either polarity.
+    /// </summary>
+    public static LocalInk? Own(ReadOnlySpan<byte> page, int width, int x0, int x1, int y0, int y1)
+    {
+        var histogram = new long[256];
+        long total = Fill(page, width, x0, x1, y0, y1, histogram);
+        if (total == 0)
+        {
+            return null;
+        }
+
+        (int t, bool bright) = LineFinder.Binarize(histogram, total);
+        if (t < 0)
+        {
+            return null;
+        }
+
+        long inkCount = 0, restCount = 0;
+        double inkSum = 0, restSum = 0;
+        for (int v = 0; v < 256; v++)
+        {
+            bool ink = bright ? v > t : v <= t;
+            if (ink)
+            {
+                inkCount += histogram[v];
+                inkSum += (double)v * histogram[v];
+            }
+            else
+            {
+                restCount += histogram[v];
+                restSum += (double)v * histogram[v];
+            }
+        }
+
+        bool visible = inkCount >= total * MinInkShare && restCount > 0 && Math.Abs((restSum / restCount) - (inkSum / Math.Max(1, inkCount))) >= MinContrast;
+        return visible ? new LocalInk(t, bright) : null;
+    }
+
     private static LocalInk? Otsu(ReadOnlySpan<byte> page, int width, int x0, int x1, int y0, int y1)
     {
         var histogram = new long[256];

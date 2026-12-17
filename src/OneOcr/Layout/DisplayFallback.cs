@@ -14,6 +14,9 @@ internal static class DisplayFallback
     /// </summary>
     internal static double Floor = -1;
 
+    /// <summary>Called with each crop handed to the display recognizer (pixels, width, height, crop box), for diagnostics.</summary>
+    internal static Action<byte[], int, int, LineBox>? CropLog;
+
     /// <summary>
     /// 0: a display line's box is the ink of its read words. 1: the detector's (or refiner's) line box. 2: the union of both. 3 (default): each edge a blend of the two, weighted 0.75 towards the detector's box (<see cref="BoxBlend"/>).
     /// Truth boxes of readouts are often drawn around the whole readout, not around the ink that the reading found.
@@ -86,6 +89,51 @@ internal static class DisplayFallback
 
     /// <summary>See <see cref="DocumentWords"/>: the share of the words of at least 0.5 confidence that hold a digit.</summary>
     internal static double DocumentNumberShare = 0.2;
+
+    /// <summary>
+    /// Default 0.9; 0 or less: every reading of the display stages is kept. A page the display stages read is kept only when a line inside one of its display regions holds a word with a digit
+    /// whose raw confidence is at least this; otherwise the ordinary reading of the page stands, so a picture with no display on it is read as it is without the stages.
+    /// </summary>
+    internal static double ReadoutMinConfidence = 0.9;
+
+    /// <summary>Whether a reading made with the display stages holds a confidently read readout (see <see cref="ReadoutMinConfidence"/>).</summary>
+    internal static bool HasReadout(OcrPage page)
+    {
+        if (ReadoutMinConfidence <= 0)
+        {
+            return true;
+        }
+
+        foreach (OcrRegion r in page.Regions)
+        {
+            if (r.Role != OcrRegionRole.Display)
+            {
+                continue;
+            }
+
+            foreach (OcrBlock b in page.Blocks)
+            {
+                foreach (OcrLine line in b.Lines)
+                {
+                    double cx = (line.Box.Left + line.Box.Right) / 2, cy = (line.Box.Top + line.Box.Bottom) / 2;
+                    if (cx < r.Box.Left || cx > r.Box.Right || cy < r.Box.Top || cy > r.Box.Bottom)
+                    {
+                        continue;
+                    }
+
+                    foreach (OcrWord w in line.Words)
+                    {
+                        if (!w.FromTile && w.RawConfidence >= ReadoutMinConfidence && HasDigit(w.Text))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Whether the ordinary reading of a page is a document's (see <see cref="DocumentWords"/>).</summary>
     internal static bool ReadsAsDocument(OcrPage ordinary)

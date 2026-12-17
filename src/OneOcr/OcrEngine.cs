@@ -953,6 +953,11 @@ public sealed partial class OcrEngine
                 {
                     return ordinary;
                 }
+
+                // The display stages may only add to a picture that has a display on it: unless they read a confident readout, the ordinary reading is the page
+                // (a few-word picture such as a short list or a screenshot is not a document by the counts above, and the stages would add specks to it).
+                OcrPage withDisplays = BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                return DisplayFallback.HasReadout(withDisplays) ? withDisplays : ordinary;
             }
 
             return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);

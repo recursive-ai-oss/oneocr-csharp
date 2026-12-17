@@ -163,13 +163,23 @@ internal static class DisplayLines
             return page;
         }
 
+        IReadOnlyList<OcrRegion> regionsOut = page.Regions;
         if (emptied is not null)
         {
+            // The blocks after a dropped one move up: the regions' block indices follow them, and a region loses the blocks that are gone.
+            int[] moved = new int[page.Blocks.Count];
+            int next = 0;
+            for (int i = 0; i < moved.Length; i++)
+            {
+                moved[i] = emptied.Contains(i) ? -1 : next++;
+            }
+
             blocks = [.. blocks.Where((_, index) => !emptied.Contains(index))];
+            regionsOut = [.. page.Regions.Select(r => r with { BlockIndices = [.. r.BlockIndices.Where(i => (uint)i < (uint)moved.Length && moved[i] >= 0).Select(i => moved[i])] })];
         }
 
         return new OcrPage(
-            page.Index, page.Width, page.Height, page.UnitsPerInch, blocks, page.Regions, page.Tables, page.KeyValues, page.Diagnostics, page.ToPdf, page.Orientation, page.SkewDegrees, page.VerticalUnitsPerInch);
+            page.Index, page.Width, page.Height, page.UnitsPerInch, blocks, regionsOut, page.Tables, page.KeyValues, page.Diagnostics, page.ToPdf, page.Orientation, page.SkewDegrees, page.VerticalUnitsPerInch);
     }
 
     private static int CharCount(OcrLine line)

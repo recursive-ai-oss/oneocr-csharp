@@ -553,6 +553,7 @@ internal static partial class PageReader
                             Gray8[] cut = strips[item.Strip].Tilt is { } tilt
                                 ? TiltedLines.Prepare(page, width, height, tilt, crop, dh, pixelPool, resizers, out int w)
                                 : LinePreprocessor.Prepare(page, width, crop, dh, pixelPool, resizers, out w, item.BlankFrom, item.BlankTo);
+                            DisplayFallback.CropLog?.Invoke(PixelSpans.AsBytes(cut.AsSpan(0, w * dh)).ToArray(), w, dh, item.Crop);
                             displayImages[k] = new LineImage(cut, w, strips[item.Strip].Vertical);
                             take.Add(k);
                         }
