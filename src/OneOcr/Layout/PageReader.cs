@@ -932,7 +932,7 @@ internal static partial class PageReader
                 TableStructure.Apply(ReadingOrder.Arrange(ordered, cancellationToken), grids), regions, null,
                 () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright),
                 wrapped: ordered.Exists(static s => s.NonLatin));
-        OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics);
+        OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics, DisplayFallback.IsFieldCrop(width, height, dpi));
         StageClock.Stop("8f order+tables+assemble", t);
         return assembled;
     }
@@ -1045,14 +1045,14 @@ internal static partial class PageReader
 
     internal static OcrPage Assemble(
         List<OrderBlock> plan, List<OrderStrip> strips, List<DetectedRegion> detected, int pageIndex, int width, int height, double units,
-        List<OcrDiagnostic> diagnostics)
+        List<OcrDiagnostic> diagnostics, bool fieldCrop = false)
     {
         var blocks = new List<OcrBlock>(plan.Count);
         var tables = new List<OcrTable>();
         int wordIndex = 0;
-        // Only a page with a display window on it is looked at for stray marks: a page the display stages did not read, and every picture a document is read from, keeps its marks as the
-        // page reader of earlier releases kept them (a scribble or a page on its side is full of them).
-        bool speckPage = detected.Exists(static r => r.Name == "display") && DisplayFallback.IsSpeckPage(plan, strips);
+        // A page that is mostly stray marks (a photo of a display read as grain) is cleaned up, but never a crop of a line or a field of a page: such a crop keeps its marks as the page reader of
+        // earlier releases kept them.
+        bool speckPage = !fieldCrop && DisplayFallback.IsSpeckPage(plan, strips);
         foreach (OrderBlock block in plan)
         {
             if (block.Cells is not null)
