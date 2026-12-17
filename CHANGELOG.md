@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.0] - unreleased
+## [1.6.0] - 2026-12-16
 
 Reading device displays (seven-segment, LCD, LED and dot-matrix readouts) in photos. Document pages, photographed receipts included, are read exactly as in 1.5.1, byte for byte. Additive API.
 
