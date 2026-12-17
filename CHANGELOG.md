@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.1]
+## [1.6.1] - 2026-12-17
 
 A patch for device-display reading (1.6.0). Pages that read as documents, and photos with no display on them, are read as before; the API is unchanged.
 
