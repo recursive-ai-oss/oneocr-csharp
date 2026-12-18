@@ -113,6 +113,43 @@ internal static class MsRun
             OneOcr.Layout.DisplayFallback.ReadoutMinConfidence = double.Parse(displayAccept, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("early", out string? early))
+        {
+            // --early MODE[,WORDS[,SCORE]]: the early display look (0 off); the most words of the first ordinary reading; the least readout score that settles the look.
+            string[] e = early.Split(',');
+            OcrEngine.EarlyDisplayMode = int.Parse(e[0], CultureInfo.InvariantCulture);
+            if (e.Length > 1)
+            {
+                OcrEngine.EarlyMaxWords = int.Parse(e[1], CultureInfo.InvariantCulture);
+            }
+
+            if (e.Length > 2)
+            {
+                OcrEngine.EarlyMinScore = double.Parse(e[2], CultureInfo.InvariantCulture);
+            }
+
+            if (e.Length > 3)
+            {
+                OcrEngine.EarlyMinConfidence = float.Parse(e[3], CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (o.TryGetValue("tileskip", out string? tileSkip))
+        {
+            // --tileskip N: the four tiles of a window are read only when the whole-window read found fewer than N lines (0: always).
+            OneOcr.Detection.DisplayRefiningDetector.TileSkipLines = int.Parse(tileSkip, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("cropreads", out string? cropReads))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.CropReadsAtOnce = int.Parse(cropReads, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("sidebyside", out string? sideBySide))
+        {
+            OcrEngine.SideBySideReadings = int.Parse(sideBySide, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("displaysubject", out string? displaySubject))
         {
             // --displaysubject X: a page read with the display stages keeps that reading only when the largest display window holding a readout covers at least X of the page (0 off, default 0.10).

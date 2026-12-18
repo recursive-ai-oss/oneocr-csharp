@@ -38,6 +38,38 @@ public sealed partial class OcrEngine
     // The clean-up of stray marks: made by an engine with the display stages, or by the ordinary reading of BuildPage while it asks whether the clean-up acted (see SpeckTally).
     private SpeckTally? _specks;
 
+    // A first look at the display stages, made by the ordinary reading of a few-word picture just before its angle search (see EarlyDisplayMode).
+    private EarlyDisplay? _early;
+
+    // The detector the early look reads with: the display detector sharing this reading's memo.
+    private IPageDetector? _earlyDetector;
+
+    private sealed class EarlyDisplay(Func<OcrPage, Func<OcrPage?>, bool> decide)
+    {
+        /// <summary>Decides on the first reading; <c>look</c> reads the same prepared picture with the display stages.</summary>
+        public bool Decide(OcrPage first, Func<OcrPage?> look) => decide(first, look);
+
+        public bool Settled { get; set; }
+
+        public OcrPage? Taken { get; set; }
+    }
+
+    /// <summary>
+    /// 0: off. 1: a picture whose first ordinary reading is weak and holds few words (at most <see cref="EarlyMaxWords"/>) is first read with the display stages at its prepared angle only;
+    /// when that reading is a display subject holding a readout of at least <see cref="EarlyMinScore"/>, it is the page and neither reading goes on to its angle search.
+    /// Any other picture is read as it is without this.
+    /// </summary>
+    internal static int EarlyDisplayMode = 1;
+
+    /// <summary>See <see cref="EarlyDisplayMode"/>: the most words the first ordinary reading may hold.</summary>
+    internal static int EarlyMaxWords = 12;
+
+    /// <summary>See <see cref="EarlyDisplayMode"/>: the least score of the confidently read readouts (PageAngleSearch.DisplayScore) that settles the reading.</summary>
+    internal static double EarlyMinScore = 2.0;
+
+    /// <summary>See <see cref="EarlyDisplayMode"/>: the least calibrated confidence every counted readout word needs. A reading that holds a doubtful word is left to the angle search, which may read it better turned.</summary>
+    internal static float EarlyMinConfidence = 0.6f;
+
     private SpeckTally? Specks => _specks ?? (_detector is DisplayRefiningDetector ? SpeckTally.Always : null);
 
     private OcrEngine(
@@ -954,15 +986,66 @@ public sealed partial class OcrEngine
                 // (see DisplayFallback.DocumentWords), so a receipt or a form is read exactly as it is without them.
                 // The gate sees the reading with the clean-up of stray marks, as every release since 1.6.0 has judged it; the page that is returned when no display read stands is read
                 // without the clean-up, as 1.5.1 read it (only a page the clean-up acted on is read a second time).
+                // The readings look at the same straightened pages: the page detector's findings are kept for the later ones.
+                var seen = new CachingPageDetector(refining.Inner);
                 var tally = new SpeckTally();
-                var plain = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.Inner, _confirmTurns, _options, _extras, _identifier) { _specks = tally };
+                long passClock = StageClock.Start();
+                StageClock.Prefix = "ord/";
+                var plain = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, seen, _confirmTurns, _options, _extras, _identifier) { _specks = tally };
+                DisplayRefiningDetector displayDetector = refining.WithInner(seen);
+                EarlyDisplay? early = null;
+                if (EarlyDisplayMode > 0 && searchAngle && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
+                {
+                    early = new EarlyDisplay((first, readLook) =>
+                    {
+                        if (first.Words.Count > EarlyMaxWords || DisplayFallback.ReadsAsDocument(first))
+                        {
+                            return false;
+                        }
+
+                        long earlyClock = StageClock.Start();
+                        string prefix = StageClock.Prefix;
+                        StageClock.Prefix = "dsp/";
+                        OcrPage? look = readLook();
+                        StageClock.Prefix = prefix;
+                        StageClock.Stop("early display look", earlyClock);
+                        if (look is null || !DisplayFallback.IsSubject(look))
+                        {
+                            return false;
+                        }
+
+                        (double score, float lowest) = PageAngleSearch.DisplayReadouts(look);
+                        if (score < EarlyMinScore || lowest < EarlyMinConfidence)
+                        {
+                            return false;
+                        }
+
+                        early!.Taken = look;
+                        return true;
+                    });
+                    plain._early = early;
+                    plain._earlyDetector = displayDetector;
+                }
+
                 OcrPage ordinary = plain.BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                StageClock.Prefix = string.Empty;
+                StageClock.Stop("pass ordinary", passClock);
+                if (early is { Settled: true })
+                {
+                    return ordinary;
+                }
+
                 if (!DisplayFallback.ReadsAsDocument(ordinary) && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
                 {
                     // The display stages may only add to a picture whose subject is a display: unless they read a confident readout in a window that takes a large share of the
                     // picture (see DisplayFallback.SubjectMinShare), the ordinary reading is the page. A few-word picture such as a short list or a screenshot is not a document by the
                     // counts above, and a clock on a wall is not the subject of its photo; the stages would add specks and phantom readouts to both.
-                    OcrPage withDisplays = BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                    passClock = StageClock.Start();
+                    StageClock.Prefix = "dsp/";
+                    OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
+                        .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
+                    StageClock.Prefix = string.Empty;
+                    StageClock.Stop("pass display", passClock);
                     if (DisplayFallback.IsSubject(withDisplays))
                     {
                         return DisplayFallback.AddLegends(ordinary, withDisplays);
@@ -975,6 +1058,7 @@ public sealed partial class OcrEngine
                 }
 
                 plain._specks = null;
+                plain._early = null;
                 return plain.BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
             }
 
@@ -1162,6 +1246,17 @@ public sealed partial class OcrEngine
 
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
+                if (_early is { } early && early.Decide(finished, () =>
+                {
+                    // The display stages read the picture as it is prepared here: the same pixels, so the page detector's findings are the ones the memo already holds.
+                    var lookEngine = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _earlyDetector!, _confirmTurns, _options, _extras, _identifier);
+                    return lookEngine.ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, false, routing, cancellationToken);
+                }))
+                {
+                    early.Settled = true;
+                    return early.Taken!;
+                }
+
                 long searchClock = StageClock.Start();
                 finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), orient, routing, cancellationToken);
                 StageClock.Stop("a angle search", searchClock);
@@ -1243,6 +1338,9 @@ public sealed partial class OcrEngine
         return latin is null && byScript is null ? page : ReportedConfidence.Apply(page, latin, byScript);
     }
 
+    /// <summary>How many readings of the angle search of a page read with the display stages are made side by side (1, the default: one by one). Side by side did not shorten a photo on a loaded machine and raised the peak memory by 100 MB or more at four threads. The ordinary reading of a page stays serial, so a document costs the memory it did.</summary>
+    internal static int SideBySideReadings = 1;
+
     /// <summary>Whether the angle search also reads the other quarter turns of a weakly read page that has a device display on it.</summary>
     internal static int QuarterSearchForDisplays = 1;
 
@@ -1253,7 +1351,7 @@ public sealed partial class OcrEngine
     {
         // The page's background value is the same for every angle tried.
         byte background = PageRotation.Background(PixelSpans.AsBytes(source.Pixels.AsSpan(0, source.Width * source.Height)));
-        OcrPage? ReadAt(int slope)
+        OcrPage? ReadAt(int slope, int readDegree)
         {
             var frame = new PageFrame(source.FrameWidth, source.FrameHeight, source.FrameQuarter, slope);
             long canvas = (long)frame.DeskewedWidth * frame.DeskewedHeight;
@@ -1271,10 +1369,10 @@ public sealed partial class OcrEngine
                 }
 
                 long warpClock = StageClock.Start();
-                PageRotation.Deskew(source.Pixels, source.Width, source.Height, frame.Sin, frame.Cos, background, turned, frame.DeskewedWidth, frame.DeskewedHeight, degree, cancellationToken);
+                PageRotation.Deskew(source.Pixels, source.Width, source.Height, frame.Sin, frame.Cos, background, turned, frame.DeskewedWidth, frame.DeskewedHeight, readDegree, cancellationToken);
                 StageClock.Stop("a search warp", warpClock);
                 OcrPage page = PageReader.Read(
-                    _recognizer, _limits, _pixels, _masks, _resizers, _detector, turned, frame.DeskewedWidth, frame.DeskewedHeight, pageIndex, dpi, degree, includeChars,
+                    _recognizer, _limits, _pixels, _masks, _resizers, _detector, turned, frame.DeskewedWidth, frame.DeskewedHeight, pageIndex, dpi, readDegree, includeChars,
                     null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing, specks: Specks);
                 var notes = new List<OcrDiagnostic>(source.Notes);
                 StageTrace.MapBack(frame);
@@ -1286,7 +1384,7 @@ public sealed partial class OcrEngine
             }
         }
 
-        OcrPage? ReadQuarter(int extra)
+        OcrPage? ReadQuarter(int extra, int readDegree)
         {
             Gray8[] rotated = PageOrientation.Rotate(source.Pixels.AsSpan(0, source.Width * source.Height), source.Width, source.Height, extra, _pixels, out int rw, out int rh);
             try
@@ -1298,7 +1396,7 @@ public sealed partial class OcrEngine
 
                 var frame = new PageFrame(source.FrameWidth, source.FrameHeight, (source.FrameQuarter + extra) & 3, 0);
                 OcrPage page = PageReader.Read(
-                    _recognizer, _limits, _pixels, _masks, _resizers, _detector, rotated, rw, rh, pageIndex, dpi, degree, includeChars,
+                    _recognizer, _limits, _pixels, _masks, _resizers, _detector, rotated, rw, rh, pageIndex, dpi, readDegree, includeChars,
                     null, turn: false, null, cancellationToken, null, junk, respace, digits, separators, routing, specks: Specks);
                 StageTrace.MapBack(frame);
                 return frame.MapPage(page, [.. source.Notes]);
@@ -1311,7 +1409,7 @@ public sealed partial class OcrEngine
 
         // The quarter turns are an orientation decision: with DetectOrientation off a page is never turned by a quarter, whatever is on it.
         bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
-        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, cancellationToken, light, display ? ReadQuarter : null);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken);
         if (angle is int a)
         {
             var diagnostics = new List<OcrDiagnostic>(page.Diagnostics) { PageAngleSearch.Note(a) };

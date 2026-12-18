@@ -198,6 +198,17 @@ public class AngleSearchTests
     }
 
     [Fact]
+    public void TheReadoutsOfAPageReportTheirScoreAndTheirLowestConfidence()
+    {
+        (double score, float lowest) = PageAngleSearch.DisplayReadouts(WordPage("12.5", 0.95f, display: true));
+        Assert.Equal(PageAngleSearch.DisplayScore(WordPage("12.5", 0.95f, display: true)), score, 6);
+        Assert.Equal(0.95f, lowest);
+        (double none, float noneLowest) = PageAngleSearch.DisplayReadouts(WordPage("12.5", 0.95f, display: false));
+        Assert.Equal(0.0, none, 6);
+        Assert.Equal(1f, noneLowest);
+    }
+
+    [Fact]
     public void ATurnedReadingWithoutTheReadoutsDoesNotReplaceAPageWhoseDisplayReads()
     {
         OcrPage first = WordPage("12.5", 1f, display: true);
@@ -231,5 +242,42 @@ public class AngleSearchTests
         string off = OcrPageJson.ToJson([scalar.Ocr(image, new OcrOptions { SearchAngle = false, MaxDegreeOfParallelism = 1 })]);
         Assert.Equal(off, OcrPageJson.ToJson([scalar.Ocr(image, new OcrOptions { MaxDegreeOfParallelism = 1 })]));
         Assert.Equal(off, OcrPageJson.ToJson([best.Ocr(image, new OcrOptions { MaxDegreeOfParallelism = 4 })]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadingsSideBySideChooseTheSameAngleAsOneByOne(bool light)
+    {
+        // The same scores whatever the order the readings finish in; the winner and the set of angles read are those of the serial search.
+        var scores = new Dictionary<int, int> { [-373] = 60, [-274] = 90, [-477] = 70, [181] = 40 };
+        var tried = new System.Collections.Concurrent.ConcurrentBag<int>();
+        OcrPage? Read(int slope, int degree)
+        {
+            Assert.True(degree >= 1);
+            tried.Add(slope);
+            Thread.Sleep(Math.Abs(slope) % 7);
+            return Scored(scores.GetValueOrDefault(slope, 5));
+        }
+
+        (OcrPage serialPage, int? serial) = PageAngleSearch.Search(Scored(10), Read, light, null, 1, 1, default);
+        List<int> serialTried = [.. tried.Order()];
+        tried.Clear();
+        (OcrPage page, int? parallel) = PageAngleSearch.Search(Scored(10), Read, light, null, 4, 3, default);
+        Assert.Equal(serial, parallel);
+        Assert.Equal(PageAngleSearch.Score(serialPage), PageAngleSearch.Score(page), 6);
+        Assert.Equal(serialTried, [.. tried.Order()]);
+    }
+
+    [Fact]
+    public void AQuarterTurnThatWinsEndsTheSearchBeforeAnyCoarseAngleIsReadEvenSideBySide()
+    {
+        OcrPage first = WordPage("12.5", 1f, display: true);
+        OcrPage better = WordPage("12345.678", 1f, display: true);
+        var angles = new System.Collections.Concurrent.ConcurrentBag<int>();
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, (s, _) => { angles.Add(s); return first; }, false, (q, _) => q == 2 ? better : first, 4, 3, default);
+        Assert.Equal(180, angle);
+        Assert.Same(better, page);
+        Assert.Empty(angles);
     }
 }

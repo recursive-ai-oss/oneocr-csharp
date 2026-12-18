@@ -42,7 +42,11 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     public IPageDetector? Finder => _finder;
 
     /// <summary>The same refiner and finder behind another page detector.</summary>
-    public DisplayRefiningDetector WithInner(IPageDetector inner) => new(inner, _refiner, _options, _probe, _finder);
+    public DisplayRefiningDetector WithInner(IPageDetector inner) => new(inner, _refiner, _options, _probe, _finder) { _memo = new() };
+
+    // What this detector found on the pages it has seen (set by WithInner: one call's readings). The display reading of a photo looks at the same pages twice when its first look is
+    // read before the angle search and again inside it; the detector is deterministic, so the second look takes the first one's detections.
+    private Dictionary<(int Width, int Height, ulong A, ulong B), PageDetection>? _memo;
 
     /// <summary>The same detectors with another window finder (null removes it).</summary>
     public DisplayRefiningDetector WithFinder(IPageDetector? finder) => new(_inner, _refiner, _options, _probe, finder);
@@ -274,7 +278,36 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     public PageDetection Detect(
         ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
     {
+        if (_memo is not { } memo)
+        {
+            return DetectUncached(page, width, height, pixels, resizers, degree, cancellationToken);
+        }
+
+        (ulong a, ulong b) = CachingPageDetector.Hash(PixelSpans.AsBytes(page));
+        var key = (width, height, a, b);
+        lock (memo)
+        {
+            if (memo.TryGetValue(key, out PageDetection? known))
+            {
+                return CachingPageDetector.Copy(known);
+            }
+        }
+
+        PageDetection found = DetectUncached(page, width, height, pixels, resizers, degree, cancellationToken);
+        lock (memo)
+        {
+            memo[key] = CachingPageDetector.Copy(found);
+        }
+
+        return found;
+    }
+
+    private PageDetection DetectUncached(
+        ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    {
+        long clock = StageClock.Start();
         PageDetection main = _inner.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
+        StageClock.Stop("det main", clock);
         int wide = main.Lines.Count(l => l.Right - l.Left >= WideAspect * (l.Bottom - l.Top));
         int tall = main.Lines.Count(l => l.Bottom - l.Top >= WideAspect * (l.Right - l.Left));
         bool strict = main.Lines.Count <= GridMaxLines && wide <= GridMaxWide && tall <= GridMaxWide;
@@ -308,7 +341,9 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         else if (finder)
         {
             // One read of the whole picture proposes the display windows; the refiner then reads each of them, so the ten tile readings of the scan are not needed.
+            long finderClock = StageClock.Start();
             PageDetection whole = _finder!.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
+            StageClock.Stop("det finder", finderClock);
             found0 = [.. whole.Regions.Where(static r => r.Name == "display")];
             grid = FinderFallbackScan && found0.Count == 0;
         }
@@ -329,17 +364,73 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         List<DetectedLine> lines = [.. main.Lines];
         List<DetectedRegion> regions = [.. main.Regions];
         var windowLines = new List<DetectedLine>();
+        // Every crop the windows need (the window itself, and four tiles of it when it is large) is read first, side by side on the threads there are: the reads do not depend on each
+        // other, and the results are used below in the order the windows come in, so the output is the one a one-by-one read gives.
+        var crops = new List<(int X0, int Y0, int X1, int Y1)>();
+        var plan = new List<(int Main, List<TileRect>? Tiles, int FirstTile, (int X0, int Y0, int X1, int Y1) Box)>();
         foreach (WindowBox w in windows)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            Trace?.Invoke($"window {w.Left:F0},{w.Top:F0},{w.Right:F0},{w.Bottom:F0} derived={w.Derived}");
             double mx = (w.Right - w.Left) * CropMargin, my = (w.Bottom - w.Top) * CropMargin;
             int cx0 = Math.Max(0, (int)Math.Floor(w.Left - mx)), cy0 = Math.Max(0, (int)Math.Floor(w.Top - my));
             int cx1 = Math.Min(width, (int)Math.Ceiling(w.Right + mx)), cy1 = Math.Min(height, (int)Math.Ceiling(w.Bottom + my));
-            (List<DetectedLine> found, _) = ReadCrop(page, width, height, cx0, cy0, cx1, cy1, pixels, resizers, degree, cancellationToken);
-            List<DetectedLine> candidates = _options.TileMinSide > 0 && Math.Max(cx1 - cx0, cy1 - cy0) >= _options.TileMinSide
-                ? TileCandidates(page, width, height, cx0, cy0, cx1, cy1, found, pixels, resizers, degree, cancellationToken)
-                : [];
+            int mainIndex = crops.Count;
+            crops.Add((cx0, cy0, cx1, cy1));
+            List<TileRect>? tiles = null;
+            int firstTile = 0;
+            if (_options.TileMinSide > 0 && Math.Max(cx1 - cx0, cy1 - cy0) >= _options.TileMinSide)
+            {
+                tiles = TileRects(cx0, cy0, cx1, cy1);
+                if (TileSkipLines <= 0)
+                {
+                    firstTile = crops.Count;
+                    foreach (TileRect t in tiles)
+                    {
+                        crops.Add(((int)t.Left, (int)t.Top, (int)t.Right, (int)t.Bottom));
+                    }
+                }
+            }
+
+            plan.Add((mainIndex, tiles, firstTile, (cx0, cy0, cx1, cy1)));
+        }
+
+        var reads = ReadBatch(page, width, height, crops, pixels, resizers, degree, cancellationToken);
+        // With TileSkipLines set, the tiles of a window are read only when the read of the whole window found fewer lines than that: a window read that already holds the readout needs no second look.
+        List<DetectedLine>[]?[] lateTiles = new List<DetectedLine>[windows.Count][];
+        if (TileSkipLines > 0)
+        {
+            var late = new List<(int X0, int Y0, int X1, int Y1)>();
+            var owners = new List<(int Window, int Count)>();
+            for (int wi = 0; wi < windows.Count; wi++)
+            {
+                if (plan[wi].Tiles is { } tr && reads[plan[wi].Main].Count < TileSkipLines)
+                {
+                    owners.Add((wi, tr.Count));
+                    foreach (TileRect t in tr)
+                    {
+                        late.Add(((int)t.Left, (int)t.Top, (int)t.Right, (int)t.Bottom));
+                    }
+                }
+            }
+
+            var lateReads = ReadBatch(page, width, height, late, pixels, resizers, degree, cancellationToken);
+            int at = 0;
+            foreach ((int window, int count) in owners)
+            {
+                lateTiles[window] = lateReads[at..(at + count)];
+                at += count;
+            }
+        }
+
+        for (int wi = 0; wi < windows.Count; wi++)
+        {
+            WindowBox w = windows[wi];
+            cancellationToken.ThrowIfCancellationRequested();
+            Trace?.Invoke($"window {w.Left:F0},{w.Top:F0},{w.Right:F0},{w.Bottom:F0} derived={w.Derived}");
+            List<DetectedLine> found = reads[plan[wi].Main];
+            List<DetectedLine> candidates =
+                plan[wi].Tiles is not { } tileRects ? []
+                : TileSkipLines <= 0 ? TileCandidates(tileRects, reads, plan[wi].FirstTile, found)
+                : lateTiles[wi] is { } tileReads ? TileCandidates(tileRects, tileReads, 0, found) : [];
             if (found.Count > 0)
             {
                 Merge(lines, found, w);
@@ -378,33 +469,92 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         };
     }
 
+    /// <summary>Default 0: the four tiles of a large window are always read. Above 0: they are read only when the read of the whole window found fewer lines than this.</summary>
+    internal static int TileSkipLines;
+
+    /// <summary>The most window and tile crops read at the same time: each read holds a detector's activations, so this bounds the peak memory of a display photo at many threads (the remaining threads go to each read).</summary>
+    internal static int CropReadsAtOnce = 2;
+
+    // Reads every crop, side by side on the threads there are (the reads do not depend on each other); a crop that never ran still owes its array to the pool.
+    private List<DetectedLine>[] ReadBatch(
+        ReadOnlySpan<Gray8> page, int width, int height, List<(int X0, int Y0, int X1, int Y1)> rects, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    {
+        // The crops are copied a group at a time, as many as are read together, so a photo never holds a copy of every crop at once.
+        var reads = new List<DetectedLine>[rects.Count];
+        int outer = Math.Min(Math.Min(rects.Count, Math.Max(1, degree)), Math.Max(1, CropReadsAtOnce));
+        for (int start = 0; start < rects.Count; start += Math.Max(1, outer))
+        {
+            int count = Math.Min(outer, rects.Count - start);
+            var group = new CropPixels?[count];
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    (int x0, int y0, int x1, int y1) = rects[start + i];
+                    group[i] = CopyCrop(page, width, height, x0, y0, x1, y1, pixels);
+                }
+
+                int inner = Math.Max(1, degree / count);
+                int first = start;
+                ParallelRun.For(
+                    count, count,
+                    i => reads[first + i] = group[i] is { } c ? ReadCopied(c, pixels, resizers, inner, cancellationToken).Lines : [],
+                    cancellationToken);
+            }
+            finally
+            {
+                // A read that never ran (cancelled, or another read failed) still owes its array to the pool.
+                foreach (CropPixels? c in group)
+                {
+                    if (c is { Returned: false })
+                    {
+                        pixels.Return(c.Pixels);
+                        c.Returned = true;
+                    }
+                }
+            }
+        }
+
+        return reads;
+    }
+
     // The lines that only a four-tile read of the window crop [x0, x1) x [y0, y1) finds: tiles of TileSize of the side start at 0 and at TileOffset on each axis; a line that
     // ends on a cut a tile made is partial and dropped; of the rest, the single read's lines win, then the larger of two lines that are the same readout.
-    private List<DetectedLine> TileCandidates(
-        ReadOnlySpan<Gray8> page, int width, int height, int x0, int y0, int x1, int y1, List<DetectedLine> single, BufferPool<Gray8> pixels, ResizerPool resizers, int degree,
-        CancellationToken cancellationToken)
+    private readonly record struct TileRect(double Left, double Top, double Right, double Bottom, bool OffsetX, bool OffsetY);
+
+    private static List<TileRect> TileRects(int x0, int y0, int x1, int y1)
     {
         double w = x1 - x0, h = y1 - y0, tw = TileSize * w, th = TileSize * h;
-        var extra = new List<DetectedLine>();
+        var rects = new List<TileRect>(4);
         foreach (double ox in new[] { 0.0, TileOffset })
         {
             foreach (double oy in new[] { 0.0, TileOffset })
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                double tl = x0 + Math.Round(ox * w), tt = y0 + Math.Round(oy * h), tr = tl + Math.Round(tw), tb = tt + Math.Round(th);
-                (List<DetectedLine> read, _) = ReadCrop(page, width, height, (int)tl, (int)tt, (int)tr, (int)tb, pixels, resizers, degree, cancellationToken);
-                foreach (DetectedLine l in read)
-                {
-                    bool cut = (ox > 0 && l.Left < tl + TileCutReach) || (ox == 0 && l.Right > tr - TileCutReach)
-                        || (oy > 0 && l.Top < tt + TileCutReach) || (oy == 0 && l.Bottom > tb - TileCutReach);
-                    bool same = !cut && single.Any(s => Same(s, l));
-                    if (!cut && !same)
-                    {
-                        extra.Add(l with { TileCandidate = true });
-                    }
+                double tl = x0 + Math.Round(ox * w), tt = y0 + Math.Round(oy * h);
+                rects.Add(new TileRect(tl, tt, tl + Math.Round(tw), tt + Math.Round(th), ox > 0, oy > 0));
+            }
+        }
 
-                    Trace?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"tileread\t{l.Left:F0}\t{l.Top:F0}\t{l.Right:F0}\t{l.Bottom:F0}\t{l.Score:F3}\t{(cut ? "cut" : same ? "single" : "new")}"));
+        return rects;
+    }
+
+    private static List<DetectedLine> TileCandidates(List<TileRect> rects, List<DetectedLine>[] reads, int first, List<DetectedLine> single)
+    {
+        var extra = new List<DetectedLine>();
+        for (int k = 0; k < rects.Count; k++)
+        {
+            TileRect t = rects[k];
+            foreach (DetectedLine l in reads[first + k])
+            {
+                bool cut = (t.OffsetX && l.Left < t.Left + TileCutReach) || (!t.OffsetX && l.Right > t.Right - TileCutReach)
+                    || (t.OffsetY && l.Top < t.Top + TileCutReach) || (!t.OffsetY && l.Bottom > t.Bottom - TileCutReach);
+                bool same = !cut && single.Any(s => Same(s, l));
+                if (!cut && !same)
+                {
+                    extra.Add(l with { TileCandidate = true });
                 }
+
+                Trace?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"tileread\t{l.Left:F0}\t{l.Top:F0}\t{l.Right:F0}\t{l.Bottom:F0}\t{l.Score:F3}\t{(cut ? "cut" : same ? "single" : "new")}"));
             }
         }
 
@@ -566,6 +716,19 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     private (List<DetectedLine> Lines, List<DetectedRegion> Regions) ReadCrop(
         ReadOnlySpan<Gray8> page, int width, int height, int x0, int y0, int x1, int y1, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
     {
+        CropPixels? crop = CopyCrop(page, width, height, x0, y0, x1, y1, pixels);
+        return crop is null ? ([], []) : ReadCopied(crop, pixels, resizers, degree, cancellationToken);
+    }
+
+    // A crop of the page copied into a pooled array (clipped to the page); null when it is too small to read.
+    private sealed record CropPixels(Gray8[] Pixels, int Width, int Height, int X0, int Y0)
+    {
+        /// <summary>Set once the array is back in the pool.</summary>
+        public bool Returned { get; set; }
+    }
+
+    private static CropPixels? CopyCrop(ReadOnlySpan<Gray8> page, int width, int height, int x0, int y0, int x1, int y1, BufferPool<Gray8> pixels)
+    {
         x0 = Math.Max(0, x0);
         y0 = Math.Max(0, y0);
         x1 = Math.Min(width, x1);
@@ -573,18 +736,29 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         int cw = x1 - x0, ch = y1 - y0;
         if (cw < 16 || ch < 16)
         {
-            return ([], []);
+            return null;
         }
 
         Gray8[] crop = pixels.Rent((long)cw * ch);
+        for (int y = 0; y < ch; y++)
+        {
+            page.Slice((y0 + y) * width + x0, cw).CopyTo(crop.AsSpan(y * cw, cw));
+        }
+
+        return new CropPixels(crop, cw, ch, x0, y0);
+    }
+
+    // The refiner's lines and display regions for a copied crop, in page pixels; returns the crop's array to the pool.
+    private (List<DetectedLine> Lines, List<DetectedRegion> Regions) ReadCopied(
+        CropPixels cropPixels, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    {
+        Gray8[] crop = cropPixels.Pixels;
+        int cw = cropPixels.Width, ch = cropPixels.Height, x0 = cropPixels.X0, y0 = cropPixels.Y0;
         try
         {
-            for (int y = 0; y < ch; y++)
-            {
-                page.Slice((y0 + y) * width + x0, cw).CopyTo(crop.AsSpan(y * cw, cw));
-            }
-
+            long refineClock = StageClock.Start();
             PageDetection d = _refiner.Detect(crop.AsSpan(0, cw * ch), cw, ch, pixels, resizers, degree, cancellationToken);
+            StageClock.Stop("det refiner crops", refineClock);
             var shown = new List<DetectedRegion>();
             foreach (DetectedRegion r in d.Regions)
             {
@@ -619,6 +793,7 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         finally
         {
             pixels.Return(crop);
+            cropPixels.Returned = true;
         }
     }
 

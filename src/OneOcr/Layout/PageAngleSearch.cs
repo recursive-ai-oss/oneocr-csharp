@@ -106,6 +106,35 @@ internal static class PageAngleSearch
         return sum;
     }
 
+    /// <summary>
+    /// The readouts of a page as <see cref="DisplayScore(OcrPage)"/> counts them: their score, and the lowest calibrated confidence among them (1 when there are none).
+    /// </summary>
+    internal static (double Score, float MinConfidence) DisplayReadouts(OcrPage page)
+    {
+        double sum = 0;
+        float min = 1;
+        foreach (OcrWord w in page.Words)
+        {
+            if (w.FromTile || !IsReadoutWord(w.Text) || (DisplayRaw > 0 ? w.RawConfidence < DisplayRaw : w.Confidence < QuarterWord))
+            {
+                continue;
+            }
+
+            double cx = (w.Box.Left + w.Box.Right) / 2, cy = (w.Box.Top + w.Box.Bottom) / 2;
+            foreach (OcrRegion r in page.Regions)
+            {
+                if (r.Role == OcrRegionRole.Display && cx >= r.Box.Left && cx <= r.Box.Right && cy >= r.Box.Top && cy <= r.Box.Bottom)
+                {
+                    sum += (double)w.Confidence * w.Text.Length;
+                    min = Math.Min(min, w.Confidence);
+                    break;
+                }
+            }
+        }
+
+        return (sum, min);
+    }
+
     private static bool IsMixedReadout(string text)
     {
         bool digit = false, letter = false;
@@ -227,8 +256,36 @@ internal static class PageAngleSearch
     /// returns the page in the input frame, or null when that angle cannot be read (its canvas would exceed the pixel limit).
     /// </summary>
     /// <returns>The winning page and its angle in degrees (null for the first reading when it stays).</returns>
-    public static (OcrPage Page, int? AngleDegrees) Search(OcrPage first, Func<int, OcrPage?> readAt, CancellationToken cancellationToken, bool light = false, Func<int, OcrPage?>? readQuarter = null)
+    public static (OcrPage Page, int? AngleDegrees) Search(OcrPage first, Func<int, OcrPage?> readAt, CancellationToken cancellationToken, bool light = false, Func<int, OcrPage?>? readQuarter = null) =>
+        Search(first, (angle, _) => readAt(angle), light, readQuarter is null ? null : (quarter, _) => readQuarter(quarter), 1, 1, cancellationToken);
+
+    /// <summary>
+    /// The search with readings that may run side by side. Every reading of a phase (the three quarter turns, the coarse angles, the two fine ones) is wanted whatever the others
+    /// score, so with <paramref name="outerReads"/> above 1 the readings of a phase are made together, each with its share of the <paramref name="degree"/> threads, and the winner is then
+    /// chosen over them in the same order as one by one: the result is the same as a serial search. Readings are never made for a phase that the earlier one ended.
+    /// </summary>
+    public static (OcrPage Page, int? AngleDegrees) Search(
+        OcrPage first, Func<int, int, OcrPage?> readAt, bool light, Func<int, int, OcrPage?>? readQuarter, int degree, int outerReads, CancellationToken cancellationToken)
     {
+        // Reads one phase: lazily and in order when serial, else all at once.
+        Func<int, OcrPage?> Phase(int[] arguments, Func<int, int, OcrPage?> read)
+        {
+            int outer = Math.Min(Math.Min(arguments.Length, Math.Max(1, degree)), outerReads);
+            if (outer <= 1 || StageTrace.On)
+            {
+                return i =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return read(arguments[i], Math.Max(1, degree));
+                };
+            }
+
+            var pages = new OcrPage?[arguments.Length];
+            int inner = Math.Max(1, degree / outer);
+            ParallelRun.For(arguments.Length, outer, i => pages[i] = read(arguments[i], inner), cancellationToken);
+            return i => pages[i];
+        }
+
         int maxStep = light ? CoarseStep : MaxStep;
         // On a page with a device display that already reads as one, a turned reading must also keep at least as many readout words (see DisplayGuard).
         double firstDisplay = DisplayGuard && readQuarter is not null ? DisplayScore(first) : 0;
@@ -242,10 +299,11 @@ internal static class PageAngleSearch
             // A page with a device display on it may simply lie on its side: the three other quarter turns are read first, and a winner ends the search.
             int quarter = 0;
             double quarterThreshold = QuarterScore(first) * Margin;
+            Func<int, OcrPage?> quarters = Phase([1, 2, 3], readQuarter);
             for (int q = 1; q <= 3; q++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                OcrPage? page = readQuarter(q);
+                OcrPage? page = quarters(q - 1);
                 Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"quarter {q} {(page is null ? -1 : QuarterScore(page)):0.##}"));
                 if (page is not null && QuarterScore(page) > quarterThreshold && (!guard || DisplayScore(page) > firstDisplay))
                 {
@@ -262,12 +320,21 @@ internal static class PageAngleSearch
         }
 
         // Ties go to the smaller angle and, between the two signs, to the positive one: candidates are tried in that order and replace the best only when strictly better.
+        var coarse = new List<int>();
+        for (int step = CoarseStep; step <= maxStep; step += CoarseStep)
+        {
+            coarse.Add(Slopes[step - 1]);
+            coarse.Add(-Slopes[step - 1]);
+        }
+
+        Func<int, OcrPage?> coarseReads = Phase([.. coarse], readAt);
+        int coarseIndex = 0;
         for (int step = CoarseStep; step <= maxStep; step += CoarseStep)
         {
             for (int sign = 1; sign >= -1; sign -= 2)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                OcrPage? page = readAt(sign * Slopes[step - 1]);
+                OcrPage? page = coarseReads(coarseIndex++);
                 Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"{sign * step * 5} {(page is null ? -1 : Score(page)):0.##}"));
                 if (page is not null && Score(page) > threshold && (!guard || DisplayScore(page) > firstDisplay))
                 {
@@ -282,6 +349,18 @@ internal static class PageAngleSearch
         {
             // One finer step either side of the coarse winner.
             int center = bestStep;
+            var fine = new List<int>();
+            foreach (int next in new[] { center + 1, center - 1 })
+            {
+                int fineMag = Math.Abs(next);
+                if (!(fineMag < 1 || fineMag > maxStep + 1 || fineMag > Slopes.Length || (next < 0) != (center < 0)))
+                {
+                    fine.Add(Math.Sign(next) * Slopes[fineMag - 1]);
+                }
+            }
+
+            Func<int, OcrPage?> fineReads = Phase([.. fine], readAt);
+            int fineIndex = 0;
             foreach (int next in new[] { center + 1, center - 1 })
             {
                 int mag = Math.Abs(next);
@@ -291,7 +370,7 @@ internal static class PageAngleSearch
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                OcrPage? page = readAt(Math.Sign(next) * Slopes[mag - 1]);
+                OcrPage? page = fineReads(fineIndex++);
                 Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"{next * 5} {(page is null ? -1 : Score(page)):0.##}"));
                 if (page is not null && Score(page) > threshold && (!guard || DisplayScore(page) > firstDisplay))
                 {
