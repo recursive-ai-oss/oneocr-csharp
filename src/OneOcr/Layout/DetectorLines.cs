@@ -692,8 +692,8 @@ internal static class DetectorLines
     /// <summary>The most the ink may be followed past the detected box's end, in band heights.</summary>
     internal static double EndReach = 1.0;
 
-    /// <summary>The same limit for a line inside a display region: a readout is bounded by its own panel, and following ink farther reaches the neighbouring legends, bars and frame.</summary>
-    internal static double DisplayEndReach = 1.0;
+    /// <summary>The same limit for a line inside a display region: a readout is bounded by its own panel, and following ink farther (picked leave-one-source-out over the real display photos: 0.8 reads more readouts than 1.0 and no source loses more than a line) reaches the neighbouring legends, bars and frame.</summary>
+    internal static double DisplayEndReach = 0.8;
 
     // The detector's box can end inside the last letter or just before it (its edge is a few pixels uncertain), so the line's ink band
     // is followed outwards from each end through ink that continues with only letter-sized gaps, never into the box of a neighbouring
