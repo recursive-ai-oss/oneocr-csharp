@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.4]
+## [1.6.4] - 2026-12-18
 
 A patch for scanned forms and other documents that read worse on 1.6.0 to 1.6.3 than on 1.5.1. The API is unchanged.
 
