@@ -168,6 +168,17 @@ public class AngleSearchTests
     }
 
     [Fact]
+    public void TheReadoutsOfAPageReportTheirScoreAndTheirLowestConfidence()
+    {
+        (double score, float lowest) = PageAngleSearch.DisplayReadouts(WordPage("12.5", 0.95f, display: true));
+        Assert.Equal(PageAngleSearch.DisplayScore(WordPage("12.5", 0.95f, display: true)), score, 6);
+        Assert.Equal(0.95f, lowest);
+        (double none, float noneLowest) = PageAngleSearch.DisplayReadouts(WordPage("12.5", 0.95f, display: false));
+        Assert.Equal(0.0, none, 6);
+        Assert.Equal(1f, noneLowest);
+    }
+
+    [Fact]
     public void ATurnedReadingWithoutTheReadoutsDoesNotReplaceAPageWhoseDisplayReads()
     {
         OcrPage first = WordPage("12.5", 1f, display: true);
