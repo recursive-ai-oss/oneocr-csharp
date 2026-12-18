@@ -35,7 +35,7 @@ internal static partial class PageReader
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, BufferPool<byte> masks, ResizerPool resizers, IPageDetector? detector,
         Gray8[] gray, int width, int height, int pageIndex, double? dpi, int degree, bool includeChars, PageDetection? first, bool turn,
         FoundStrips? found, CancellationToken cancellationToken, (int Level, bool InkIsBright)? known = null, JunkParameters? junk = null, bool respace = true, bool digits = true, bool separators = true,
-        ScriptRouting? routing = null)
+        ScriptRouting? routing = null, double speckShare = -1)
     {
         if (detector is null)
         {
@@ -84,7 +84,7 @@ internal static partial class PageReader
             StageClock.Stop("8b split strips", clock);
             return ReadStrips(
                 recognizer, limits, pixelPool, resizers, located.Gray, located.Width, located.Height, cut, located.Threshold, located.InkIsBright,
-                located.Regions, located.Notes, ruled, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, cancellationToken, routing);
+                located.Regions, located.Notes, ruled, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, cancellationToken, routing, speckShare);
         }
         finally
         {
@@ -291,7 +291,7 @@ internal static partial class PageReader
     private static OcrPage ReadStrips(
         LineRecognizer recognizer, OcrLimits limits, BufferPool<Gray8> pixelPool, ResizerPool resizers, Gray8[] gray, int width, int height,
         List<StripLine> strips, int threshold, bool inkIsBright, List<DetectedRegion> regions, List<OcrDiagnostic> notes, List<RuleGrid> grids, int pageIndex, double? dpi, int degree,
-        bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken, ScriptRouting? routing = null)
+        bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, CancellationToken cancellationToken, ScriptRouting? routing = null, double speckShare = -1)
     {
         int count = checked(width * height);
         var diagnostics = new List<OcrDiagnostic>(notes);
@@ -932,7 +932,7 @@ internal static partial class PageReader
                 TableStructure.Apply(ReadingOrder.Arrange(ordered, cancellationToken), grids), regions, null,
                 () => TableRules.HorizontalRules(PixelSpans.AsBytes(gray.AsSpan(0, count)), width, height, threshold, inkIsBright),
                 wrapped: ordered.Exists(static s => s.NonLatin));
-        OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics, DisplayFallback.IsFieldCrop(width, height, dpi));
+        OcrPage assembled = Assemble(plan, ordered, regions, pageIndex, width, height, units, diagnostics, DisplayFallback.IsFieldCrop(width, height, dpi), speckShare);
         StageClock.Stop("8f order+tables+assemble", t);
         return assembled;
     }
@@ -1045,14 +1045,16 @@ internal static partial class PageReader
 
     internal static OcrPage Assemble(
         List<OrderBlock> plan, List<OrderStrip> strips, List<DetectedRegion> detected, int pageIndex, int width, int height, double units,
-        List<OcrDiagnostic> diagnostics, bool fieldCrop = false)
+        List<OcrDiagnostic> diagnostics, bool fieldCrop = false, double speckShare = 0)
     {
         var blocks = new List<OcrBlock>(plan.Count);
         var tables = new List<OcrTable>();
         int wordIndex = 0;
         // A page that is mostly stray marks (a photo of a display read as grain) is cleaned up, but never a crop of a line or a field of a page: such a crop keeps its marks as the page reader of
-        // earlier releases kept them.
-        bool speckPage = !fieldCrop && DisplayFallback.IsSpeckPage(plan, strips);
+        // earlier releases kept them. speckShare says when: negative never; 0 when the page holds enough stray marks (see DisplayFallback.SpeckPageMin), as in a reading made with the display stages;
+        // above 0 only when they are also at least that share of the page's lines. The share keeps a scanned form with a hundred lines, a dozen tick boxes and some dust as it is read without the display
+        // stages: its marks and its printed labels stay.
+        bool speckPage = !fieldCrop && speckShare >= 0 && DisplayFallback.IsSpeckPage(plan, strips, speckShare);
         foreach (OrderBlock block in plan)
         {
             if (block.Cells is not null)
