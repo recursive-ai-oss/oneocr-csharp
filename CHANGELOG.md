@@ -25,7 +25,7 @@ Quality numbers are on the 111 real display photos, read by models that never sa
 
 Time, on a 16-core desktop processor with nothing else running, the published tool compiled ahead of time: 20 display photos 2.09 s each on one core (1.6.4) and 1.66 s now; 0.85 s and 0.66 s with four threads. The reporter's eight pictures 3.89 s and 2.88 s on one core, 1.77 s and 1.25 s with four threads. Restricted to AVX2 instructions, a stand-in for an older desktop: 3.05 s and 2.38 s for the 20 display photos on one core. Pages of text, measured on 30 to 100 pages of each of six kinds of document, take the same time (within 3 %) and read byte for byte the same. Peak memory with four threads on the reporter's pictures is 291 MB.
 
-## [1.6.4]
+## [1.6.4] - 2026-12-18
 
 A patch for scanned forms and other documents that read worse on 1.6.0 to 1.6.3 than on 1.5.1. The API is unchanged.
 
