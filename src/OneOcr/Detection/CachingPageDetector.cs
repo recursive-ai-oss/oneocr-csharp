@@ -46,13 +46,13 @@ internal sealed class CachingPageDetector : IPageDetector
         return found;
     }
 
-    private static PageDetection Copy(PageDetection d) => new()
+    internal static PageDetection Copy(PageDetection d) => new()
     {
         Lines = [.. d.Lines], Regions = [.. d.Regions], Quarter = d.Quarter, OrientationConfidence = d.OrientationConfidence, Sigma = d.Sigma, Junk = d.Junk, RuleApplied = d.RuleApplied,
     };
 
     // Two multiplicative hashes of the bytes, eight at a time, with different odd multipliers and rotations.
-    private static (ulong A, ulong B) Hash(ReadOnlySpan<byte> bytes)
+    internal static (ulong A, ulong B) Hash(ReadOnlySpan<byte> bytes)
     {
         ulong a = 0x9E3779B97F4A7C15UL ^ (ulong)bytes.Length, b = 0xC2B2AE3D27D4EB4FUL + (ulong)bytes.Length;
         int i = 0;

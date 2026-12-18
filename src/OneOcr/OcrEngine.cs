@@ -38,6 +38,29 @@ public sealed partial class OcrEngine
     // The clean-up of stray marks: made by an engine with the display stages, or by the ordinary reading of BuildPage while it asks whether the clean-up acted (see SpeckTally).
     private SpeckTally? _specks;
 
+    // A first look at the display stages, made by the ordinary reading of a few-word picture just before its angle search (see EarlyDisplayMode).
+    private EarlyDisplay? _early;
+
+    private sealed class EarlyDisplay(Func<OcrPage, bool> decide)
+    {
+        public bool Decide(OcrPage first) => decide(first);
+
+        public OcrPage? Taken { get; set; }
+    }
+
+    /// <summary>
+    /// 0: off. 1: a picture whose first ordinary reading is weak and holds few words (at most <see cref="EarlyMaxWords"/>) is first read with the display stages at its prepared angle only;
+    /// when that reading is a display subject holding a readout of at least <see cref="EarlyMinScore"/>, it is the page and neither reading goes on to its angle search.
+    /// Any other picture is read as it is without this.
+    /// </summary>
+    internal static int EarlyDisplayMode = 1;
+
+    /// <summary>See <see cref="EarlyDisplayMode"/>: the most words the first ordinary reading may hold.</summary>
+    internal static int EarlyMaxWords = 12;
+
+    /// <summary>See <see cref="EarlyDisplayMode"/>: the least score of the confidently read readouts (PageAngleSearch.DisplayScore) that settles the reading.</summary>
+    internal static double EarlyMinScore = 0.001;
+
     private SpeckTally? Specks => _specks ?? (_detector is DisplayRefiningDetector ? SpeckTally.Always : null);
 
     private OcrEngine(
@@ -960,9 +983,43 @@ public sealed partial class OcrEngine
                 long passClock = StageClock.Start();
                 StageClock.Prefix = "ord/";
                 var plain = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, seen, _confirmTurns, _options, _extras, _identifier) { _specks = tally };
+                DisplayRefiningDetector displayDetector = refining.WithInner(seen);
+                EarlyDisplay? early = null;
+                if (EarlyDisplayMode > 0 && searchAngle && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
+                {
+                    early = new EarlyDisplay(first =>
+                    {
+                        if (first.Words.Count > EarlyMaxWords || DisplayFallback.ReadsAsDocument(first))
+                        {
+                            return false;
+                        }
+
+                        long earlyClock = StageClock.Start();
+                        string prefix = StageClock.Prefix;
+                        StageClock.Prefix = "dsp/";
+                        OcrPage look = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
+                            .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, false, languages, cancellationToken);
+                        StageClock.Prefix = prefix;
+                        StageClock.Stop("early display look", earlyClock);
+                        if (!DisplayFallback.IsSubject(look) || PageAngleSearch.DisplayScore(look) < EarlyMinScore)
+                        {
+                            return false;
+                        }
+
+                        early!.Taken = look;
+                        return true;
+                    });
+                    plain._early = early;
+                }
+
                 OcrPage ordinary = plain.BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                 StageClock.Prefix = string.Empty;
                 StageClock.Stop("pass ordinary", passClock);
+                if (early?.Taken is { } settled)
+                {
+                    return settled;
+                }
+
                 if (!DisplayFallback.ReadsAsDocument(ordinary) && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
                 {
                     // The display stages may only add to a picture whose subject is a display: unless they read a confident readout in a window that takes a large share of the
@@ -970,7 +1027,7 @@ public sealed partial class OcrEngine
                     // counts above, and a clock on a wall is not the subject of its photo; the stages would add specks and phantom readouts to both.
                     passClock = StageClock.Start();
                     StageClock.Prefix = "dsp/";
-                    OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, refining.WithInner(seen), _confirmTurns, _options, _extras, _identifier)
+                    OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                     StageClock.Prefix = string.Empty;
                     StageClock.Stop("pass display", passClock);
@@ -986,6 +1043,7 @@ public sealed partial class OcrEngine
                 }
 
                 plain._specks = null;
+                plain._early = null;
                 return plain.BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
             }
 
@@ -1173,6 +1231,11 @@ public sealed partial class OcrEngine
 
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
+                if (_early is { } early && early.Decide(finished))
+                {
+                    return finished;
+                }
+
                 long searchClock = StageClock.Start();
                 finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), orient, routing, cancellationToken);
                 StageClock.Stop("a angle search", searchClock);
