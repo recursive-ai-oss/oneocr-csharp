@@ -52,6 +52,9 @@ public sealed partial class OcrEngine
         public bool Settled { get; set; }
 
         public OcrPage? Taken { get; set; }
+
+        /// <summary>The first ordinary reading of the picture when the look settled it: the printed legends of the display are taken from it (see DisplayFallback.AddLegends).</summary>
+        public OcrPage? First { get; set; }
     }
 
     /// <summary>
@@ -1032,7 +1035,8 @@ public sealed partial class OcrEngine
                 StageClock.Stop("pass ordinary", passClock);
                 if (early is { Settled: true })
                 {
-                    return ordinary;
+                    // The look is the page, as when the display stages read it second; the printed words beside its readouts come from the ordinary reading of the same prepared picture.
+                    return early.First is { } first ? DisplayFallback.AddLegends(first, ordinary) : ordinary;
                 }
 
                 if (!DisplayFallback.ReadsAsDocument(ordinary) && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
@@ -1254,6 +1258,7 @@ public sealed partial class OcrEngine
                 }))
                 {
                     early.Settled = true;
+                    early.First = ReportCurves(finished);
                     return early.Taken!;
                 }
 
