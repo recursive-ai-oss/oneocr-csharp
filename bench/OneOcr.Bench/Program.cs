@@ -215,6 +215,17 @@ internal static class Program
             {
                 OneOcr.Layout.DisplayFallback.LegendRaw = double.Parse(g[1], System.Globalization.CultureInfo.InvariantCulture);
             }
+
+            if (g.Length > 2)
+            {
+                OneOcr.Layout.DisplayFallback.LegendOverlap = double.Parse(g[2], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (o.TryGetValue("displaygap", out string? displayGap))
+        {
+            // --displaygap G: the blank stretch, in band heights, the end-following of a display line may cross.
+            DetectorLines.DisplayEndGap = double.Parse(displayGap, CultureInfo.InvariantCulture);
         }
 
         if (o.TryGetValue("displayreach", out string? displayReach))
@@ -726,6 +737,12 @@ internal static class Program
         {
             // --identifier FILE: a script-id-v0 model that decides which recognizer reads each line.
             engine = engine.WithScriptIdentifier(LineScriptIdentifier.Load(identifierFile));
+        }
+
+        if (o.TryGetValue("display-recognizer", out string? displayFile) && displayFile != "none")
+        {
+            // --display-recognizer FILE: reads the lines inside device-display regions with this recognizer instead of the bundled one.
+            engine = engine.WithDisplayRecognizer(displayFile);
         }
 
         if (Int(o, "noidentifier", 0) != 0)

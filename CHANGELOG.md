@@ -4,6 +4,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.6.5]
+
+Display reading, from the issue reporter's retest. Readings of documents and of every other picture are unchanged. The API is unchanged.
+
+### Fixed
+
+- **Upside-down digits no longer win the turn of the picture.** A display photographed upside down (the SpO2 meter) was read as letters, such as `5L` and `L6` for `75` and `97`, because letters that scored well beat the right way up. A word that mixes digits and letters now counts for nothing when the turns of a display photo are compared, so the digits decide.
+- **The last digit of a readout is no longer cut off as often.** A seven-segment `1` sits at the right edge of its cell, with a wide gap before it, and the box of a readout often ended in front of it (`1501` read as `150`, `15:01` as `15:0`, `00001` as `0000`). The box of a display line now follows the ink across a gap of up to 0.8 line heights (other lines: 0.25) and up to 0.8 line heights beyond the end of the box, never into a neighbouring line. The cost: a wide gap can now join a readout to a mark beside it. On the reporter's photos the date `12.12` of the humidity meter reads as `1212` and `05.16` of the USB meter as `05.1`.
+
+### Changed
+
+- **The printed words on a display are returned.** Units and labels on the glass (`VDD`, `Cur`, `mAh`, `Time`, `KETONE`, `mmol/L`, `GLU`) were thrown away with the rest of the page whenever a display was read. They are now returned as lines of their own, after the readouts: words of three letters or more, read with high confidence, that lie inside a display window and not over a readout. On the reporter's eight pictures 11 of the 23 printed words are returned, none of them on 1.6.4.
+
+### Measured
+
+Numbers are on the 111 real display photos, read by models that never saw them. The 60 photos in which the readouts cover at least 5 % of the picture: readouts read exactly right 65.5 % (1.6.4: 62.1 %), characters read wrong 22.8 % (23.2 %), readouts found 63.2 % (63.2 %). Over all 772 such photos of the whole set, readouts found 63.6 % (63.3 %). Of the 20 values on the reporter's photos, 13 are read (11 on 1.6.4). The stray lines per photo rise by the printed words that are now returned.
+
 ## [1.6.4]
 
 A patch for scanned forms and other documents that read worse on 1.6.0 to 1.6.3 than on 1.5.1. The API is unchanged.

@@ -695,13 +695,16 @@ internal static class DetectorLines
     /// <summary>The same limit for a line inside a display region: a readout is bounded by its own panel, and following ink farther (picked leave-one-source-out over the real display photos: 0.8 reads more readouts than 1.0 and no source loses more than a line) reaches the neighbouring legends, bars and frame.</summary>
     internal static double DisplayEndReach = 0.8;
 
+    /// <summary>The blank stretch, in band heights, that may separate a display line's last digit from the ink before it. A seven-segment <c>1</c> stands at the right of its cell, so the gap in front of it is far wider than a letter gap.</summary>
+    internal static double DisplayEndGap = 0.8;
+
     // The detector's box can end inside the last letter or just before it (its edge is a few pixels uncertain), so the line's ink band
     // is followed outwards from each end through ink that continues with only letter-sized gaps, never into the box of a neighbouring
     // line (the limits) and never farther than EndReach.
-    private static void ExtendEnds(ReadOnlySpan<byte> page, int width, int rowFrom, int rowTo, int threshold, bool inkIsBright, int leftLimit, int rightLimit, double endReach, ref int minX, ref int maxX)
+    private static void ExtendEnds(ReadOnlySpan<byte> page, int width, int rowFrom, int rowTo, int threshold, bool inkIsBright, int leftLimit, int rightLimit, double endReach, double endGap, ref int minX, ref int maxX)
     {
         int bandHeight = rowTo - rowFrom + 1;
-        int gap = Math.Max(1, (int)Math.Round(EndGap * bandHeight));
+        int gap = Math.Max(1, (int)Math.Round(endGap * bandHeight));
         int reach = (int)(endReach * bandHeight);
         int least = (int)Math.Ceiling(EndMin * bandHeight);
 
@@ -1161,7 +1164,7 @@ internal static class DetectorLines
 
                     if (EndGap > 0)
                     {
-                        ExtendEnds(page, width, y0 + start, y0 + end, threshold, inkIsBright, Math.Max(0, leftLimit), Math.Min(width, rightLimit), line.InDisplay ? DisplayEndReach : EndReach, ref minX, ref maxX);
+                        ExtendEnds(page, width, y0 + start, y0 + end, threshold, inkIsBright, Math.Max(0, leftLimit), Math.Min(width, rightLimit), line.InDisplay ? DisplayEndReach : EndReach, line.InDisplay ? DisplayEndGap : EndGap, ref minX, ref maxX);
                     }
 
                     result.Add(new LineBox(minX, y0 + start, maxX - minX + 1, end - start + 1));

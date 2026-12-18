@@ -128,6 +128,17 @@ internal static class MsRun
             {
                 OneOcr.Layout.DisplayFallback.LegendRaw = double.Parse(g[1], System.Globalization.CultureInfo.InvariantCulture);
             }
+
+            if (g.Length > 2)
+            {
+                OneOcr.Layout.DisplayFallback.LegendOverlap = double.Parse(g[2], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (o.TryGetValue("displaygap", out string? displayGap))
+        {
+            // --displaygap G: the blank stretch, in band heights, the end-following of a display line may cross.
+            OneOcr.Layout.DetectorLines.DisplayEndGap = double.Parse(displayGap, CultureInfo.InvariantCulture);
         }
 
         if (o.TryGetValue("displayreach", out string? displayReach))

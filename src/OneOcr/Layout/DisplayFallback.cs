@@ -383,8 +383,8 @@ internal static class DisplayFallback
     /// <summary>Default 0.7: a legend is at most this share of the height of the tallest readout line (a brand or a model name printed large is not a legend).</summary>
     internal static double LegendMaxHeight = 0.7;
 
-    /// <summary>Default 0.1: a legend is not added when this share of the smaller of it and a line of the display reading lies under the other.</summary>
-    internal static double LegendOverlap = 0.1;
+    /// <summary>Default 0.5: a legend is not added when this share of the smaller of it and a line of the display reading lies under the other.</summary>
+    internal static double LegendOverlap = 0.5;
 
     /// <summary>
     /// A device's printed legends (units, labels, mode names such as <c>mmol/L</c>, <c>Time</c> or <c>KETONE</c>) are text, not readouts: the display recognizer reads letters into grain and edges,
