@@ -472,6 +472,9 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     /// <summary>Default 0: the four tiles of a large window are always read. Above 0: they are read only when the read of the whole window found fewer lines than this.</summary>
     internal static int TileSkipLines;
 
+    /// <summary>The most window and tile crops read at the same time: each read holds a detector's activations, so this bounds the peak memory of a display photo at many threads (the remaining threads go to each read).</summary>
+    internal static int CropReadsAtOnce = 2;
+
     // Reads every crop, side by side on the threads there are (the reads do not depend on each other); a crop that never ran still owes its array to the pool.
     private List<DetectedLine>[] ReadBatch(List<CropPixels?> crops, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
     {
@@ -480,7 +483,7 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         {
             if (crops.Count > 0)
             {
-                int outer = Math.Min(crops.Count, Math.Max(1, degree)), inner = Math.Max(1, degree / outer);
+                int outer = Math.Min(Math.Min(crops.Count, Math.Max(1, degree)), Math.Max(1, CropReadsAtOnce)), inner = Math.Max(1, degree / outer);
                 ParallelRun.For(
                     crops.Count, outer,
                     i => reads[i] = crops[i] is { } c ? ReadCopied(c, pixels, resizers, inner, cancellationToken).Lines : [],

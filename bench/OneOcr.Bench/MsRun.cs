@@ -140,6 +140,11 @@ internal static class MsRun
             OneOcr.Detection.DisplayRefiningDetector.TileSkipLines = int.Parse(tileSkip, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("cropreads", out string? cropReads))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.CropReadsAtOnce = int.Parse(cropReads, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("sidebyside", out string? sideBySide))
         {
             OcrEngine.SideBySideReadings = int.Parse(sideBySide, CultureInfo.InvariantCulture);
