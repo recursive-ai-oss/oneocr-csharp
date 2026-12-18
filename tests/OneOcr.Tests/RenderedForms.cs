@@ -36,6 +36,13 @@ internal static class RenderedForms
         new(150, -0.8, 0.5, 200, false, true, 30, true, 0, true),
         new(200, 0.4, 0.2, 60, false, true, 0, false, 0, false, true),
         new(150, -0.6, 0.35, 150, true, true, 30, false, 0, false, true),
+        // Faint and sparse scans: a few labels, light print, tick boxes, a stamp and a signature.
+        new(150, 0.5, 0.75, 120, false, true, 0, false, 0, true),
+        new(150, -0.5, 0.82, 200, true, true, 30, false, 0, true),
+        new(200, 0.3, 0.85, 60, false, true),
+        new(150, 0.8, 0.7, 300, true, true, 60, true, 40, true),
+        new(200, 0, 0.6, 0, false, false, 0, false, 0, true),
+        new(150, -1.0, 0.78, 250, true, true, 40, false, 60, false, true),
     ];
 
     /// <summary>One page of a form packet as a gray picture; <paramref name="packetPage"/> 0.. gives the pages of one packet different content.</summary>

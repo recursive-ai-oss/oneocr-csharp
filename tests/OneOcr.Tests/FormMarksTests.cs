@@ -56,6 +56,27 @@ public class FormMarksTests
         }
     }
 
+    /// <summary>
+    /// A scanned form is never read as a device display, however faint, sparse or speckled: reading it with the display stages switched on gives the text, boxes and confidences of reading it
+    /// without them.
+    /// </summary>
+    [Fact]
+    public void FaintAndSparseFormsReadAsWithoutTheDisplayStages()
+    {
+        OcrEngine? engine = TemplateRenderedTests.Engine();
+        string? font = TemplateRenderedTests.FontFile();
+        Assert.SkipWhen(engine is null || font is null, "The bundled models or the test font are not available.");
+        var off = new OcrOptions { RefineDisplays = false };
+        for (int seed = 1; seed <= 3; seed++)
+        {
+            for (int l = 0; l < RenderedForms.Looks.Length; l++)
+            {
+                Image page = RenderedForms.Page(font!, seed, 0, RenderedForms.Looks[l]);
+                Assert.True(Describe(engine!.Ocr(page, off)) == Describe(engine.Ocr(page)), $"seed {seed} look {l} reads differently with the display stages");
+            }
+        }
+    }
+
     private static string Describe(OcrPage page) =>
         page.Orientation + "|" + page.Text + "|" + string.Join(';', page.Blocks.SelectMany(b => b.Lines).SelectMany(l => l.Words).Select(w => $"{w.Text}@{w.Box.Left},{w.Box.Top},{w.Box.Right},{w.Box.Bottom}:{w.Confidence:R}"));
 

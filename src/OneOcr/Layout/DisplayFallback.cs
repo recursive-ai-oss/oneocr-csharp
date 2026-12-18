@@ -242,24 +242,15 @@ internal static class DisplayFallback
     /// <summary>Whether a line of <paramref name="chars"/> characters with this length-weighted raw confidence sum is a stray one-character mark.</summary>
     internal static bool IsStrayMark(int chars, double rawSum) => chars == 1 && rawSum < JunkSingleBelow;
 
-    /// <summary>
-    /// Default 0.35. The share of a page's non-table lines that stray marks must reach for the clean-up of <see cref="SpeckPageMin"/> to apply to a reading made without the display
-    /// stages: grain of a photo is most of what such a reading finds (device photos that read as a document hold half to four fifths of their lines in stray marks), while a scanned form
-    /// with dust and tick boxes holds a tenth of its lines or fewer. Readings made with the display stages need no share.
-    /// </summary>
-    internal static double SpeckPageShare = 0.35;
-
-    /// <summary>
-    /// Whether the page's non-table lines hold at least <see cref="SpeckPageMin"/> stray one-character lines, and at least <paramref name="minShare"/> of the non-table lines are such lines.
-    /// </summary>
-    internal static bool IsSpeckPage(List<OrderBlock> plan, List<OrderStrip> strips, double minShare = 0)
+    /// <summary>Whether the page's non-table lines hold at least <see cref="SpeckPageMin"/> stray one-character lines.</summary>
+    internal static bool IsSpeckPage(List<OrderBlock> plan, List<OrderStrip> strips)
     {
         if (SpeckPageMin <= 0 || JunkSingleBelow < 0)
         {
             return false;
         }
 
-        int specks = 0, lines = 0;
+        int specks = 0;
         foreach (OrderBlock block in plan)
         {
             if (block.IsTable || block.Cells is not null)
@@ -269,7 +260,6 @@ internal static class DisplayFallback
 
             foreach (OrderLine ol in block.Lines)
             {
-                lines++;
                 int chars = 0;
                 double raw = 0;
                 foreach (OrderFragment frag in ol.Fragments)
@@ -282,14 +272,14 @@ internal static class DisplayFallback
                     }
                 }
 
-                if (IsStrayMark(chars, raw))
+                if (IsStrayMark(chars, raw) && ++specks >= SpeckPageMin)
                 {
-                    specks++;
+                    return true;
                 }
             }
         }
 
-        return specks >= SpeckPageMin && specks >= minShare * lines;
+        return false;
     }
 
     /// <summary>
