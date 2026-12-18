@@ -1006,8 +1006,6 @@ public sealed partial class OcrEngine
                         long earlyClock = StageClock.Start();
                         string prefix = StageClock.Prefix;
                         StageClock.Prefix = "dsp/";
-                        // The first reading's detector maps are garbage by now; collecting them before a second reading starts keeps the two from adding up in memory.
-                        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                         OcrPage? look = readLook();
                         StageClock.Prefix = prefix;
                         StageClock.Stop("early display look", earlyClock);
