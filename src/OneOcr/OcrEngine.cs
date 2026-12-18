@@ -41,9 +41,15 @@ public sealed partial class OcrEngine
     // A first look at the display stages, made by the ordinary reading of a few-word picture just before its angle search (see EarlyDisplayMode).
     private EarlyDisplay? _early;
 
-    private sealed class EarlyDisplay(Func<OcrPage, bool> decide)
+    // The detector the early look reads with: the display detector sharing this reading's memo.
+    private IPageDetector? _earlyDetector;
+
+    private sealed class EarlyDisplay(Func<OcrPage, Func<OcrPage?>, bool> decide)
     {
-        public bool Decide(OcrPage first) => decide(first);
+        /// <summary>Decides on the first reading; <c>look</c> reads the same prepared picture with the display stages.</summary>
+        public bool Decide(OcrPage first, Func<OcrPage?> look) => decide(first, look);
+
+        public bool Settled { get; set; }
 
         public OcrPage? Taken { get; set; }
     }
@@ -990,7 +996,7 @@ public sealed partial class OcrEngine
                 EarlyDisplay? early = null;
                 if (EarlyDisplayMode > 0 && searchAngle && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
                 {
-                    early = new EarlyDisplay(first =>
+                    early = new EarlyDisplay((first, readLook) =>
                     {
                         if (first.Words.Count > EarlyMaxWords || DisplayFallback.ReadsAsDocument(first))
                         {
@@ -1000,11 +1006,12 @@ public sealed partial class OcrEngine
                         long earlyClock = StageClock.Start();
                         string prefix = StageClock.Prefix;
                         StageClock.Prefix = "dsp/";
-                        OcrPage look = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
-                            .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, false, languages, cancellationToken);
+                        // The first reading's detector maps are garbage by now; collecting them before a second reading starts keeps the two from adding up in memory.
+                        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
+                        OcrPage? look = readLook();
                         StageClock.Prefix = prefix;
                         StageClock.Stop("early display look", earlyClock);
-                        if (!DisplayFallback.IsSubject(look))
+                        if (look is null || !DisplayFallback.IsSubject(look))
                         {
                             return false;
                         }
@@ -1019,14 +1026,15 @@ public sealed partial class OcrEngine
                         return true;
                     });
                     plain._early = early;
+                    plain._earlyDetector = displayDetector;
                 }
 
                 OcrPage ordinary = plain.BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                 StageClock.Prefix = string.Empty;
                 StageClock.Stop("pass ordinary", passClock);
-                if (early?.Taken is { } settled)
+                if (early is { Settled: true })
                 {
-                    return settled;
+                    return ordinary;
                 }
 
                 if (!DisplayFallback.ReadsAsDocument(ordinary) && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
@@ -1240,9 +1248,15 @@ public sealed partial class OcrEngine
 
             if (searchAngle && prepared.Source is { } source && PageAngleSearch.IsWeak(finished, out double share) && (finished.Words.Count > 0 || PageAngleSearch.HasInk(source)))
             {
-                if (_early is { } early && early.Decide(finished))
+                if (_early is { } early && early.Decide(finished, () =>
                 {
-                    return finished;
+                    // The display stages read the picture as it is prepared here: the same pixels, so the page detector's findings are the ones the memo already holds.
+                    var lookEngine = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, _earlyDetector!, _confirmTurns, _options, _extras, _identifier);
+                    return lookEngine.ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, false, routing, cancellationToken);
+                }))
+                {
+                    early.Settled = true;
+                    return early.Taken!;
                 }
 
                 long searchClock = StageClock.Start();
