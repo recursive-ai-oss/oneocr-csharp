@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [1.6.5]
 
-Display reading, from the issue reporter's retest. Readings of documents and of every other picture are unchanged. The API is unchanged.
+Display reading, from the issue reporter's retest, and a faster display reading. Readings of documents and of every other picture are unchanged, down to the byte. The API is unchanged.
 
 ### Fixed
 
@@ -15,11 +15,15 @@ Display reading, from the issue reporter's retest. Readings of documents and of 
 
 ### Changed
 
-- **The printed words on a display are returned.** Units and labels on the glass (`VDD`, `Cur`, `mAh`, `Time`, `KETONE`, `mmol/L`, `GLU`) were thrown away with the rest of the page whenever a display was read. They are now returned as lines of their own, after the readouts: words of three letters or more, read with high confidence, that lie inside a display window and not over a readout. On the reporter's eight pictures 11 of the 23 printed words are returned, none of them on 1.6.4.
+- **The printed words on a display are returned.** Units and labels on the glass (`VDD`, `Cur`, `mAh`, `Time`, `KETONE`, `mmol/L`, `GLU`) were thrown away with the rest of the page whenever a display was read. They are now returned as lines of their own, after the readouts: words of three letters or more, read with high confidence, that lie inside a display window and not over a readout. On the reporter's eight pictures 10 of the 23 printed words are returned exactly, none of them on 1.6.4.
+- **A photo whose display is plainly its subject is settled sooner.** When the first reading of a picture with few words is weak, the display stages now read it once at its prepared angle, and when that reading holds confidently read digits in a window that is a large share of the picture, it is the page and the search over other angles is skipped. Any other picture goes on as before.
+- **Display photos read faster.** The page detector's findings are kept for the whole call and shared by the ordinary and the display reading, the side-by-side reads of a display photo are gone, and crop reads are grouped in pairs. The text, boxes and confidences of every document and every picture that is not a display are byte for byte those of 1.6.4, at every degree of parallelism and on every instruction set.
 
 ### Measured
 
-Numbers are on the 111 real display photos, read by models that never saw them. The 60 photos in which the readouts cover at least 5 % of the picture: readouts read exactly right 65.5 % (1.6.4: 62.1 %), characters read wrong 22.8 % (23.2 %), readouts found 63.2 % (63.2 %). Over all 772 such photos of the whole set, readouts found 63.6 % (63.3 %). Of the 20 values on the reporter's photos, 13 are read (11 on 1.6.4). The stray lines per photo rise by the printed words that are now returned.
+Quality numbers are on the 111 real display photos, read by models that never saw them. The 60 photos in which the readouts cover at least 5 % of the picture: readouts read exactly right 66.7 % (1.6.4: 62.1 %), characters read wrong 22.8 % (23.2 %), readouts found 63.2 % (63.2 %). Over all 772 such photos of the whole set, readouts found 63.6 % (63.3 %). Of the 20 values on the reporter's photos, 13 are read (11 on 1.6.4). The stray lines per photo rise by the printed words that are now returned.
+
+Time, on a 16-core desktop processor with nothing else running, the published tool compiled ahead of time: 20 display photos 2.09 s each on one core (1.6.4) and 1.66 s now; 0.85 s and 0.66 s with four threads. The reporter's eight pictures 3.89 s and 2.88 s on one core, 1.77 s and 1.25 s with four threads. Restricted to AVX2 instructions, a stand-in for an older desktop: 3.05 s and 2.38 s for the 20 display photos on one core. Pages of text, measured on 30 to 100 pages of each of six kinds of document, take the same time (within 3 %) and read byte for byte the same. Peak memory with four threads on the reporter's pictures is 291 MB.
 
 ## [1.6.4]
 
