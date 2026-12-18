@@ -43,6 +43,12 @@ internal static class RenderedForms
         new(150, 0.8, 0.7, 300, true, true, 60, true, 40, true),
         new(200, 0, 0.6, 0, false, false, 0, false, 0, true),
         new(150, -1.0, 0.78, 250, true, true, 40, false, 60, false, true),
+        // Pages with very many stray marks and a strong skew or faint stamp: the angle search and the line finder meet hundreds of one-character lines.
+        new(200, 2.5, 0.2, 900, true, true, 200, true, 150),
+        new(150, -4, 0.3, 700, true, true, 150, false, 120, false, true),
+        new(200, 6, 0.4, 500, true, true, 120, true, 100),
+        new(200, -3, 0.65, 400, true, true, 100, false, 80),
+        new(300, 1.0, 0.2, 1200, true, true, 250, true, 200),
     ];
 
     /// <summary>One page of a form packet as a gray picture; <paramref name="packetPage"/> 0.. gives the pages of one packet different content.</summary>

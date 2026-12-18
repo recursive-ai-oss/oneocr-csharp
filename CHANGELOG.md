@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.6.4]
+
+A patch for scanned forms and other documents that read worse on 1.6.0 to 1.6.3 than on 1.5.1. The API is unchanged.
+
+### Fixed
+
+- **Scanned forms with many tick boxes, stamps and specks lost printed labels.** Since 1.6.0, every reading removed the one-character marks of a page that held a dozen or more of them, and with them every line of four or more letters and no digits that sat in an ordinary text block: labels such as a title, a field name or a box caption. The clean-up is meant for photos of device displays, whose grain reads as stray marks. It now runs only on a reading that is made with the display stages and stands as a display reading. Every other reading, and every reading with `OcrOptions.RefineDisplays = false`, goes through the same code path as 1.5.1, so a form, a certificate or a letter reads as it did there. The search for the page angle, which compares several readings of a page, no longer sees the clean-up either.
+- Tested on synthetic scanned forms (150 to 300 dpi, skewed up to 6 degrees, faint and sparse print, hundreds of ticks, glyph marks and specks, stamps and signatures), on crops of their fields and on the consumer pages of the report: the text, boxes and confidences are byte for byte those of 1.5.1.
+
+### Changed
+
+- **Small photos of devices that read as documents keep their stray marks.** A low-resolution photo of a device (a few hundred pixels wide) whose display is not read, because the picture reads as a document or the display is not its subject, no longer has its stray one-character marks removed. On the 1,000-photo test pool, which of the readouts are found and how many are read exactly right does not change; the number of stray lines per photo goes up on these photos (in the two sets of such photos where it moves, from 5.1 to 11.4 and from 1.2 to 4.1 lines per photo). Photos whose display is read keep the clean-up as in 1.6.3.
+
 ## [1.6.3] - 2026-12-17
 
 A patch for the display reading of 1.6.0 to 1.6.2: small pictures that hold a line or a form field, such as a name or a number cut out of a scanned form, are read as ordinary text again. The API is unchanged.
