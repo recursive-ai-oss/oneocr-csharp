@@ -366,7 +366,7 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         var windowLines = new List<DetectedLine>();
         // Every crop the windows need (the window itself, and four tiles of it when it is large) is read first, side by side on the threads there are: the reads do not depend on each
         // other, and the results are used below in the order the windows come in, so the output is the one a one-by-one read gives.
-        var crops = new List<CropPixels?>();
+        var crops = new List<(int X0, int Y0, int X1, int Y1)>();
         var plan = new List<(int Main, List<TileRect>? Tiles, int FirstTile, (int X0, int Y0, int X1, int Y1) Box)>();
         foreach (WindowBox w in windows)
         {
@@ -374,7 +374,7 @@ internal sealed class DisplayRefiningDetector : IPageDetector
             int cx0 = Math.Max(0, (int)Math.Floor(w.Left - mx)), cy0 = Math.Max(0, (int)Math.Floor(w.Top - my));
             int cx1 = Math.Min(width, (int)Math.Ceiling(w.Right + mx)), cy1 = Math.Min(height, (int)Math.Ceiling(w.Bottom + my));
             int mainIndex = crops.Count;
-            crops.Add(CopyCrop(page, width, height, cx0, cy0, cx1, cy1, pixels));
+            crops.Add((cx0, cy0, cx1, cy1));
             List<TileRect>? tiles = null;
             int firstTile = 0;
             if (_options.TileMinSide > 0 && Math.Max(cx1 - cx0, cy1 - cy0) >= _options.TileMinSide)
@@ -385,7 +385,7 @@ internal sealed class DisplayRefiningDetector : IPageDetector
                     firstTile = crops.Count;
                     foreach (TileRect t in tiles)
                     {
-                        crops.Add(CopyCrop(page, width, height, (int)t.Left, (int)t.Top, (int)t.Right, (int)t.Bottom, pixels));
+                        crops.Add(((int)t.Left, (int)t.Top, (int)t.Right, (int)t.Bottom));
                     }
                 }
             }
@@ -393,12 +393,12 @@ internal sealed class DisplayRefiningDetector : IPageDetector
             plan.Add((mainIndex, tiles, firstTile, (cx0, cy0, cx1, cy1)));
         }
 
-        var reads = ReadBatch(crops, pixels, resizers, degree, cancellationToken);
+        var reads = ReadBatch(page, width, height, crops, pixels, resizers, degree, cancellationToken);
         // With TileSkipLines set, the tiles of a window are read only when the read of the whole window found fewer lines than that: a window read that already holds the readout needs no second look.
         List<DetectedLine>[]?[] lateTiles = new List<DetectedLine>[windows.Count][];
         if (TileSkipLines > 0)
         {
-            var late = new List<CropPixels?>();
+            var late = new List<(int X0, int Y0, int X1, int Y1)>();
             var owners = new List<(int Window, int Count)>();
             for (int wi = 0; wi < windows.Count; wi++)
             {
@@ -407,12 +407,12 @@ internal sealed class DisplayRefiningDetector : IPageDetector
                     owners.Add((wi, tr.Count));
                     foreach (TileRect t in tr)
                     {
-                        late.Add(CopyCrop(page, width, height, (int)t.Left, (int)t.Top, (int)t.Right, (int)t.Bottom, pixels));
+                        late.Add(((int)t.Left, (int)t.Top, (int)t.Right, (int)t.Bottom));
                     }
                 }
             }
 
-            var lateReads = ReadBatch(late, pixels, resizers, degree, cancellationToken);
+            var lateReads = ReadBatch(page, width, height, late, pixels, resizers, degree, cancellationToken);
             int at = 0;
             foreach ((int window, int count) in owners)
             {
@@ -476,28 +476,41 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     internal static int CropReadsAtOnce = 2;
 
     // Reads every crop, side by side on the threads there are (the reads do not depend on each other); a crop that never ran still owes its array to the pool.
-    private List<DetectedLine>[] ReadBatch(List<CropPixels?> crops, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    private List<DetectedLine>[] ReadBatch(
+        ReadOnlySpan<Gray8> page, int width, int height, List<(int X0, int Y0, int X1, int Y1)> rects, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
     {
-        var reads = new List<DetectedLine>[crops.Count];
-        try
+        // The crops are copied a group at a time, as many as are read together, so a photo never holds a copy of every crop at once.
+        var reads = new List<DetectedLine>[rects.Count];
+        int outer = Math.Min(Math.Min(rects.Count, Math.Max(1, degree)), Math.Max(1, CropReadsAtOnce));
+        for (int start = 0; start < rects.Count; start += Math.Max(1, outer))
         {
-            if (crops.Count > 0)
+            int count = Math.Min(outer, rects.Count - start);
+            var group = new CropPixels?[count];
+            try
             {
-                int outer = Math.Min(Math.Min(crops.Count, Math.Max(1, degree)), Math.Max(1, CropReadsAtOnce)), inner = Math.Max(1, degree / outer);
+                for (int i = 0; i < count; i++)
+                {
+                    (int x0, int y0, int x1, int y1) = rects[start + i];
+                    group[i] = CopyCrop(page, width, height, x0, y0, x1, y1, pixels);
+                }
+
+                int inner = Math.Max(1, degree / count);
+                int first = start;
                 ParallelRun.For(
-                    crops.Count, outer,
-                    i => reads[i] = crops[i] is { } c ? ReadCopied(c, pixels, resizers, inner, cancellationToken).Lines : [],
+                    count, count,
+                    i => reads[first + i] = group[i] is { } c ? ReadCopied(c, pixels, resizers, inner, cancellationToken).Lines : [],
                     cancellationToken);
             }
-        }
-        finally
-        {
-            foreach (CropPixels? c in crops)
+            finally
             {
-                if (c is { Returned: false })
+                // A read that never ran (cancelled, or another read failed) still owes its array to the pool.
+                foreach (CropPixels? c in group)
                 {
-                    pixels.Return(c.Pixels);
-                    c.Returned = true;
+                    if (c is { Returned: false })
+                    {
+                        pixels.Return(c.Pixels);
+                        c.Returned = true;
+                    }
                 }
             }
         }
