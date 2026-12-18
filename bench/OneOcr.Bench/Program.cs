@@ -206,6 +206,17 @@ internal static class Program
             }
         }
 
+        if (o.TryGetValue("legends", out string? legends))
+        {
+            // --legends K[,RAW]: K 0 reads a display photo without the printed legends beside the readouts (as 1.6.3), 1 adds them; RAW is the raw confidence a legend needs.
+            string[] g = legends.Split(',');
+            OneOcr.Layout.DisplayFallback.KeepLegends = int.Parse(g[0], System.Globalization.CultureInfo.InvariantCulture) != 0;
+            if (g.Length > 1)
+            {
+                OneOcr.Layout.DisplayFallback.LegendRaw = double.Parse(g[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         if (o.TryGetValue("displayreach", out string? displayReach))
         {
             // --displayreach R: how far, in band heights, the ink of a display line is followed past its box (see DetectorLines.DisplayEndReach).

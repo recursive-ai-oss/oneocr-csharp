@@ -368,4 +368,150 @@ internal static class DisplayFallback
         raw = length == 0 ? 0 : raw / length;
         return (JunkSingleBelow >= 0 && chars <= 1 && raw < JunkSingleBelow) || (insideRegion && JunkLabelChars > 0 && digits == 0 && chars >= JunkLabelChars);
     }
+
+    /// <summary>True (default): a photo read with the display stages also returns the printed legends beside its readouts (see <see cref="AddLegends"/>).</summary>
+    internal static bool KeepLegends = true;
+
+    /// <summary>
+    /// Default 0.85: the raw confidence a printed legend needs (the length-weighted mean of its characters'); 0 or less: no legends. See <see cref="AddLegends"/>.
+    /// </summary>
+    internal static double LegendRaw = 0.85;
+
+    /// <summary>Default 0.6: the share of a legend's characters that are letters.</summary>
+    internal static double LegendLetterShare = 0.6;
+
+    /// <summary>Default 0.7: a legend is at most this share of the height of the tallest readout line (a brand or a model name printed large is not a legend).</summary>
+    internal static double LegendMaxHeight = 0.7;
+
+    /// <summary>Default 0.1: a legend is not added when this share of the smaller of it and a line of the display reading lies under the other.</summary>
+    internal static double LegendOverlap = 0.1;
+
+    /// <summary>
+    /// A device's printed legends (units, labels, mode names such as <c>mmol/L</c>, <c>Time</c> or <c>KETONE</c>) are text, not readouts: the display recognizer reads letters into grain and edges,
+    /// so the display stages drop the page's lines inside a window. When the reading with the display stages stands, the ordinary reading of the same picture has them, read well: this adds
+    /// each of its lines that lies inside a display region, has no digit, at least three characters, mostly letters and a high raw confidence, and that lies over no line of the display
+    /// reading. The readouts are the display reading's, untouched; the legends are appended as blocks of their own. Boxes of both readings are in the picture's own pixels, so the readings may differ in the turn and skew they chose.
+    /// </summary>
+    internal static OcrPage AddLegends(OcrPage ordinary, OcrPage displays)
+    {
+        if (!KeepLegends || LegendRaw <= 0 || ordinary.Width != displays.Width || ordinary.Height != displays.Height)
+        {
+            return displays;
+        }
+
+        var regions = new List<OcrBox>();
+        foreach (OcrRegion r in displays.Regions)
+        {
+            if (r.Role == OcrRegionRole.Display)
+            {
+                regions.Add(r.Box);
+            }
+        }
+
+        if (regions.Count == 0)
+        {
+            return displays;
+        }
+
+        var taken = new List<OcrBox>();
+        double tallest = 0;
+        foreach (OcrBlock b in displays.Blocks)
+        {
+            foreach (OcrLine l in b.Lines)
+            {
+                taken.Add(l.Box);
+                if (HasDigit(l.Text))
+                {
+                    tallest = Math.Max(tallest, l.Box.Bottom - l.Box.Top);
+                }
+            }
+        }
+
+        if (tallest <= 0)
+        {
+            return displays;
+        }
+
+        List<OcrBlock>? added = null;
+        foreach (OcrBlock b in ordinary.Blocks)
+        {
+            if (b.IsTable)
+            {
+                continue;
+            }
+
+            foreach (OcrLine line in b.Lines)
+            {
+                if (line.Box.Bottom - line.Box.Top > LegendMaxHeight * tallest || !IsLegend(line) || !InAny(regions, line.Box) || OverlapsAny(taken, line.Box))
+                {
+                    continue;
+                }
+
+                (added ??= []).Add(b with { Lines = [line], Box = line.Box, Quad = null });
+                taken.Add(line.Box);
+            }
+        }
+
+        if (added is null)
+        {
+            return displays;
+        }
+
+        return new OcrPage(
+            displays.Index, displays.Width, displays.Height, displays.UnitsPerInch, [.. displays.Blocks, .. added], displays.Regions, displays.Tables, displays.KeyValues, displays.Diagnostics, displays.ToPdf,
+            displays.Orientation, displays.SkewDegrees, displays.VerticalUnitsPerInch);
+    }
+
+    private static bool IsLegend(OcrLine line)
+    {
+        int chars = 0, letters = 0, length = 0;
+        double raw = 0;
+        foreach (OcrWord w in line.Words)
+        {
+            foreach (System.Text.Rune r in w.Text.EnumerateRunes())
+            {
+                if (System.Text.Rune.IsDigit(r))
+                {
+                    return false;
+                }
+
+                chars++;
+                letters += System.Text.Rune.IsLetter(r) ? 1 : 0;
+            }
+
+            raw += w.RawConfidence * w.Text.Length;
+            length += w.Text.Length;
+        }
+
+        return chars >= 3 && length > 0 && raw / length >= LegendRaw && letters >= LegendLetterShare * chars;
+    }
+
+    private static bool InAny(List<OcrBox> regions, OcrBox box)
+    {
+        double cx = (box.Left + box.Right) / 2, cy = (box.Top + box.Bottom) / 2;
+        foreach (OcrBox r in regions)
+        {
+            if (cx >= r.Left && cx <= r.Right && cy >= r.Top && cy <= r.Bottom)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool OverlapsAny(List<OcrBox> taken, OcrBox box)
+    {
+        double area = Math.Max(1e-9, (box.Right - box.Left) * (box.Bottom - box.Top));
+        foreach (OcrBox t in taken)
+        {
+            double iw = Math.Min(box.Right, t.Right) - Math.Max(box.Left, t.Left), ih = Math.Min(box.Bottom, t.Bottom) - Math.Max(box.Top, t.Top);
+            if (iw > 0 && ih > 0 && iw * ih >= LegendOverlap * Math.Min(area, Math.Max(1e-9, (t.Right - t.Left) * (t.Bottom - t.Top))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

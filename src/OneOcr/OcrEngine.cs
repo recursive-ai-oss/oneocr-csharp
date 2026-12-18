@@ -958,7 +958,7 @@ public sealed partial class OcrEngine
                 // picture (see DisplayFallback.SubjectMinShare), the ordinary reading is the page. A few-word picture such as a short list or a screenshot is not a document by the
                 // counts above, and a clock on a wall is not the subject of its photo; the stages would add specks and phantom readouts to both.
                 OcrPage withDisplays = BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
-                return DisplayFallback.IsSubject(withDisplays) ? withDisplays : ordinary;
+                return DisplayFallback.IsSubject(withDisplays) ? DisplayFallback.AddLegends(ordinary, withDisplays) : ordinary;
             }
 
             return BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
