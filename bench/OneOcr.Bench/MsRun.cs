@@ -119,6 +119,12 @@ internal static class MsRun
             OneOcr.Layout.DisplayFallback.SubjectMinShare = double.Parse(displaySubject, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("displayreach", out string? displayReach))
+        {
+            // --displayreach R: how far, in band heights, the ink of a display line is followed past its box (default 1.0, as for other lines).
+            OneOcr.Layout.DetectorLines.DisplayEndReach = double.Parse(displayReach, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("displayband", out string? displayBand))
         {
             // --displayband S[,G]: a display line whose ink band is shorter than S of its box (0 off, default 0.5) tries its own threshold, kept when the band grows G times (default 1.5).

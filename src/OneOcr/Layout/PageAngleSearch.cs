@@ -60,7 +60,7 @@ internal static class PageAngleSearch
         double sum = 0;
         foreach (OcrWord w in page.Words)
         {
-            if (!w.FromTile && w.Confidence >= QuarterWord && HasDigit(w.Text))
+            if (!w.FromTile && w.Confidence >= QuarterWord && IsReadoutWord(w.Text))
             {
                 sum += (double)w.Confidence * w.Text.Length;
             }
@@ -87,7 +87,7 @@ internal static class PageAngleSearch
         double sum = 0;
         foreach (OcrWord w in page.Words)
         {
-            if (w.FromTile || !HasDigit(w.Text) || (DisplayRaw > 0 ? w.RawConfidence < DisplayRaw : w.Confidence < QuarterWord))
+            if (w.FromTile || !IsReadoutWord(w.Text) || (DisplayRaw > 0 ? w.RawConfidence < DisplayRaw : w.Confidence < QuarterWord))
             {
                 continue;
             }
@@ -106,17 +106,53 @@ internal static class PageAngleSearch
         return sum;
     }
 
-    private static bool HasDigit(string text)
+    private static bool IsMixedReadout(string text)
     {
+        bool digit = false, letter = false;
         foreach (char c in text)
         {
-            if (c is >= '0' and <= '9')
+            digit |= c is >= '0' and <= '9';
+            letter |= c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z');
+        }
+
+        return digit && letter && !IsReadoutWord(text);
+    }
+
+    private static bool InDisplay(OcrPage page, OcrWord w)
+    {
+        double cx = (w.Box.Left + w.Box.Right) / 2, cy = (w.Box.Top + w.Box.Bottom) / 2;
+        foreach (OcrRegion r in page.Regions)
+        {
+            if (r.Role == OcrRegionRole.Display && cx >= r.Box.Left && cx <= r.Box.Right && cy >= r.Box.Top && cy <= r.Box.Bottom)
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether a word looks like part of a readout: it holds a digit, and no more than one letter for every two digits (a unit such as the C of 25C passes).
+    /// A seven-segment readout turned upside down reads as short words that mix a digit and a letter (97 as L6, 75 as 5L) with high confidence, and
+    /// those must not outscore the digits read the right way up.
+    /// </summary>
+    internal static bool IsReadoutWord(string text)
+    {
+        int digits = 0, letters = 0;
+        foreach (char c in text)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                digits++;
+            }
+            else if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'))
+            {
+                letters++;
+            }
+        }
+
+        return digits > 0 && letters * 2 <= digits;
     }
 
     private static double Score(OcrPage page, float minConfidence)
@@ -137,6 +173,7 @@ internal static class PageAngleSearch
     public static bool IsWeak(OcrPage page, out double share)
     {
         long all = 0, sure = 0;
+        bool hasDisplay = page.Regions.Any(r => r.Role == OcrRegionRole.Display);
         foreach (OcrWord w in page.Words)
         {
             if (w.FromTile)
@@ -145,7 +182,8 @@ internal static class PageAngleSearch
             }
 
             all += w.Text.Length;
-            if (w.Confidence >= ConfidentWord)
+            // A word of a display that mixes digits and letters (97 turned upside down reads as L6) is not a sure reading, however confident the recognizer is.
+            if (w.Confidence >= ConfidentWord && !(hasDisplay && IsMixedReadout(w.Text) && InDisplay(page, w)))
             {
                 sure += w.Text.Length;
             }

@@ -206,6 +206,12 @@ internal static class Program
             }
         }
 
+        if (o.TryGetValue("displayreach", out string? displayReach))
+        {
+            // --displayreach R: how far, in band heights, the ink of a display line is followed past its box (see DetectorLines.DisplayEndReach).
+            DetectorLines.DisplayEndReach = double.Parse(displayReach, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("smallnum", out string? smallNum))
         {
             // --smallnum DIGITS[:PAGEMIN]: the noise filter's rule that keeps small numbers (0 digits turns it off; see JunkParameters.SmallNumberDigits).

@@ -167,6 +167,36 @@ public class AngleSearchTests
         Assert.Equal(0.0, PageAngleSearch.DisplayScore(WordPage("12.5", 0.4f, display: true)), 6);
     }
 
+    [Theory]
+    [InlineData("L6")]
+    [InlineData("5L")]
+    [InlineData("S6L")]
+    public void ADigitAndLetterWordIsNotAReadoutWhenQuarterTurnsAreCompared(string text)
+    {
+        // 97 turned upside down reads as L6 and 75 as 5L, confidently: they must not outscore the digits read the right way up.
+        Assert.Equal(0.0, PageAngleSearch.QuarterScore(WordPage(text, 1f, display: true)), 6);
+        Assert.Equal(0.0, PageAngleSearch.DisplayScore(WordPage(text, 1f, display: true)), 6);
+    }
+
+    [Theory]
+    [InlineData("97")]
+    [InlineData("21.3")]
+    [InlineData("25C")]
+    [InlineData("00:00:58")]
+    public void ANumberWithAtMostOneLetterForTwoDigitsIsAReadout(string text)
+    {
+        Assert.True(PageAngleSearch.QuarterScore(WordPage(text, 1f, display: true)) > 0);
+    }
+
+    [Fact]
+    public void ADisplayWordThatMixesDigitsAndLettersIsNotASureReading()
+    {
+        // A confident L6 inside a display makes the reading weak (so the angles and quarter turns are tried); the same word on a page without a display does not.
+        Assert.True(PageAngleSearch.IsWeak(WordPage("L6", 1f, display: true), out _));
+        Assert.False(PageAngleSearch.IsWeak(WordPage("L6", 1f, display: false), out _));
+        Assert.False(PageAngleSearch.IsWeak(WordPage("97", 1f, display: true), out _));
+    }
+
     [Fact]
     public void ATurnedReadingWithoutTheReadoutsDoesNotReplaceAPageWhoseDisplayReads()
     {
