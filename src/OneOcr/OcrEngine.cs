@@ -59,7 +59,10 @@ public sealed partial class OcrEngine
     internal static int EarlyMaxWords = 12;
 
     /// <summary>See <see cref="EarlyDisplayMode"/>: the least score of the confidently read readouts (PageAngleSearch.DisplayScore) that settles the reading.</summary>
-    internal static double EarlyMinScore = 0.001;
+    internal static double EarlyMinScore = 2.0;
+
+    /// <summary>See <see cref="EarlyDisplayMode"/>: the least calibrated confidence every counted readout word needs. A reading that holds a doubtful word is left to the angle search, which may read it better turned.</summary>
+    internal static float EarlyMinConfidence = 0.6f;
 
     private SpeckTally? Specks => _specks ?? (_detector is DisplayRefiningDetector ? SpeckTally.Always : null);
 
@@ -1001,7 +1004,13 @@ public sealed partial class OcrEngine
                             .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, false, languages, cancellationToken);
                         StageClock.Prefix = prefix;
                         StageClock.Stop("early display look", earlyClock);
-                        if (!DisplayFallback.IsSubject(look) || PageAngleSearch.DisplayScore(look) < EarlyMinScore)
+                        if (!DisplayFallback.IsSubject(look))
+                        {
+                            return false;
+                        }
+
+                        (double score, float lowest) = PageAngleSearch.DisplayReadouts(look);
+                        if (score < EarlyMinScore || lowest < EarlyMinConfidence)
                         {
                             return false;
                         }

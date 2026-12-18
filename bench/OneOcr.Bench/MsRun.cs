@@ -127,6 +127,11 @@ internal static class MsRun
             {
                 OcrEngine.EarlyMinScore = double.Parse(e[2], CultureInfo.InvariantCulture);
             }
+
+            if (e.Length > 3)
+            {
+                OcrEngine.EarlyMinConfidence = float.Parse(e[3], CultureInfo.InvariantCulture);
+            }
         }
 
         if (o.TryGetValue("tileskip", out string? tileSkip))

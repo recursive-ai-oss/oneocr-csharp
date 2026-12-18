@@ -106,6 +106,35 @@ internal static class PageAngleSearch
         return sum;
     }
 
+    /// <summary>
+    /// The readouts of a page as <see cref="DisplayScore(OcrPage)"/> counts them: their score, and the lowest calibrated confidence among them (1 when there are none).
+    /// </summary>
+    internal static (double Score, float MinConfidence) DisplayReadouts(OcrPage page)
+    {
+        double sum = 0;
+        float min = 1;
+        foreach (OcrWord w in page.Words)
+        {
+            if (w.FromTile || !HasDigit(w.Text) || (DisplayRaw > 0 ? w.RawConfidence < DisplayRaw : w.Confidence < QuarterWord))
+            {
+                continue;
+            }
+
+            double cx = (w.Box.Left + w.Box.Right) / 2, cy = (w.Box.Top + w.Box.Bottom) / 2;
+            foreach (OcrRegion r in page.Regions)
+            {
+                if (r.Role == OcrRegionRole.Display && cx >= r.Box.Left && cx <= r.Box.Right && cy >= r.Box.Top && cy <= r.Box.Bottom)
+                {
+                    sum += (double)w.Confidence * w.Text.Length;
+                    min = Math.Min(min, w.Confidence);
+                    break;
+                }
+            }
+        }
+
+        return (sum, min);
+    }
+
     private static bool HasDigit(string text)
     {
         foreach (char c in text)
