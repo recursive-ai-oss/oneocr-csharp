@@ -14,6 +14,22 @@ internal static class StageClock
     /// <summary>Whether stages are being timed.</summary>
     public static bool Enabled { get; set; }
 
+    /// <summary>Text put before every stage name; the page builder sets it while it reads a picture in its two passes, so a tool can tell them apart.</summary>
+    public static string Prefix
+    {
+        get => _prefix;
+        set
+        {
+            // Only a tool that times stages cares; an ordinary call never writes this shared field.
+            if (Enabled)
+            {
+                _prefix = value;
+            }
+        }
+    }
+
+    private static string _prefix = string.Empty;
+
     /// <summary>The time now, or 0 when timing is off.</summary>
     public static long Start() => Enabled ? Stopwatch.GetTimestamp() : 0;
 
@@ -26,6 +42,7 @@ internal static class StageClock
         }
 
         double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        stage = Prefix + stage;
         lock (Gate)
         {
             Totals[stage] = Totals.GetValueOrDefault(stage) + ms;
