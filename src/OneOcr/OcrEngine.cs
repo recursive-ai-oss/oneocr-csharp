@@ -1326,8 +1326,8 @@ public sealed partial class OcrEngine
         return latin is null && byScript is null ? page : ReportedConfidence.Apply(page, latin, byScript);
     }
 
-    /// <summary>How many readings of the angle search of a page read with the display stages are made side by side (1: one by one). The ordinary reading of a page stays serial, so a document costs the memory it did.</summary>
-    internal static int SideBySideReadings = 3;
+    /// <summary>How many readings of the angle search of a page read with the display stages are made side by side (1, the default: one by one). Side by side did not shorten a photo on a loaded machine and raised the peak memory by 100 MB or more at four threads. The ordinary reading of a page stays serial, so a document costs the memory it did.</summary>
+    internal static int SideBySideReadings = 1;
 
     /// <summary>Whether the angle search also reads the other quarter turns of a weakly read page that has a device display on it.</summary>
     internal static int QuarterSearchForDisplays = 1;
