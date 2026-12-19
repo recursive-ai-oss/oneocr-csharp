@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.5]
+## [1.6.5] - 2026-12-18
 
 Display reading, from the issue reporter's retest, and a faster display reading. Readings of documents and of every other picture are unchanged, down to the byte. The API is unchanged.
 
