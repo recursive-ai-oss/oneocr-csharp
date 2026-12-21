@@ -128,6 +128,12 @@ page reads as garbage. The search costs nothing on pages that read well.
   confidence ≥ 0.5 **that hold a digit**; a turn replaces the first reading when its score is greater than the first reading's score
   (same rule, same words) times 1.1, the best turn wins, and a replacing turn ends the search. Words without a digit do not count: a
   printed caption beside a readout reads sure when it is upright and must not turn a page whose readout already reads upright.
+- **Quarter turns of a small picture.** In the full search (share under 0.6), when the first reading holds at most **40** words, the picture has `DetectOrientation` on,
+  it is not a field crop (under 65,536 pixels once scaled to 200 dpi) and it is not a page with a device display (the rule above), the three other quarter turns are read
+  before the small angles, each like the first reading. A quarter turn is taken only if its score (the one above: confidence ≥ 0.9, confidence times length) is at least **10**,
+  at least **2×** the first reading's score, and at least **0.6** of its characters are in confident words. The best of the accepted turns wins and ends the search; when none is
+  accepted the search goes on with the angles as before. Constants were picked on drawn cards, badges, labels and tickets in several fonts and sizes (never on pictures sent in by users),
+  with upright, blurred, faint, noisy and no-text pictures as the negatives. The reading that turned the picture is a text reading, so the display stages do not run on it.
 - **Readouts are kept.** On such a page, let the *readout score* of a reading be the sum of `confidence · length` over its words that hold a
   digit, lie by their centre in a region of role `display` and have raw confidence ≥ 0.9 (the raw value, because the reporting curve of display
   lines is low for readings that are right). When the first reading's readout score is above 0, a quarter turn or angle replaces it only if
