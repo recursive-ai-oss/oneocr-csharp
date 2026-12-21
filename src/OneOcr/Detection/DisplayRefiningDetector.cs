@@ -20,16 +20,13 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     // The whole-photo window finder (see FinderLongSide); null when the engine has none.
     private readonly IPageDetector? _finder;
 
-    public DisplayRefiningDetector(IPageDetector inner, IPageDetector refiner, DisplayRefineOptions? options = null, IPageDetector? probe = null, IPageDetector? finder = null)
+    public DisplayRefiningDetector(IPageDetector inner, IPageDetector refiner, DisplayRefineOptions? options = null, IPageDetector? finder = null)
     {
         _inner = inner;
         _refiner = refiner;
         _finder = finder;
         _options = options ?? new DisplayRefineOptions();
-        _probe = probe ?? (refiner is PageDetector p ? p.WithLongSide(ProbeLongSide) : null);
     }
-
-    private readonly IPageDetector? _probe;
 
 
     /// <summary>The detector the pages go through first.</summary>
@@ -42,20 +39,20 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     public IPageDetector? Finder => _finder;
 
     /// <summary>The same refiner and finder behind another page detector.</summary>
-    public DisplayRefiningDetector WithInner(IPageDetector inner) => new(inner, _refiner, _options, _probe, _finder) { _memo = new() };
+    public DisplayRefiningDetector WithInner(IPageDetector inner) => new(inner, _refiner, _options, _finder) { _memo = new() };
 
     // What this detector found on the pages it has seen (set by WithInner: one call's readings). The display reading of a photo looks at the same pages twice when its first look is
     // read before the angle search and again inside it; the detector is deterministic, so the second look takes the first one's detections.
     private Dictionary<(int Width, int Height, ulong A, ulong B), PageDetection>? _memo;
 
     /// <summary>The same detectors with another window finder (null removes it).</summary>
-    public DisplayRefiningDetector WithFinder(IPageDetector? finder) => new(_inner, _refiner, _options, _probe, finder);
+    public DisplayRefiningDetector WithFinder(IPageDetector? finder) => new(_inner, _refiner, _options, finder);
 
     /// <summary>Pixels of the long side the whole photograph is scaled to for the window finder (the size it was trained at).</summary>
     public const int FinderLongSide = 512;
 
     /// <summary>
-    /// Whether pages that may be photos of a device go through the window finder (when the engine has one) instead of the quick look and the tile scan. The finder reads the
+    /// Whether pages that may be photos of a device go through the window finder (when the engine has one) instead of the tile scan. The finder reads the
     /// whole picture once and proposes the windows the refiner then reads; a page that passed none of the gates below never reaches it.
     /// </summary>
     internal static bool UseFinder = true;
@@ -64,7 +61,7 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     internal static bool FinderFallbackScan;
 
     /// <summary>
-    /// For measurements, off: the quick look and the tile scan also run on pages that go through the finder, and the lines the scan finds are added where no line the finder's windows gave
+    /// For measurements, off: the tile scan also runs on pages that go through the finder, and the lines the scan finds are added where no line the finder's windows gave
     /// overlaps them. On the pool of real display photos the union read fewer readouts than the finder alone (recall 58.2 against 60.4) and added extra lines.
     /// </summary>
     internal static bool FinderUnion;
@@ -207,15 +204,6 @@ internal sealed class DisplayRefiningDetector : IPageDetector
 
         return total == 0 ? 0 : (double)most / total;
     }
-
-    /// <summary>Pixels of the long side the whole page is scaled to for the quick look that decides whether a page that passed only the wider gate is scanned.</summary>
-    internal static readonly int ProbeLongSide = 256;
-
-    /// <summary>A page that passed only the wider gate and has at most this many lines is scanned without the quick look: it has hardly any text to be mistaken for a document, and the look can miss a display on such a page.</summary>
-    internal static readonly int ProbeMinLines = 8;
-
-    /// <summary>The quick look also sends a page to the scan when it finds at most this many text lines: a page where the look sees no text at all is a picture of an object, and a document always shows lines at that size.</summary>
-    internal const int ProbeMaxEmptyLines = 0;
 
     /// <summary>A page with at least this many lines of which at least <see cref="UniformShare"/> have the same height (within <see cref="UniformTolerance"/> of the median) is a block of running text, not a photo of a device: it is not scanned.</summary>
     internal static readonly int UniformMinLines = 20;
@@ -379,14 +367,9 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         List<DetectedRegion>? found0 = null;
         if (finder && FinderUnion)
         {
-            // Both proposers: the finder reads the whole picture now, and the scan decision below is the one used without a finder.
+            // Both proposers: the finder reads the whole picture now, and the scan gates above decide whether the scan runs too.
             PageDetection whole = _finder!.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
             found0 = [.. whole.Regions.Where(static r => r.Name == "display")];
-            if (!strict && main.Lines.Count > ProbeMinLines && _probe is not null)
-            {
-                PageDetection look = _probe.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
-                grid = look.Regions.Any(static r => r.Name == "display") || look.Lines.Count <= ProbeMaxEmptyLines;
-            }
         }
         else if (finder)
         {
@@ -408,12 +391,6 @@ internal sealed class DisplayRefiningDetector : IPageDetector
             }
 
             grid = FinderFallbackScan && found0.Count == 0;
-        }
-        else if (grid && !strict && main.Lines.Count > ProbeMinLines && _probe is not null)
-        {
-            // A quick look at the whole page at low resolution: only a page where the refiner sees a display region, or sees no text at all, is worth the full scan.
-            PageDetection look = _probe.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
-            grid = look.Regions.Any(static r => r.Name == "display") || look.Lines.Count <= ProbeMaxEmptyLines;
         }
 
         List<WindowBox> windows = FindWindows(main, width, height, _options.Derive, found0);

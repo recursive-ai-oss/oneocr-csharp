@@ -180,45 +180,16 @@ public class DisplayRefinerTests
     private static readonly DetectedLine Readout = new(300, 200, 400, 240, 0.9f);
 
     [Fact]
-    public void ThePageScanOfAWiderGatePageNeedsTheQuickLookToSeeADisplayRegion()
+    public void APageThatPassedAGateIsScannedWithoutAnyPreviewReading()
     {
-        var refiner = new Stub(Detection([Readout], [LookRegion]));
-        var look = new Stub(Detection([], [LookRegion]));
-        PageDetection result = RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(10))), refiner, OneTile, look), 800, 600, i => (byte)(i % 251));
-        Assert.Single(look.Calls);
-        Assert.Single(refiner.Calls);
-        Assert.Contains(result.Lines, l => l.Left == 300 && l.InDisplay);
-
-        // A look that sees text lines but no display region: a document, not scanned.
-        var textLook = new Stub(Detection(LabelLines(3)));
-        var refiner2 = new Stub(Detection([Readout], [LookRegion]));
-        result = RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(10))), refiner2, OneTile, textLook), 800, 600, i => (byte)(i % 251));
-        Assert.Single(textLook.Calls);
-        Assert.Empty(refiner2.Calls);
-        Assert.Equal(10, result.Lines.Count);
-
-        // A look that sees nothing at all: a picture of an object, scanned.
-        var emptyLook = new Stub(Detection([]));
-        var refiner3 = new Stub(Detection([Readout], [LookRegion]));
-        result = RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(10))), refiner3, OneTile, emptyLook), 800, 600, i => (byte)(i % 251));
-        Assert.Single(emptyLook.Calls);
-        Assert.Single(refiner3.Calls);
-        Assert.Contains(result.Lines, l => l.Left == 300 && l.InDisplay);
-    }
-
-    [Fact]
-    public void APageThatPassedTheFirstGateOrHasFewLinesIsScannedWithoutTheQuickLook()
-    {
-        var look = new Stub(Detection([]));
-        var refiner = new Stub(Detection([]));
-        RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(2))), refiner, OneTile, look), 800, 600, i => (byte)(i % 251));
-        Assert.Empty(look.Calls);
-        Assert.Single(refiner.Calls);
-
-        var refiner2 = new Stub(Detection([]));
-        RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(8))), refiner2, OneTile, look), 800, 600, i => (byte)(i % 251));
-        Assert.Empty(look.Calls);
-        Assert.Single(refiner2.Calls);
+        // A page of the first gate (few lines) and one of the wider gate (ten lines) both go straight to the full scan: the refiner reads the page and its tiles, and nothing reads a reduced copy first.
+        foreach (int lines in new[] { 2, 8, 10 })
+        {
+            var refiner = new Stub(Detection([Readout], [LookRegion]));
+            PageDetection result = RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(lines))), refiner, OneTile), 800, 600, i => (byte)(i % 251));
+            Assert.Single(refiner.Calls);
+            Assert.Contains(result.Lines, l => l.Left == 300 && l.InDisplay);
+        }
     }
 
     [Fact]
@@ -243,10 +214,8 @@ public class DisplayRefinerTests
     [Fact]
     public void ARenderedPageWithOneGrayOverMostOfItIsNotScanned()
     {
-        var look = new Stub(Detection([], [LookRegion]));
         var refiner = new Stub(Detection([Readout], [LookRegion]));
-        PageDetection result = RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(10))), refiner, OneTile, look), 800, 600, i => i % 7 == 0 ? (byte)40 : (byte)255);
-        Assert.Empty(look.Calls);
+        PageDetection result = RunOn(new DisplayRefiningDetector(new Stub(Detection(LabelLines(10))), refiner, OneTile), 800, 600, i => i % 7 == 0 ? (byte)40 : (byte)255);
         Assert.Empty(refiner.Calls);
         Assert.Equal(10, result.Lines.Count);
         Assert.True(DisplayRefiningDetector.FlatShare(new Gray8[100 * 100], 100, 100) >= 1.0);
