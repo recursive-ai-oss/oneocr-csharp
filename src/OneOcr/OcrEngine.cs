@@ -60,6 +60,8 @@ public sealed partial class OcrEngine
     private long _pixelCap;
     private bool _skipTilts;
     private bool _searched;
+    // Whether that search turned the picture to a tilted angle (not a quarter turn): a picture that needed one is read by the display stages with the tilts searched again, or a skewed page of text reads as a display.
+    private bool _tiltFound;
 
     private sealed class EarlyDisplay(Func<OcrPage, Func<OcrPage?>, bool> decide)
     {
@@ -1074,7 +1076,7 @@ public sealed partial class OcrEngine
                     {
                         _textTurns = false,
                         _pixelCap = DisplayPassPixelCap,
-                        _skipTilts = plain._searched && !DisplayTiltSearch,
+                        _skipTilts = plain._searched && !plain._tiltFound && !DisplayTiltSearch,
                     }
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                     StageClock.Prefix = string.Empty;
@@ -1581,6 +1583,7 @@ public sealed partial class OcrEngine
 
         (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display || textTurn ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken, textTurn, tilts: !_skipTilts);
         _searched = true;
+        _tiltFound = angle is int tilted && tilted % 90 != 0;
         if (angle is int a)
         {
             _textTurned |= textTurn && a % 90 == 0;
