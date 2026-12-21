@@ -302,6 +302,56 @@ internal sealed class DisplayRefiningDetector : IPageDetector
         return found;
     }
 
+    /// <summary>
+    /// Default 3; 0: off. A picture whose long side is at least this many times the finder's 512 pixel view, and in which the finder's read of the whole picture proposes no window, is read again
+    /// in overlapping tiles: the finder sees the picture shrunk by that factor, so a display that covers a few percent of a camera frame is a handful of pixels there and goes unseen.
+    /// A smaller picture gains nothing from tiles (they would only be enlarged).
+    /// </summary>
+    internal static double FinderTileMinScale = 3;
+
+    internal static int FinderTilesAlways;
+
+    /// <summary>Side of a finder tile as a share of the picture's side, and the step between tiles; a display up to the overlap (side minus step) wide lies whole in some tile.</summary>
+    internal static double FinderTileSide = 0.45, FinderTileStep = 0.275;
+
+    private List<DetectedRegion> FindWindowsInTiles(
+        ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+    {
+        var found = new List<DetectedRegion>();
+        int tw = (int)Math.Round(FinderTileSide * width), th = (int)Math.Round(FinderTileSide * height);
+        foreach (double fy in new[] { 0.0, 1.0, 2.0 })
+        {
+            foreach (double fx in new[] { 0.0, 1.0, 2.0 })
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int x0 = (int)Math.Round(fx * FinderTileStep * width), y0 = (int)Math.Round(fy * FinderTileStep * height);
+                CropPixels? crop = CopyCrop(page, width, height, x0, y0, x0 + tw, y0 + th, pixels);
+                if (crop is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    PageDetection d = _finder!.Detect(crop.Pixels.AsSpan(0, crop.Width * crop.Height), crop.Width, crop.Height, pixels, resizers, degree, cancellationToken);
+                    foreach (DetectedRegion r in d.Regions)
+                    {
+                        if (r.Name == "display")
+                        {
+                            found.Add(r with { Left = r.Left + crop.X0, Right = r.Right + crop.X0, Top = r.Top + crop.Y0, Bottom = r.Bottom + crop.Y0 });
+                        }
+                    }
+                }
+                finally
+                {
+                    pixels.Return(crop.Pixels);
+                }
+            }
+        }
+
+        return found;
+    }
+
     private PageDetection DetectUncached(
         ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
     {
@@ -345,6 +395,18 @@ internal sealed class DisplayRefiningDetector : IPageDetector
             PageDetection whole = _finder!.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
             StageClock.Stop("det finder", finderClock);
             found0 = [.. whole.Regions.Where(static r => r.Name == "display")];
+            if (FinderTileMinScale > 0 && Math.Max(width, height) >= FinderTileMinScale * 512)
+            {
+                if (found0.Count == 0)
+                {
+                    found0 = FindWindowsInTiles(page, width, height, pixels, resizers, degree, cancellationToken);
+                }
+                else if (FinderTilesAlways != 0)
+                {
+                    found0.AddRange(FindWindowsInTiles(page, width, height, pixels, resizers, degree, cancellationToken));
+                }
+            }
+
             grid = FinderFallbackScan && found0.Count == 0;
         }
         else if (grid && !strict && main.Lines.Count > ProbeMinLines && _probe is not null)

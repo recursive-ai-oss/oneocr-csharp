@@ -205,4 +205,29 @@ public class DisplayReadingTests
         Assert.False(DisplayFallback.IsSubject(Read("12:00", new OcrBox(400, 50, 520, 110))));
         Assert.False(DisplayFallback.IsSubject(Read("Express", new OcrBox(100, 100, 800, 500))));
     }
+
+    [Fact]
+    public void ASmallWindowOnAPlainSurroundIsADeliberatePhotoWhateverTheResolution()
+    {
+        OcrPage Read(int scale, int windowWidth, int windowHeight)
+        {
+            var window = new OcrBox(1000 * scale, 800 * scale, (1000 + windowWidth) * scale, (800 + windowHeight) * scale);
+            var box = new OcrBox(window.Left + 5, window.Top + 5, window.Right - 5, window.Bottom - 5);
+            var word = new OcrWord("28.9", box, 0.2f, 0.9f, OcrSource.Ocr, []);
+            var line = new OcrLine("28.9", [word], [0], box, 0.9f, OcrSource.Ocr);
+            return new OcrPage(0, 4000 * scale, 3000 * scale, 72, [new OcrBlock(OcrBlockRole.Body, false, box, [line], 0.9f)], [new OcrRegion(OcrRegionRole.Display, window, 0.9f, OcrSource.Ocr, [0])]);
+        }
+
+        // 600 by 500 of 4000 by 3000 is 2.5 % of the frame and 17 % of its shorter side: deliberate on a plain surround, the same at a quarter of the size, and never on a busy one.
+        foreach (int scale in new[] { 1, 4 })
+        {
+            Assert.True(DisplayFallback.IsSubject(Read(scale == 1 ? 4 : 1, scale == 1 ? 600 : 2400, scale == 1 ? 500 : 2000), _ => true));
+        }
+
+        Assert.False(DisplayFallback.IsSubject(Read(1, 600, 500), _ => false));
+        Assert.False(DisplayFallback.IsSubject(Read(1, 600, 500)));
+        // 1 % of the frame, or a sliver (6 % of the shorter side) is not.
+        Assert.False(DisplayFallback.IsSubject(Read(1, 300, 400), _ => true));
+        Assert.False(DisplayFallback.IsSubject(Read(1, 2000, 150), _ => true));
+    }
 }

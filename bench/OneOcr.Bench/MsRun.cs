@@ -156,6 +156,36 @@ internal static class MsRun
             OneOcr.Layout.DisplayFallback.SubjectMinShare = double.Parse(displaySubject, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("deliberate", out string? deliberate))
+        {
+            // --deliberate SHARE,SIDE,BUSY: a window under the subject share still counts when it covers SHARE of the frame, is SIDE pixels on its shorter side and its surround is plain (BUSY); SHARE 0 off.
+            string[] d3 = deliberate.Split(',');
+            OneOcr.Layout.DisplayFallback.DeliberateMinShare = double.Parse(d3[0], CultureInfo.InvariantCulture);
+            if (d3.Length > 1) { OneOcr.Layout.DisplayFallback.DeliberateMinSide = double.Parse(d3[1], CultureInfo.InvariantCulture); }
+            if (d3.Length > 2) { OneOcr.Layout.DisplayFallback.PlainMaxBusy = double.Parse(d3[2], CultureInfo.InvariantCulture); }
+        }
+
+        if (o.TryGetValue("tileconf", out string? tileConf))
+        {
+            OneOcr.Layout.DisplayFallback.TileMinConfidence = double.Parse(tileConf, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("legendsearch", out string? legendSearch))
+        {
+            OcrEngine.EarlyLegendSearch = legendSearch != "0";
+        }
+
+        if (o.TryGetValue("tilesalways", out string? tilesAlways))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.FinderTilesAlways = int.Parse(tilesAlways, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("findertiles", out string? finderTiles))
+        {
+            // --findertiles N: pictures whose long side is at least N times the finder view (512 px) get the tiled finder read when the whole-picture read finds no window (0 off).
+            OneOcr.Detection.DisplayRefiningDetector.FinderTileMinScale = double.Parse(finderTiles, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("legends", out string? legends))
         {
             // --legends K[,RAW]: K 0 reads a display photo without the printed legends beside the readouts (as 1.6.3), 1 adds them; RAW is the raw confidence a legend needs.
@@ -164,6 +194,16 @@ internal static class MsRun
             if (g.Length > 1)
             {
                 OneOcr.Layout.DisplayFallback.LegendRaw = double.Parse(g[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (g.Length > 2)
+            {
+                OneOcr.Layout.DisplayFallback.LegendMargin = double.Parse(g[2], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (g.Length > 3)
+            {
+                OneOcr.Layout.DisplayFallback.LegendReadoutArea = double.Parse(g[3], System.Globalization.CultureInfo.InvariantCulture);
             }
 
             if (g.Length > 2)
