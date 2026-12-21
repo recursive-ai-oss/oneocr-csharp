@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-Display reading, from the issue reporter's second set of photos, and small pictures that lie turned. Readings of documents and of every other picture are unchanged, down to the byte, except small pictures that really are turned. The API is unchanged.
+Display reading, from the issue reporter's second set of photos; display photos read about a third faster; and small pictures that lie turned. Readings of documents and of every other picture are unchanged, down to the byte, except small pictures that really are turned. The API is unchanged.
 
 ### Fixed
 
@@ -16,6 +16,11 @@ Display reading, from the issue reporter's second set of photos, and small pictu
 ### Measured
 
 On the 1,019 real display photos, each read by models that never saw it: readouts found, characters read wrong and readouts exactly right on the 60 evaluation photos in which the readouts cover at least 5 % of the picture are unchanged from 1.6.5 (found 63.2 %, 87.3 % of the text lines exactly right, 3.6 % of their characters wrong); over all 772 such photos found stays 63.6 %. The 247 photos in which the readouts cover less than 5 % of the picture still mostly read as ordinary text; 18 more of them, all deliberate photos of a meter, now read as displays.
+
+### Changed
+
+- **Large pages estimate their noise on several threads.** The noise estimate of a big photo now uses all the threads you give it. Every reading is unchanged, down to the byte, on every instruction set and thread count.
+- **Display photos read about a third faster.** A photo of a device whose ordinary reading already tried the tilted angles no longer has them tried a second time for the display: the display reading still turns the picture by quarter turns, which the ordinary reading does not. Photos of more than about 4 megapixels are read by the display stages at that size, with every box mapped back to the photo's own pixels, which cuts the time on 12-megapixel phone photos and the memory they need. On the photos kept apart from training, the share of readouts found stays within a point (63.6 % to 63.5 % of all photos in which the display is the subject, 63.2 % to 64.4 % on the held-out set) and the share of characters read wrong falls slightly; on four of the electricity-meter photos a readout that was read exactly right is now read wrong. Pictures that are documents, and every picture that never reaches the display stages, read exactly as before.
 
 ## [1.6.5] - 2026-12-18
 

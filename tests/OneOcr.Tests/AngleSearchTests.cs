@@ -111,6 +111,37 @@ public class AngleSearchTests
     }
 
     [Fact]
+    public void ASearchWithoutTiltsReadsTheQuarterTurnsOnly()
+    {
+        OcrPage first = WordPage("12.5", 1f, display: true);
+        OcrPage better = WordPage("12345.678", 1f, display: true);
+        var tilted = new List<int>();
+        var quarters = new List<int>();
+        OcrPage? ReadAt(int slope, int degree)
+        {
+            tilted.Add(slope);
+            return better;
+        }
+
+        OcrPage? ReadQuarter(int turns, int degree)
+        {
+            quarters.Add(turns);
+            return turns == 2 ? better : first;
+        }
+
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, false, ReadQuarter, 1, 1, default, tilts: false);
+        Assert.Equal([1, 2, 3], quarters);
+        Assert.Empty(tilted);
+        Assert.Equal(180, angle);
+        Assert.Same(better, page);
+
+        (page, angle) = PageAngleSearch.Search(first, ReadAt, false, (t, d) => first, 1, 1, default, tilts: false);
+        Assert.Null(angle);
+        Assert.Same(first, page);
+        Assert.Empty(tilted);
+    }
+
+    [Fact]
     public void ASearchRefinesAroundTheBestCoarseAngle()
     {
         OcrPage first = Scored(10);

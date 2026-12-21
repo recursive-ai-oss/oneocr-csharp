@@ -183,7 +183,7 @@ internal sealed class PageDetector : IPageDetector
 
             StageClock.Stop("n1 detector resize", clock);
             clock = StageClock.Start();
-            double? sigma = _model.Postprocess.HasRule ? PageNoise.Sigma(source, nw, nh) : null;
+            double? sigma = _model.Postprocess.HasRule ? (scaled is not null ? PageNoise.Sigma(scaled, nw, nh, degree) : PageNoise.Sigma(source, nw, nh)) : null;
             StageClock.Stop("n2 page noise", clock);
             clock = StageClock.Start();
             canvas = _floats.Rent((long)paddedW * paddedH);
