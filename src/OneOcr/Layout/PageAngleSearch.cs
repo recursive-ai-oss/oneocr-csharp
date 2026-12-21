@@ -35,6 +35,50 @@ internal static class PageAngleSearch
     /// <summary>Coarse step in units of 5 degrees (2 = 10 degrees).</summary>
     internal static int CoarseStep = 2;
 
+    /// <summary>
+    /// A small picture with few words whose first reading is weak may simply be turned by a quarter (a card or a label photographed upside down): it is read in the other three
+    /// quarter turns. The first reading must hold at most this many words; larger pages are searched by angle only, as before.
+    /// </summary>
+    internal static int TurnMaxWords = 40;
+
+    /// <summary>A quarter turn replaces the first reading only when its score is at least this many times the first one's (a clear margin: turning garbage gives garbage).</summary>
+    internal static double TurnMargin = 2.0;
+
+    /// <summary>... and its score is at least this (two or three confidently read words), so two weak readings of noise are never told apart.</summary>
+    internal static double TurnFloor = 10;
+
+    /// <summary>... and at least this share of its characters are in confidently read words: the turned page reads as text, not merely better than a bad reading.</summary>
+    internal static double TurnShare = 0.6;
+
+    /// <summary>Whether a reading of a few words that is weak enough for the full angle search is also a candidate for the quarter turns.</summary>
+    internal static bool TurnTrigger(OcrPage first) => first.Words.Count <= TurnMaxWords;
+
+    // The share of the characters of a reading that are in confidently read words.
+    private static double ConfidentShare(OcrPage page)
+    {
+        long all = 0, sure = 0;
+        foreach (OcrWord w in page.Words)
+        {
+            if (!w.FromTile)
+            {
+                all += w.Text.Length;
+                if (w.Confidence >= ConfidentWord)
+                {
+                    sure += w.Text.Length;
+                }
+            }
+        }
+
+        return all == 0 ? 0 : (double)sure / all;
+    }
+
+    /// <summary>Whether a quarter-turned reading is clearly the page and the first reading was not: see <see cref="TurnMargin"/>, <see cref="TurnFloor"/> and <see cref="TurnShare"/>.</summary>
+    internal static bool TurnAccepts(OcrPage first, OcrPage turned) =>
+        Score(turned) >= TurnFloor && Score(turned) >= Score(first) * TurnMargin && ConfidentShare(turned) >= TurnShare;
+
+    /// <summary>How many pages the quarter-turn search has been run on, and on how many it turned the page (counted for the tuning and identity runs).</summary>
+    internal static int TurnSearches, TurnTaken;
+
     /// <summary>Receives one line per reading made by the search (used to tune it).</summary>
     internal static Action<string>? Trace;
 
@@ -265,7 +309,7 @@ internal static class PageAngleSearch
     /// chosen over them in the same order as one by one: the result is the same as a serial search. Readings are never made for a phase that the earlier one ended.
     /// </summary>
     public static (OcrPage Page, int? AngleDegrees) Search(
-        OcrPage first, Func<int, int, OcrPage?> readAt, bool light, Func<int, int, OcrPage?>? readQuarter, int degree, int outerReads, CancellationToken cancellationToken)
+        OcrPage first, Func<int, int, OcrPage?> readAt, bool light, Func<int, int, OcrPage?>? readQuarter, int degree, int outerReads, CancellationToken cancellationToken, bool textQuarters = false)
     {
         // Reads one phase: lazily and in order when serial, else all at once.
         Func<int, OcrPage?> Phase(int[] arguments, Func<int, int, OcrPage?> read)
@@ -297,14 +341,32 @@ internal static class PageAngleSearch
         if (readQuarter is not null)
         {
             // A page with a device display on it may simply lie on its side: the three other quarter turns are read first, and a winner ends the search.
+            // The same holds for a small picture of a few words that reads badly (textQuarters), judged by the score of every confidently read word.
             int quarter = 0;
-            double quarterThreshold = QuarterScore(first) * Margin;
+            if (textQuarters)
+            {
+                Interlocked.Increment(ref TurnSearches);
+            }
+
+            double quarterThreshold = textQuarters ? 0 : QuarterScore(first) * Margin;
             Func<int, OcrPage?> quarters = Phase([1, 2, 3], readQuarter);
             for (int q = 1; q <= 3; q++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 OcrPage? page = quarters(q - 1);
-                Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"quarter {q} {(page is null ? -1 : QuarterScore(page)):0.##}"));
+                Trace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"quarter {q} {(page is null ? -1 : textQuarters ? Score(page) : QuarterScore(page)):0.##}"));
+                if (textQuarters)
+                {
+                    if (page is not null && TurnAccepts(first, page) && Score(page) > quarterThreshold)
+                    {
+                        quarterThreshold = Score(page);
+                        best = page;
+                        quarter = q;
+                    }
+
+                    continue;
+                }
+
                 if (page is not null && QuarterScore(page) > quarterThreshold && (!guard || DisplayScore(page) > firstDisplay))
                 {
                     quarterThreshold = QuarterScore(page);
@@ -315,6 +377,11 @@ internal static class PageAngleSearch
 
             if (quarter != 0)
             {
+                if (textQuarters)
+                {
+                    Interlocked.Increment(ref TurnTaken);
+                }
+
                 return (best, 90 * quarter);
             }
         }

@@ -68,6 +68,7 @@ internal static class Program
             "group" => GroupBench.Run(options),
             "gemm" => GemmBench.Run(options),
             "ocrhash" => OcrHash.Run(options),
+            "turntune" => TurnTune.Run(options),
             "mathhash" => MathHash.Run(options),
             "trainstep" => TrainBench.Run(options),
             "detect" => DetectBench.Run(options),

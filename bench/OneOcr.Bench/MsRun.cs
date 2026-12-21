@@ -21,6 +21,12 @@ internal static class MsRun
         string root = o.TryGetValue("root", out string? r) ? r : o.ContainsKey("lines") ? string.Empty : throw new ArgumentException("missing --root");
         string outRoot = o.TryGetValue("out", out string? ou) ? ou : throw new ArgumentException("missing --out");
         int degree = o.TryGetValue("degree", out string? d) ? int.Parse(d, CultureInfo.InvariantCulture) : 0;
+        if (o.ContainsKey("noturn"))
+        {
+            // --noturn 1: no quarter-turn search for small, badly read pictures (reads as before it existed).
+            OneOcr.Layout.PageAngleSearch.TurnMaxWords = -1;
+        }
+
         bool resume = o.ContainsKey("resume");
         string[]? only = o.TryGetValue("sets", out string? s) ? s.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
         string[]? languages = o.TryGetValue("languages", out string? l) ? l.Split(',', StringSplitOptions.RemoveEmptyEntries) : null;
@@ -424,6 +430,7 @@ internal static class MsRun
                 }
 
                 clock.Restart();
+                int searchedBefore = OneOcr.Layout.PageAngleSearch.TurnSearches, takenBefore = OneOcr.Layout.PageAngleSearch.TurnTaken;
                 angleLines.Clear();
                 CropDump.Page = id;
                 scanFile = Path.Combine(outDir, "scan.tsv");
@@ -450,6 +457,12 @@ internal static class MsRun
                 }
 
                 OneOcr.Layout.StageTrace.Sink = null;
+                if (OneOcr.Layout.PageAngleSearch.TurnSearches != searchedBefore)
+                {
+                    // The quarter-turn search of small, badly read pictures ran on this page (and turned it when the second column is 1).
+                    File.AppendAllText(Path.Combine(outDir, "turns.txt"), id + "\t" + (OneOcr.Layout.PageAngleSearch.TurnTaken != takenBefore ? 1 : 0) + "\n");
+                }
+
                 if (page.Regions.Any(r => r.BlockIndices.Any(i => i < 0 || i >= page.Blocks.Count)))
                 {
                     File.AppendAllText(Path.Combine(outDir, "badregions.txt"), id + "\n");

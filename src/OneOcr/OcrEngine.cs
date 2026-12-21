@@ -41,6 +41,12 @@ public sealed partial class OcrEngine
     // A first look at the display stages, made by the ordinary reading of a few-word picture just before its angle search (see EarlyDisplayMode).
     private EarlyDisplay? _early;
 
+    // Whether a small, badly read picture is tried in the other quarter turns (see PageAngleSearch.TurnTrigger). Off in the engine of the display pass, which the ordinary pass has already covered.
+    private bool _textTurns = true;
+
+    // Set when the quarter-turn search of a small picture turned it: the picture is then a text picture, read upright, and the display stages leave it alone.
+    private bool _textTurned;
+
     // The detector the early look reads with: the display detector sharing this reading's memo.
     private IPageDetector? _earlyDetector;
 
@@ -1039,14 +1045,14 @@ public sealed partial class OcrEngine
                     return early.First is { } first ? DisplayFallback.AddLegends(first, ordinary) : ordinary;
                 }
 
-                if (!DisplayFallback.ReadsAsDocument(ordinary) && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
+                if (!plain._textTurned && !DisplayFallback.ReadsAsDocument(ordinary) && !DisplayFallback.IsFieldCrop(image.Width, image.Height, dpi))
                 {
                     // The display stages may only add to a picture whose subject is a display: unless they read a confident readout in a window that takes a large share of the
                     // picture (see DisplayFallback.SubjectMinShare), the ordinary reading is the page. A few-word picture such as a short list or a screenshot is not a document by the
                     // counts above, and a clock on a wall is not the subject of its photo; the stages would add specks and phantom readouts to both.
                     passClock = StageClock.Start();
                     StageClock.Prefix = "dsp/";
-                    OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
+                    OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier) { _textTurns = false }
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                     StageClock.Prefix = string.Empty;
                     StageClock.Stop("pass display", passClock);
@@ -1414,9 +1420,13 @@ public sealed partial class OcrEngine
 
         // The quarter turns are an orientation decision: with DetectOrientation off a page is never turned by a quarter, whatever is on it.
         bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
-        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken);
+        // A small, badly read picture of a few words (a card or a label photographed upside down) is read in the other quarter turns too. Field crops are deliberate, upright crops and
+        // never searched; the display pass leaves it to the ordinary pass.
+        bool textTurn = orient && !display && _textTurns && !light && PageAngleSearch.TurnTrigger(first) && !DisplayFallback.IsFieldCrop(source.FrameWidth, source.FrameHeight, dpi);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display || textTurn ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken, textTurn);
         if (angle is int a)
         {
+            _textTurned |= textTurn && a % 90 == 0;
             var diagnostics = new List<OcrDiagnostic>(page.Diagnostics) { PageAngleSearch.Note(a) };
             return new OcrPage(
                 page.Index, page.Width, page.Height, page.UnitsPerInch, page.Blocks, page.Regions, page.Tables, page.KeyValues, diagnostics, page.ToPdf, page.Orientation, page.SkewDegrees, page.VerticalUnitsPerInch);

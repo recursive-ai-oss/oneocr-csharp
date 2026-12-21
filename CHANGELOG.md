@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **A small picture of a few words that lies turned is now turned upright.** A card, badge or label photographed upside down or on its side (a 675 by 425 bank card with about eleven words) was read as noise, and the angle search then tilted the noise by up to 20 degrees. When the first reading of a picture of at most 40 words is mostly doubtful, the other three quarter turns are read too, and one is kept only when it holds at least twice the confidently read text, at least two or three confident words, and mostly confident text. Pages and pictures that read well pay nothing and read the same, down to the byte; field crops under 65,536 pixels (at 200 dpi) are never turned this way, and with `DetectOrientation` off nothing is turned.
+
 ## [1.6.5] - 2026-12-18
 
 Display reading, from the issue reporter's retest, and a faster display reading. Readings of documents and of every other picture are unchanged, down to the byte. The API is unchanged.
