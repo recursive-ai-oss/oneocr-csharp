@@ -57,6 +57,9 @@ public sealed partial class OcrEngine
 
         public bool Settled { get; set; }
 
+        /// <summary>Set when the look found a display that is the subject of the picture, confident or not: the picture is then not also tried as a turned text picture.</summary>
+        public bool SubjectSeen { get; set; }
+
         public OcrPage? Taken { get; set; }
 
         /// <summary>The first ordinary reading of the picture when the look settled it: the printed legends of the display are taken from it (see DisplayFallback.AddLegends).</summary>
@@ -1026,6 +1029,7 @@ public sealed partial class OcrEngine
                             return false;
                         }
 
+                        early!.SubjectSeen = true;
                         (double score, float lowest) = PageAngleSearch.DisplayReadouts(look);
                         if (score < EarlyMinScore || lowest < EarlyMinConfidence)
                         {
@@ -1464,7 +1468,7 @@ public sealed partial class OcrEngine
         bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
         // A small, badly read picture of a few words (a card or a label photographed upside down) is read in the other quarter turns too. Field crops are deliberate, upright crops and
         // never searched; the display pass leaves it to the ordinary pass.
-        bool textTurn = orient && !display && _textTurns && !light && PageAngleSearch.TurnTrigger(first) && !DisplayFallback.IsFieldCrop(source.FrameWidth, source.FrameHeight, dpi);
+        bool textTurn = orient && !display && _textTurns && !light && PageAngleSearch.TurnTrigger(first) && _early is not { SubjectSeen: true } && !DisplayFallback.IsFieldCrop(source.FrameWidth, source.FrameHeight, dpi);
         // The page's background value is the same for every angle tried.
         byte background = PageRotation.Background(PixelSpans.AsBytes(source.Pixels.AsSpan(0, source.Width * source.Height)));
         OcrPage? ReadAt(int slope, int readDegree)
