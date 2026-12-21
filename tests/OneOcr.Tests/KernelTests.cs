@@ -102,36 +102,6 @@ public class KernelTests
     }
 
     [Fact]
-    public void GemmPathsAgreeWhenTheOutputRowsAreWiderThanTheMatrix()
-    {
-        // Whole 3 x 2 tiles are stored straight from the registers; the rows around them, the odd column and the gaps between output rows must
-        // come out as with the scalar path (the gaps untouched).
-        var rng = new Random(7);
-        foreach (int k in new[] { 16, 32, 48, 64 })
-        {
-            foreach (int m in new[] { 3, 4, 5, 6, 9, 10, 31 })
-            {
-                foreach (int n in new[] { 2, 3, 4, 6, 7, 16 })
-                {
-                    float[] a = Random(rng, m * k), b = Random(rng, n * k), bias = Random(rng, n);
-                    int ldcRow = n + 5;
-                    foreach (bool useBias in new[] { false, true })
-                    {
-                        var expected = new float[(m * ldcRow) + 3];
-                        Gemm.NT(KernelPath.Scalar, a, k, b, k, m, n, k, useBias ? bias : default, expected, ldcRow, 1);
-                        foreach (KernelPath path in Vectors)
-                        {
-                            var got = new float[expected.Length];
-                            Gemm.NT(path, a, k, b, k, m, n, k, useBias ? bias : default, got, ldcRow, 1);
-                            AssertBitEqual(expected, got, $"{path} gemm m={m} n={n} k={k} bias={useBias} ldcRow={ldcRow}");
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    [Fact]
     public void GemmPathsAgreeWhenTheRowsOfAFillSeveralCacheBlocks()
     {
         // Rows of A are taken in blocks that fit the second-level cache, so a tall A with long rows crosses block boundaries that are

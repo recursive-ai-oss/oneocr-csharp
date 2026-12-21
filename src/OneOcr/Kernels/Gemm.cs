@@ -129,32 +129,18 @@ internal static unsafe partial class Gemm
         // against it. With A as the outer loop, B (a whole weight matrix in the recurrent layers) would be streamed once per row tile.
         // Each output is still one tile accumulation over the same k, so the order of every dot product is unchanged.
         int blockRows = (int)Math.Clamp(16384L / ((long)lda * sizeof(float)) / mr * mr, mr, 1 << 20);
-        bool direct3x2 = path == KernelPath.Avx2 && ldcCol == 1;
         for (int iBlock = 0; iBlock < m; iBlock += blockRows)
         {
             int iEnd = Math.Min(m, iBlock + blockRows);
             for (int j0 = 0; j0 < n; j0 += nr)
             {
                 int cols = Math.Min(nr, n - j0);
-                int iStart = iBlock;
-                if (direct3x2 && cols == 2)
-                {
-                    // Full 3 x 2 tiles: pointers advance by plain additions and the outputs are stored straight from the registers.
-                    float* b0 = b + ((long)j0 * ldb), b1 = b0 + ldb, biasPair = bias == null ? null : bias + j0;
-                    float* a0 = a + ((long)iBlock * lda), cRow = c + (iBlock * ldcRow) + j0;
-                    for (; iStart + 3 <= iEnd; iStart += 3, a0 += 3L * lda, cRow += 3 * ldcRow)
-                    {
-                        Tile3x2Avx2Core(a0, a0 + lda, a0 + (2L * lda), b0, b1, 1, k, 0, out Vector128<float> sums0, out Vector128<float> sums1);
-                        Store3x2(sums0, sums1, biasPair, cRow, ldcRow);
-                    }
-                }
-
                 for (int q = 0; q < nr; q++)
                 {
                     bp[q] = b + ((long)(j0 + Math.Min(q, cols - 1)) * ldb);
                 }
 
-                for (int i0 = iStart; i0 < iEnd; i0 += mr)
+                for (int i0 = iBlock; i0 < iEnd; i0 += mr)
                 {
                     int rows = Math.Min(mr, iEnd - i0);
                     for (int r = 0; r < mr; r++)
@@ -648,17 +634,8 @@ internal static unsafe partial class Gemm
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Tile3x2Avx2(float** ap, float** bp, int nSeg, int kSeg, long aSegStride, float* tile)
     {
-        Tile3x2Avx2Core(ap[0], ap[1], ap[2], bp[0], bp[1], nSeg, kSeg, aSegStride, out Vector128<float> sums0, out Vector128<float> sums1);
-        Sse.Store(tile, sums0);
-        Sse.Store(tile + 4, sums1);
-    }
-
-    // The tile of Tile3x2Avx2 for three A rows against two B rows: sums0 holds the finished sums of the three rows against B row 0 in lanes
-    // 0..2 (lane 3 is the zero of the unused fourth row), sums1 those against B row 1.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal static void Tile3x2Avx2Core(
-        float* a0, float* a1, float* a2, float* b0, float* b1, int nSeg, int kSeg, long aSegStride, out Vector128<float> sums0, out Vector128<float> sums1)
-    {
+        float* a0 = ap[0], a1 = ap[1], a2 = ap[2];
+        float* b0 = bp[0], b1 = bp[1];
         Vector256<float> z = Vector256<float>.Zero;
         Vector256<float> c00l = z, c00h = z, c10l = z, c10h = z, c20l = z, c20h = z;
         Vector256<float> c01l = z, c01h = z, c11l = z, c11h = z, c21l = z, c21h = z;
@@ -686,26 +663,7 @@ internal static unsafe partial class Gemm
         }
 
         Vector128<float> zero = Vector128<float>.Zero;
-        sums0 = Reduce4Outputs(Fold(c00l, c00h), Fold(c10l, c10h), Fold(c20l, c20h), zero);
-        sums1 = Reduce4Outputs(Fold(c01l, c01h), Fold(c11l, c11h), Fold(c21l, c21h), zero);
-    }
-
-    // Writes a finished 3 x 2 tile (see Tile3x2Avx2Core) to three rows of C, two adjacent outputs each, adding the two biases when given.
-    // The same single addition per output as StoreTile, done with vector instructions.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void Store3x2(Vector128<float> sums0, Vector128<float> sums1, float* bias, float* c, long ldcRow)
-    {
-        Vector128<float> lo = Sse.UnpackLow(sums0, sums1);
-        Vector128<float> hi = Sse.UnpackHigh(sums0, sums1);
-        if (bias != null)
-        {
-            Vector128<float> bv = Vector128.Create(bias[0], bias[1], bias[0], bias[1]);
-            lo = Sse.Add(lo, bv);
-            hi = Sse.Add(hi, bv);
-        }
-
-        Sse.StoreLow(c, lo);
-        Sse.StoreHigh(c + ldcRow, lo);
-        Sse.StoreLow(c + (2 * ldcRow), hi);
+        Sse.Store(tile, Reduce4Outputs(Fold(c00l, c00h), Fold(c10l, c10h), Fold(c20l, c20h), zero));
+        Sse.Store(tile + 4, Reduce4Outputs(Fold(c01l, c01h), Fold(c11l, c11h), Fold(c21l, c21h), zero));
     }
 }

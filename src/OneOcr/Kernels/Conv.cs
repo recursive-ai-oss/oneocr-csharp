@@ -90,15 +90,6 @@ internal static unsafe partial class Gemm
                 for (int j0 = 0; j0 < oc; j0 += nr)
                 {
                     int cols = Math.Min(nr, oc - j0);
-                    if (path == KernelPath.Avx2 && rows == 3 && cols == 2)
-                    {
-                        // A full 3 x 2 tile: stored straight from the registers (the same sums and the same single bias addition).
-                        float* b0 = pw + (j0 * total) + first;
-                        Tile3x2Avx2Core(ap[0], ap[1], ap[2], b0, b0 + total, tapRows, (int)kSeg, rowStride, out Vector128<float> sums0, out Vector128<float> sums1);
-                        Store3x2(sums0, sums1, pbias + j0, pout + ((long)i0 * oc) + j0, oc);
-                        continue;
-                    }
-
                     for (int q = 0; q < nr; q++)
                     {
                         bp[q] = pw + ((j0 + Math.Min(q, cols - 1)) * total) + first;
