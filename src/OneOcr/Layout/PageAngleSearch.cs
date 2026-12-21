@@ -263,9 +263,10 @@ internal static class PageAngleSearch
     /// The search with readings that may run side by side. Every reading of a phase (the three quarter turns, the coarse angles, the two fine ones) is wanted whatever the others
     /// score, so with <paramref name="outerReads"/> above 1 the readings of a phase are made together, each with its share of the <paramref name="degree"/> threads, and the winner is then
     /// chosen over them in the same order as one by one: the result is the same as a serial search. Readings are never made for a phase that the earlier one ended.
+    /// With <paramref name="tilts"/> false only the quarter turns are tried.
     /// </summary>
     public static (OcrPage Page, int? AngleDegrees) Search(
-        OcrPage first, Func<int, int, OcrPage?> readAt, bool light, Func<int, int, OcrPage?>? readQuarter, int degree, int outerReads, CancellationToken cancellationToken)
+        OcrPage first, Func<int, int, OcrPage?> readAt, bool light, Func<int, int, OcrPage?>? readQuarter, int degree, int outerReads, CancellationToken cancellationToken, bool tilts = true)
     {
         // Reads one phase: lazily and in order when serial, else all at once.
         Func<int, OcrPage?> Phase(int[] arguments, Func<int, int, OcrPage?> read)
@@ -317,6 +318,11 @@ internal static class PageAngleSearch
             {
                 return (best, 90 * quarter);
             }
+        }
+
+        if (!tilts)
+        {
+            return (best, null);
         }
 
         // Ties go to the smaller angle and, between the two signs, to the positive one: candidates are tried in that order and replace the best only when strictly better.

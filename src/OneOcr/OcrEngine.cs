@@ -47,8 +47,13 @@ public sealed partial class OcrEngine
     /// <summary>A picture of more pixels than this is read by the display stages at a reduced size (0 reads at the picture's own size; the default is 4 million pixels); the boxes are mapped back to the picture's pixels.</summary>
     internal static long DisplayPassPixelCap = 4_000_000;
 
-    // Set on the engine of the display stages: the reduced size to read at (0: none).
+    /// <summary>Whether the display stages' angle search also tries tilted angles when the ordinary reading of the picture has already searched them (false, the default: it tries the quarter turns only, which the ordinary reading does not).</summary>
+    internal static bool DisplayTiltSearch;
+
+    // Set on the engine of the display stages: the reduced size to read at (0: none), and whether the tilted angles were already searched by the ordinary reading.
     private long _pixelCap;
+    private bool _skipTilts;
+    private bool _searched;
 
     private sealed class EarlyDisplay(Func<OcrPage, Func<OcrPage?>, bool> decide)
     {
@@ -1055,6 +1060,7 @@ public sealed partial class OcrEngine
                     OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
                     {
                         _pixelCap = DisplayPassPixelCap,
+                        _skipTilts = plain._searched && !DisplayTiltSearch,
                     }
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                     StageClock.Prefix = string.Empty;
@@ -1445,7 +1451,8 @@ public sealed partial class OcrEngine
 
         // The quarter turns are an orientation decision: with DetectOrientation off a page is never turned by a quarter, whatever is on it.
         bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
-        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken);
+        (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken, tilts: !_skipTilts);
+        _searched = true;
         if (angle is int a)
         {
             var diagnostics = new List<OcrDiagnostic>(page.Diagnostics) { PageAngleSearch.Note(a) };

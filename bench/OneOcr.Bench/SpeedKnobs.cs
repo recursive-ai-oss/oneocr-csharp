@@ -13,5 +13,10 @@ internal static class SpeedKnobs
         {
             OcrEngine.DisplayPassPixelCap = cap;
         }
+
+        if (Environment.GetEnvironmentVariable("ONEOCR_DISPLAY_TILT_SEARCH") == "1")
+        {
+            OcrEngine.DisplayTiltSearch = true;
+        }
     }
 }
