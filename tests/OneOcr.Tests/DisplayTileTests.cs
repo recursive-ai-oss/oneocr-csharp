@@ -112,4 +112,42 @@ public class DisplayTileTests
         Assert.True(new DetectedLine(0, 0, 10, 10, 0.9f, MinConfidence: 0.9f).Secondary);
         Assert.False(new DetectedLine(0, 0, 10, 10, 0.9f, InDisplay: true).Secondary);
     }
+
+    // Records the size and the first pixel of every picture it is asked about; finds nothing.
+    private sealed class Recording : IPageDetector
+    {
+        public List<(int Width, int Height, byte First)> Calls { get; } = [];
+
+        public PageDetection Detect(ReadOnlySpan<Gray8> page, int width, int height, BufferPool<Gray8> pixels, ResizerPool resizers, int degree, CancellationToken cancellationToken)
+        {
+            Calls.Add((width, height, page[0].V));
+            return new PageDetection { Lines = [], Regions = [], Quarter = 0, OrientationConfidence = 1 };
+        }
+    }
+
+    [Fact]
+    public void AFrameOfTwelveMegapixelsIsSearchedInNineTilesCutAtFullResolution()
+    {
+        // The window finder looks at 512 pixels, so a display of a few percent of a camera frame goes unseen in the whole picture; the nine tiles are cut from the frame's own
+        // pixels (a copy, never a reduced picture): each is 45 % of the frame's side and it is the finder, not the cut, that scales it to its input size.
+        const int Width = 4000, Height = 3000;
+        var page = new Gray8[Width * Height];
+        for (int i = 0; i < page.Length; i++)
+        {
+            page[i] = new Gray8((byte)(i % Width % 251));
+        }
+
+        var finder = new Recording();
+        var detector = new DisplayRefiningDetector(new Fixed(new PageDetection { Lines = [], Regions = [], Quarter = 0, OrientationConfidence = 1 }), new Fixed(new PageDetection { Lines = [], Regions = [], Quarter = 0, OrientationConfidence = 1 }), new DisplayRefineOptions(Levels: [1.0]), finder: finder);
+        detector.Detect(page, Width, Height, new BufferPool<Gray8>(1 << 28, 1), new ResizerPool(), 1, CancellationToken.None);
+
+        Assert.Equal(10, finder.Calls.Count);
+        Assert.Equal((Width, Height, (byte)0), finder.Calls[0]);
+        // Tiles start at 0, 27.5 % and 55 % of the frame on each axis and hold the frame's pixels: the first pixel of a tile is the frame's pixel at its corner.
+        byte[] firsts = [0, (byte)(1100 % 251), (byte)(2200 % 251)];
+        for (int t = 0; t < 9; t++)
+        {
+            Assert.Equal((1800, 1350, firsts[t % 3]), finder.Calls[1 + t]);
+        }
+    }
 }

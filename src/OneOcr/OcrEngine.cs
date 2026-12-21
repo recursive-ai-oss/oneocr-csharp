@@ -50,9 +50,6 @@ public sealed partial class OcrEngine
     // The detector the early look reads with: the display detector sharing this reading's memo.
     private IPageDetector? _earlyDetector;
 
-    /// <summary>A picture of more pixels than this is read by the display stages at a reduced size (0 reads at the picture's own size; the default is 4 million pixels); the boxes are mapped back to the picture's pixels.</summary>
-    internal static long DisplayPassPixelCap = 4_000_000;
-
     /// <summary>Whether the display stages' angle search also tries tilted angles when the ordinary reading of the picture has already searched them (false, the default: it tries the quarter turns only, which the ordinary reading does not).</summary>
     internal static bool DisplayTiltSearch;
 
@@ -62,8 +59,7 @@ public sealed partial class OcrEngine
     /// </summary>
     internal static bool SkipDisplayTilts(bool ordinarySearched, bool ordinaryFoundTilt) => ordinarySearched && !ordinaryFoundTilt && !DisplayTiltSearch;
 
-    // Set on the engine of the display stages: the reduced size to read at (0: none), and whether the tilted angles were already searched by the ordinary reading.
-    private long _pixelCap;
+    // Set on the engine of the display stages: whether the tilted angles were already searched by the ordinary reading.
     private bool _skipTilts;
     private bool _searched;
     // Whether that search turned the picture to a tilted angle (not a quarter turn): a picture that needed one is read by the display stages with the tilts searched again, or a skewed page of text reads as a display.
@@ -1081,7 +1077,6 @@ public sealed partial class OcrEngine
                     OcrPage withDisplays = new OcrEngine(_recognizer, _limits, _pixels, _masks, _resizers, _decoding, displayDetector, _confirmTurns, _options, _extras, _identifier)
                     {
                         _textTurns = false,
-                        _pixelCap = DisplayPassPixelCap,
                         _skipTilts = SkipDisplayTilts(plain._searched, plain._tiltFound),
                     }
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
@@ -1254,28 +1249,6 @@ public sealed partial class OcrEngine
             ImageGuard.Run(() => image.CopyPixelsTo<Gray8>(gray.AsSpan(0, pixelCount), new ImageRect(0, 0, width, height), useRegionCache: false, degree, cancellationToken));
             StageClock.Stop("1 decode+gray copy", t);
             var stretchNotes = new List<OcrDiagnostic>();
-            if (_pixelCap > 0 && pixels > _pixelCap && (verticalDpi is null || verticalDpi == dpi))
-            {
-                // A large picture is read at a reduced size and the boxes are mapped back (see DisplayPassPixelCap).
-                double shrink = Math.Sqrt((double)_pixelCap / pixels);
-                int smallWidth = Math.Max(1, (int)(width * shrink)), smallHeight = Math.Max(1, (int)(height * shrink));
-                Gray8[] small = _pixels.Rent((long)smallWidth * smallHeight);
-                try
-                {
-                    long shrinkClock = StageClock.Start();
-                    PageStretch.Resize(gray.AsSpan(0, pixelCount), width, height, small.AsSpan(0, smallWidth * smallHeight), smallWidth, smallHeight, _resizers, cancellationToken);
-                    StageClock.Stop("2 reduce", shrinkClock);
-                    OcrPage readSmall = ReadPrepared(small, smallWidth, smallHeight, pageIndex, dpi * shrink, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
-                    OcrPage mapped = PageStretch.MapBack(readSmall, width, height, smallWidth, smallHeight, 1, 1, stretchNotes);
-                    return WordUnits.Group(new OcrPage(
-                        mapped.Index, width, height, readSmall.UnitsPerInch * ((double)width / smallWidth), mapped.Blocks, mapped.Regions, mapped.Tables, mapped.KeyValues, mapped.Diagnostics, mapped.ToPdf, mapped.Orientation, mapped.SkewDegrees, mapped.VerticalUnitsPerInch));
-                }
-                finally
-                {
-                    _pixels.Return(small);
-                }
-            }
-
             if (!PageStretch.Plan(dpi, verticalDpi, width, height, _limits.MaxImagePixels, stretchNotes, out int stretchedWidth, out int stretchedHeight))
             {
                 OcrPage plain = WordUnits.Group(ReadPrepared(gray, width, height, pageIndex, dpi, degree, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken));
