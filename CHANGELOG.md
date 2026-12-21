@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster on processors without AVX-512.** The small matrix products that dominate the page and display detectors are stored straight from registers on AVX2 machines, so a display photo reads about 17 % faster on one core there (a Ryzen 5 or an older Core i5 class desktop). Estimating the noise of a large page now uses all the threads you give it. Every reading is unchanged, down to the byte, on every instruction set and thread count.
+
 ## [1.6.5] - 2026-12-18
 
 Display reading, from the issue reporter's retest, and a faster display reading. Readings of documents and of every other picture are unchanged, down to the byte. The API is unchanged.

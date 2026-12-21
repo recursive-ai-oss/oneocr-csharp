@@ -25,11 +25,17 @@ internal static class PageNoise
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>
     /// <returns>The estimate; the median is an integer, so the result is exactly reproducible.</returns>
-    public static double Sigma(ReadOnlySpan<Gray8> page, int width, int height)
+    public static double Sigma(ReadOnlySpan<Gray8> page, int width, int height) => SigmaOf(page, width, height);
+
+    /// <summary>
+    /// The same estimate with the rows counted on up to <paramref name="degree"/> threads. The histogram is an exact integer count, so
+    /// the result does not depend on the degree.
+    /// </summary>
+    public static double Sigma(Gray8[] page, int width, int height, int degree)
     {
-        if (width < 3 || height < 3)
+        if (degree <= 1 || width < 3 || height < 3 || (long)width * height < (1 << 18))
         {
-            return 0;
+            return SigmaOf(page, width, height);
         }
 
         if (page.Length < (long)width * height)
@@ -37,9 +43,31 @@ internal static class PageNoise
             throw new ArgumentException("The page is smaller than its declared shape.", nameof(page));
         }
 
-        Span<int> histogram = stackalloc int[MaxResponse + 1];
-        histogram.Clear();
-        for (int y = 1; y < height - 1; y++)
+        int interior = height - 2;
+        int bands = Math.Min(degree * 2, interior);
+        var parts = new int[bands][];
+        ParallelRun.For(bands, degree, b =>
+        {
+            int from = 1 + (int)((long)interior * b / bands), to = 1 + (int)((long)interior * (b + 1) / bands);
+            var h = new int[MaxResponse + 1];
+            CountRows(page, width, from, to, h);
+            parts[b] = h;
+        }, CancellationToken.None);
+        int[] total = parts[0];
+        for (int b = 1; b < bands; b++)
+        {
+            for (int v = 0; v < total.Length; v++)
+            {
+                total[v] += parts[b][v];
+            }
+        }
+
+        return Median(total, width, height);
+    }
+
+    private static void CountRows(ReadOnlySpan<Gray8> page, int width, int fromRow, int toRow, Span<int> histogram)
+    {
+        for (int y = fromRow; y < toRow; y++)
         {
             ReadOnlySpan<Gray8> up = page.Slice((y - 1) * width, width);
             ReadOnlySpan<Gray8> mid = page.Slice(y * width, width);
@@ -52,7 +80,10 @@ internal static class PageNoise
                 histogram[r < 0 ? -r : r]++;
             }
         }
+    }
 
+    private static double Median(ReadOnlySpan<int> histogram, int width, int height)
+    {
         long total = (long)(width - 2) * (height - 2);
         long half = (total + 1) / 2;
         long seen = 0;
@@ -66,6 +97,24 @@ internal static class PageNoise
         }
 
         return MaxResponse / SigmaDivisor;
+    }
+
+    private static double SigmaOf(ReadOnlySpan<Gray8> page, int width, int height)
+    {
+        if (width < 3 || height < 3)
+        {
+            return 0;
+        }
+
+        if (page.Length < (long)width * height)
+        {
+            throw new ArgumentException("The page is smaller than its declared shape.", nameof(page));
+        }
+
+        Span<int> histogram = stackalloc int[MaxResponse + 1];
+        histogram.Clear();
+        CountRows(page, width, 1, height - 1, histogram);
+        return Median(histogram, width, height);
     }
 
     /// <summary>

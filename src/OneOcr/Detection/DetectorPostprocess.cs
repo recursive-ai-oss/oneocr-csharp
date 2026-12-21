@@ -93,7 +93,7 @@ internal static class DetectorPostprocess
     /// <param name="pageWidth">Page width in pixels.</param>
     /// <param name="pageHeight">Page height in pixels.</param>
     /// <param name="limits">Bounds on the number of lines and regions.</param>
-    /// <param name="sigma">Noise estimate of the page at detector scale (<see cref="PageNoise.Sigma"/>), when the model's rule needs it.</param>
+    /// <param name="sigma">Noise estimate of the page at detector scale (<see cref="PageNoise.Sigma(ReadOnlySpan{Gray8}, int, int)"/>), when the model's rule needs it.</param>
     /// <returns>Lines, regions and orientation in page pixels.</returns>
     /// <param name="gray">The gray page at detector scale (<paramref name="grayWidth"/> by <paramref name="grayHeight"/>), when the model's faint-text recovery needs it.</param>
     /// <param name="grayWidth">Width of <paramref name="gray"/>.</param>

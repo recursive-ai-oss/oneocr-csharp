@@ -95,4 +95,17 @@ public sealed class PageNoiseTests
         Assert.Equal(0, Lines(0.5)); // noisy page, no specks: the stricter threshold
         Assert.Equal(1, Lines(0.5, options with { RuleSigmaMin = null })); // rule off
     }
+
+    [Theory]
+    [InlineData(700, 500, 4)]
+    [InlineData(641, 403, 3)]
+    [InlineData(2048, 3, 4)]
+    public void SigmaIsTheSameOnAnyNumberOfThreads(int w, int h, int degree)
+    {
+        var rng = new Random(7);
+        Gray8[] page = Page(w, h, (x, y) => ((x / 9) + (y / 7)) % 2 == 0 ? 40 + rng.Next(30) : 200 + rng.Next(40));
+        double serial = PageNoise.Sigma(page.AsSpan(), w, h);
+        Assert.Equal(serial, PageNoise.Sigma(page, w, h, 1));
+        Assert.Equal(serial, PageNoise.Sigma(page, w, h, degree));
+    }
 }
