@@ -165,10 +165,20 @@ internal static class MsRun
             if (d3.Length > 2) { OneOcr.Layout.DisplayFallback.PlainMaxBusy = double.Parse(d3[2], CultureInfo.InvariantCulture); }
         }
 
+        if (o.TryGetValue("tileconf", out string? tileConf))
+        {
+            OneOcr.Layout.DisplayFallback.TileMinConfidence = double.Parse(tileConf, CultureInfo.InvariantCulture);
+        }
+
+        if (o.TryGetValue("tilesalways", out string? tilesAlways))
+        {
+            OneOcr.Detection.DisplayRefiningDetector.FinderTilesAlways = int.Parse(tilesAlways, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("findertiles", out string? finderTiles))
         {
-            // --findertiles N: pictures whose long side is at least N pixels get the tiled finder read when the whole-picture read finds no window (0 off).
-            OneOcr.Detection.DisplayRefiningDetector.FinderTileMinSide = int.Parse(finderTiles, CultureInfo.InvariantCulture);
+            // --findertiles N: pictures whose long side is at least N times the finder view (512 px) get the tiled finder read when the whole-picture read finds no window (0 off).
+            OneOcr.Detection.DisplayRefiningDetector.FinderTileMinScale = double.Parse(finderTiles, CultureInfo.InvariantCulture);
         }
 
         if (o.TryGetValue("legends", out string? legends))
@@ -179,6 +189,16 @@ internal static class MsRun
             if (g.Length > 1)
             {
                 OneOcr.Layout.DisplayFallback.LegendRaw = double.Parse(g[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (g.Length > 2)
+            {
+                OneOcr.Layout.DisplayFallback.LegendMargin = double.Parse(g[2], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (g.Length > 3)
+            {
+                OneOcr.Layout.DisplayFallback.LegendReadoutArea = double.Parse(g[3], System.Globalization.CultureInfo.InvariantCulture);
             }
 
             if (g.Length > 2)

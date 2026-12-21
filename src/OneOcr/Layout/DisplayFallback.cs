@@ -1,3 +1,4 @@
+using System.Linq;
 using OneOcr.Recognition;
 
 namespace OneOcr.Layout;
@@ -110,14 +111,15 @@ internal static class DisplayFallback
     internal static double SubjectMinShare = 0.10;
 
     /// <summary>
-    /// Default 0.02 and 400 pixels; 0 or less: off. A window that covers less than <see cref="SubjectMinShare"/> of the frame is still the subject when the picture is a camera photo
-    /// of a device taken to read it: the window is at least this share of the frame and at least this many pixels on its shorter side (a display a person can read in the photo), and nothing
+    /// Default 0.02 and 0.13; 0 or less: off. A window that covers less than <see cref="SubjectMinShare"/> of the frame is still the subject when the picture is a camera photo
+    /// of a device taken to read it: the window is at least this share of the frame and its shorter side is at least <see cref="DeliberateMinSide"/> of the frame's shorter side (a display
+    /// that is more than a speck in the frame, whatever the resolution), and nothing
     /// else crowds the frame (see <see cref="PlainMaxBusy"/>). A 12-megapixel photo of a thermometer on a table has its display at three to five percent of the frame.
     /// </summary>
     internal static double DeliberateMinShare = 0.02;
 
-    /// <summary>See <see cref="DeliberateMinShare"/>: the shorter side of the window, in pixels.</summary>
-    internal static double DeliberateMinSide = 400;
+    /// <summary>See <see cref="DeliberateMinShare"/>: the shorter side of the window as a share of the frame's shorter side.</summary>
+    internal static double DeliberateMinSide = 0.13;
 
     /// <summary>
     /// Default 0.06. The share of 8 by 8 blocks of the picture, seen at 256 pixels on the long side and outside the window and a margin of its own size around it, whose mean gradient
@@ -140,7 +142,7 @@ internal static class DisplayFallback
         }
 
         return plain is not null && window is not null && DeliberateMinShare > 0 && share >= DeliberateMinShare
-            && Math.Min(window.Box.Right - window.Box.Left, window.Box.Bottom - window.Box.Top) >= DeliberateMinSide && plain(window);
+            && Math.Min(window.Box.Right - window.Box.Left, window.Box.Bottom - window.Box.Top) >= DeliberateMinSide * Math.Min(page.Width, page.Height) && plain(window);
     }
 
     /// <summary>
@@ -417,8 +419,19 @@ internal static class DisplayFallback
     /// <summary>Default 0.7: a legend is at most this share of the height of the tallest readout line (a brand or a model name printed large is not a legend).</summary>
     internal static double LegendMaxHeight = 0.7;
 
-    /// <summary>Default 0.5: a legend is not added when this share of the smaller of it and a line of the display reading lies under the other.</summary>
+    /// <summary>Default 0.5: a legend is not added when this share of it lies under a readout line of the display reading, unless that line's box is more than <see cref="LegendReadoutArea"/> times its own area.</summary>
     internal static double LegendOverlap = 0.5;
+
+    /// <summary>
+    /// Default 6. A readout line's box is loose (it is the detector's box grown to the ink that was read) and can hold a small legend printed on the glass between the digits; a legend whose
+    /// box is that many times smaller than the readout's is a different object, not a second reading of the readout.
+    /// </summary>
+    internal static double LegendReadoutArea = 6;
+
+    /// <summary>
+    /// Default 0.25. Printed legends sit on the bezel or beside the glass as often as on it: a legend within this share of the display window's size outside it counts as beside the display.
+    /// </summary>
+    internal static double LegendMargin = 0.25;
 
     /// <summary>
     /// A device's printed legends (units, labels, mode names such as <c>mmol/L</c>, <c>Time</c> or <c>KETONE</c>) are text, not readouts: the display recognizer reads letters into grain and edges,
@@ -447,16 +460,23 @@ internal static class DisplayFallback
             return displays;
         }
 
+        // Lines of the display reading that hold a digit are readouts and stand; a digit-free line (a printed label the display recognizer made something of) may be replaced by the
+        // ordinary reading of the same ink.
         var taken = new List<OcrBox>();
+        var replaceable = new List<OcrLine>();
         double tallest = 0;
         foreach (OcrBlock b in displays.Blocks)
         {
             foreach (OcrLine l in b.Lines)
             {
-                taken.Add(l.Box);
                 if (HasDigit(l.Text))
                 {
                     tallest = Math.Max(tallest, l.Box.Bottom - l.Box.Top);
+                    taken.Add(l.Box);
+                }
+                else
+                {
+                    replaceable.Add(l);
                 }
             }
         }
@@ -467,6 +487,7 @@ internal static class DisplayFallback
         }
 
         List<OcrBlock>? added = null;
+        List<OcrLine>? replaced = null;
         foreach (OcrBlock b in ordinary.Blocks)
         {
             if (b.IsTable)
@@ -476,9 +497,17 @@ internal static class DisplayFallback
 
             foreach (OcrLine line in b.Lines)
             {
-                if (line.Box.Bottom - line.Box.Top > LegendMaxHeight * tallest || !IsLegend(line) || !InAny(regions, line.Box) || OverlapsAny(taken, line.Box))
+                if (line.Box.Bottom - line.Box.Top > LegendMaxHeight * tallest || !IsLegend(line) || !InAny(regions, line.Box) || OverlapsAny(taken, line.Box, true))
                 {
                     continue;
+                }
+
+                foreach (OcrLine other in replaceable)
+                {
+                    if (OverlapsAny([other.Box], line.Box, false))
+                    {
+                        (replaced ??= []).Add(other);
+                    }
                 }
 
                 (added ??= []).Add(b with { Lines = [line], Box = line.Box, Quad = null });
@@ -492,8 +521,35 @@ internal static class DisplayFallback
         }
 
         return new OcrPage(
-            displays.Index, displays.Width, displays.Height, displays.UnitsPerInch, [.. displays.Blocks, .. added], displays.Regions, displays.Tables, displays.KeyValues, displays.Diagnostics, displays.ToPdf,
+            displays.Index, displays.Width, displays.Height, displays.UnitsPerInch, [.. WithoutLines(displays.Blocks, replaced), .. added], displays.Regions, displays.Tables, displays.KeyValues, displays.Diagnostics, displays.ToPdf,
             displays.Orientation, displays.SkewDegrees, displays.VerticalUnitsPerInch);
+    }
+
+    private static List<OcrBlock> WithoutLines(IReadOnlyList<OcrBlock> blocks, List<OcrLine>? removed)
+    {
+        var result = new List<OcrBlock>(blocks.Count);
+        foreach (OcrBlock b in blocks)
+        {
+            if (removed is null || !b.Lines.Any(l => removed.Exists(r => ReferenceEquals(r, l))))
+            {
+                result.Add(b);
+                continue;
+            }
+
+            OcrLine[] rest = [.. b.Lines.Where(l => !removed.Exists(r => ReferenceEquals(r, l)))];
+            if (rest.Length > 0)
+            {
+                OcrBox box = rest[0].Box;
+                foreach (OcrLine l in rest)
+                {
+                    box = new OcrBox(Math.Min(box.Left, l.Box.Left), Math.Min(box.Top, l.Box.Top), Math.Max(box.Right, l.Box.Right), Math.Max(box.Bottom, l.Box.Bottom));
+                }
+
+                result.Add(b with { Lines = rest, Box = box, Quad = null });
+            }
+        }
+
+        return result;
     }
 
     private static bool IsLegend(OcrLine line)
@@ -525,7 +581,8 @@ internal static class DisplayFallback
         double cx = (box.Left + box.Right) / 2, cy = (box.Top + box.Bottom) / 2;
         foreach (OcrBox r in regions)
         {
-            if (cx >= r.Left && cx <= r.Right && cy >= r.Top && cy <= r.Bottom)
+            double mx = LegendMargin * (r.Right - r.Left), my = LegendMargin * (r.Bottom - r.Top);
+            if (cx >= r.Left - mx && cx <= r.Right + mx && cy >= r.Top - my && cy <= r.Bottom + my)
             {
                 return true;
             }
@@ -534,13 +591,19 @@ internal static class DisplayFallback
         return false;
     }
 
-    private static bool OverlapsAny(List<OcrBox> taken, OcrBox box)
+    private static bool OverlapsAny(IReadOnlyList<OcrBox> taken, OcrBox box, bool readouts)
     {
         double area = Math.Max(1e-9, (box.Right - box.Left) * (box.Bottom - box.Top));
         foreach (OcrBox t in taken)
         {
             double iw = Math.Min(box.Right, t.Right) - Math.Max(box.Left, t.Left), ih = Math.Min(box.Bottom, t.Bottom) - Math.Max(box.Top, t.Top);
-            if (iw > 0 && ih > 0 && iw * ih >= LegendOverlap * Math.Min(area, Math.Max(1e-9, (t.Right - t.Left) * (t.Bottom - t.Top))))
+            double tArea = Math.Max(1e-9, (t.Right - t.Left) * (t.Bottom - t.Top));
+            if (readouts && tArea > LegendReadoutArea * area)
+            {
+                continue;
+            }
+
+            if (iw > 0 && ih > 0 && iw * ih >= LegendOverlap * Math.Min(area, tArea))
             {
                 return true;
             }

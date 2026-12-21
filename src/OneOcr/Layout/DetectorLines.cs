@@ -1164,7 +1164,19 @@ internal static class DetectorLines
 
                     if (EndGap > 0)
                     {
-                        ExtendEnds(page, width, y0 + start, y0 + end, threshold, inkIsBright, Math.Max(0, leftLimit), Math.Min(width, rightLimit), line.InDisplay ? DisplayEndReach : EndReach, line.InDisplay ? DisplayEndGap : EndGap, ref minX, ref maxX);
+                        int rowFrom = y0 + start, rowTo = y0 + end, endThreshold = threshold;
+                        bool endBright = inkIsBright;
+                        if (line.InDisplay && DisplayShortBand > 0 && end - start + 1 < DisplayShortBand * (y1 - y0) && LocalInk.Own(page, width, x0, x1, y0, y1) is { } wide)
+                        {
+                            // A band that is a sliver of the readout (the page-wide threshold lies inside pale digits) measures nothing: the gap and reach to follow the last digit by are the
+                            // readout's own height, and its ink is what the readout's own threshold makes of the whole box.
+                            rowFrom = y0;
+                            rowTo = y1 - 1;
+                            endThreshold = wide.Threshold;
+                            endBright = wide.InkIsBright;
+                        }
+
+                        ExtendEnds(page, width, rowFrom, rowTo, endThreshold, endBright, Math.Max(0, leftLimit), Math.Min(width, rightLimit), line.InDisplay ? DisplayEndReach : EndReach, line.InDisplay ? DisplayEndGap : EndGap, ref minX, ref maxX);
                     }
 
                     result.Add(new LineBox(minX, y0 + start, maxX - minX + 1, end - start + 1));

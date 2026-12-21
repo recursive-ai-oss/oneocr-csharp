@@ -44,4 +44,21 @@ public class DisplayLegendTests
         var other = new OcrPage(0, 500, 300, 72, noRegion.Blocks, [new OcrRegion(OcrRegionRole.Display, new OcrBox(0, 0, 300, 200), 0.9f, OcrSource.Ocr, [0])]);
         Assert.Same(other, DisplayFallback.AddLegends(ordinary, other));
     }
+
+    [Fact]
+    public void ALegendBesideTheWindowOrInsideAWideReadoutBoxIsKept()
+    {
+        // The window is 200 wide; a legend 40 pixels left of it is within a quarter of its width. The readout's box is loose and holds a legend printed between its digits.
+        var display = Page(new OcrBox(100, 0, 300, 200), Line("36.0", new OcrBox(110, 10, 290, 190), 0.99f));
+        var ordinary = Page(null, Line("Temp:", new OcrBox(30, 80, 80, 100)), Line("Gen", new OcrBox(150, 90, 190, 105)), Line("Far", new OcrBox(0, 80, 30, 100)));
+        Assert.Equal(["36.0", "Temp:", "Gen"], Texts(DisplayFallback.AddLegends(ordinary, display)));
+    }
+
+    [Fact]
+    public void ALegendReplacesADigitFreeLineOfTheDisplayReadingOverTheSameInk()
+    {
+        var display = Page(new OcrBox(0, 0, 300, 200), Line("36.0", new OcrBox(120, 10, 290, 100), 0.99f), Line("I ime", new OcrBox(20, 150, 100, 175), 0.9f));
+        var ordinary = Page(null, Line("Time:", new OcrBox(18, 148, 104, 178), 0.99f));
+        Assert.Equal(["36.0", "Time:"], Texts(DisplayFallback.AddLegends(ordinary, display)));
+    }
 }

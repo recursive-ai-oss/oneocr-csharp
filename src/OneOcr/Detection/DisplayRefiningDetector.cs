@@ -303,10 +303,13 @@ internal sealed class DisplayRefiningDetector : IPageDetector
     }
 
     /// <summary>
-    /// Default 1600; 0: off. A picture whose long side is at least this, and in which the finder's read of the whole picture proposes no window, is read again in overlapping tiles: the finder
-    /// sees the picture at 512 pixels on the long side, so a display that covers a few percent of a camera frame is a handful of pixels there and goes unseen.
+    /// Default 3; 0: off. A picture whose long side is at least this many times the finder's 512 pixel view, and in which the finder's read of the whole picture proposes no window, is read again
+    /// in overlapping tiles: the finder sees the picture shrunk by that factor, so a display that covers a few percent of a camera frame is a handful of pixels there and goes unseen.
+    /// A smaller picture gains nothing from tiles (they would only be enlarged).
     /// </summary>
-    internal static int FinderTileMinSide = 1600;
+    internal static double FinderTileMinScale = 3;
+
+    internal static int FinderTilesAlways;
 
     /// <summary>Side of a finder tile as a share of the picture's side, and the step between tiles; a display up to the overlap (side minus step) wide lies whole in some tile.</summary>
     internal static double FinderTileSide = 0.45, FinderTileStep = 0.275;
@@ -392,9 +395,16 @@ internal sealed class DisplayRefiningDetector : IPageDetector
             PageDetection whole = _finder!.Detect(page, width, height, pixels, resizers, degree, cancellationToken);
             StageClock.Stop("det finder", finderClock);
             found0 = [.. whole.Regions.Where(static r => r.Name == "display")];
-            if (found0.Count == 0 && FinderTileMinSide > 0 && Math.Max(width, height) >= FinderTileMinSide)
+            if (FinderTileMinScale > 0 && Math.Max(width, height) >= FinderTileMinScale * 512)
             {
-                found0 = FindWindowsInTiles(page, width, height, pixels, resizers, degree, cancellationToken);
+                if (found0.Count == 0)
+                {
+                    found0 = FindWindowsInTiles(page, width, height, pixels, resizers, degree, cancellationToken);
+                }
+                else if (FinderTilesAlways != 0)
+                {
+                    found0.AddRange(FindWindowsInTiles(page, width, height, pixels, resizers, degree, cancellationToken));
+                }
             }
 
             grid = FinderFallbackScan && found0.Count == 0;
