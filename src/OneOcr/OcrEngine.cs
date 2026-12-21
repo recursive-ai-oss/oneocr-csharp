@@ -1360,6 +1360,11 @@ public sealed partial class OcrEngine
         OcrPage first, SearchSource source, int pageIndex, double? dpi, int degree, bool includeChars, JunkParameters? junk, bool respace, bool digits, bool separators, bool light,
         bool orient, ScriptRouting? routing, CancellationToken cancellationToken)
     {
+        // The quarter turns are an orientation decision: with DetectOrientation off a page is never turned by a quarter, whatever is on it.
+        bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
+        // A small, badly read picture of a few words (a card or a label photographed upside down) is read in the other quarter turns too. Field crops are deliberate, upright crops and
+        // never searched; the display pass leaves it to the ordinary pass.
+        bool textTurn = orient && !display && _textTurns && !light && PageAngleSearch.TurnTrigger(first) && !DisplayFallback.IsFieldCrop(source.FrameWidth, source.FrameHeight, dpi);
         // The page's background value is the same for every angle tried.
         byte background = PageRotation.Background(PixelSpans.AsBytes(source.Pixels.AsSpan(0, source.Width * source.Height)));
         OcrPage? ReadAt(int slope, int readDegree)
@@ -1397,6 +1402,20 @@ public sealed partial class OcrEngine
 
         OcrPage? ReadQuarter(int extra, int readDegree)
         {
+            try
+            {
+                return ReadQuarterUnguarded(extra, readDegree);
+            }
+            catch (OcrLimitException) when (textTurn)
+            {
+                // A look at the other turns of a page that reads fine as it lies must not fail it: a turn that breaks a limit (the garbage of a sideways page has hundreds of line candidates)
+                // simply does not read. The first reading was inside the limits, and the caller's limits are checked on every reading that is kept.
+                return null;
+            }
+        }
+
+        OcrPage? ReadQuarterUnguarded(int extra, int readDegree)
+        {
             Gray8[] rotated = PageOrientation.Rotate(source.Pixels.AsSpan(0, source.Width * source.Height), source.Width, source.Height, extra, _pixels, out int rw, out int rh);
             try
             {
@@ -1418,11 +1437,6 @@ public sealed partial class OcrEngine
             }
         }
 
-        // The quarter turns are an orientation decision: with DetectOrientation off a page is never turned by a quarter, whatever is on it.
-        bool display = orient && (QuarterSearchForDisplays == 2 ? _detector is { HasDisplayClass: true } : QuarterSearchForDisplays == 1 && first.Regions.Any(static r => r.Role == OcrRegionRole.Display));
-        // A small, badly read picture of a few words (a card or a label photographed upside down) is read in the other quarter turns too. Field crops are deliberate, upright crops and
-        // never searched; the display pass leaves it to the ordinary pass.
-        bool textTurn = orient && !display && _textTurns && !light && PageAngleSearch.TurnTrigger(first) && !DisplayFallback.IsFieldCrop(source.FrameWidth, source.FrameHeight, dpi);
         (OcrPage page, int? angle) = PageAngleSearch.Search(first, ReadAt, light, display || textTurn ? ReadQuarter : null, degree, _detector is DisplayRefiningDetector ? SideBySideReadings : 1, cancellationToken, textTurn);
         if (angle is int a)
         {
