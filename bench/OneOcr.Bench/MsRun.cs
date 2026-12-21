@@ -156,6 +156,21 @@ internal static class MsRun
             OneOcr.Layout.DisplayFallback.SubjectMinShare = double.Parse(displaySubject, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("deliberate", out string? deliberate))
+        {
+            // --deliberate SHARE,SIDE,BUSY: a window under the subject share still counts when it covers SHARE of the frame, is SIDE pixels on its shorter side and its surround is plain (BUSY); SHARE 0 off.
+            string[] d3 = deliberate.Split(',');
+            OneOcr.Layout.DisplayFallback.DeliberateMinShare = double.Parse(d3[0], CultureInfo.InvariantCulture);
+            if (d3.Length > 1) { OneOcr.Layout.DisplayFallback.DeliberateMinSide = double.Parse(d3[1], CultureInfo.InvariantCulture); }
+            if (d3.Length > 2) { OneOcr.Layout.DisplayFallback.PlainMaxBusy = double.Parse(d3[2], CultureInfo.InvariantCulture); }
+        }
+
+        if (o.TryGetValue("findertiles", out string? finderTiles))
+        {
+            // --findertiles N: pictures whose long side is at least N pixels get the tiled finder read when the whole-picture read finds no window (0 off).
+            OneOcr.Detection.DisplayRefiningDetector.FinderTileMinSide = int.Parse(finderTiles, CultureInfo.InvariantCulture);
+        }
+
         if (o.TryGetValue("legends", out string? legends))
         {
             // --legends K[,RAW]: K 0 reads a display photo without the printed legends beside the readouts (as 1.6.3), 1 adds them; RAW is the raw confidence a legend needs.

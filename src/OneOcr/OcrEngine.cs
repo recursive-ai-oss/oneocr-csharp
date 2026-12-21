@@ -1012,7 +1012,7 @@ public sealed partial class OcrEngine
                         OcrPage? look = readLook();
                         StageClock.Prefix = prefix;
                         StageClock.Stop("early display look", earlyClock);
-                        if (look is null || !DisplayFallback.IsSubject(look))
+                        if (look is null || !DisplayFallback.IsSubject(look, w => SurroundIsPlain(image, w, cancellationToken)))
                         {
                             return false;
                         }
@@ -1050,7 +1050,7 @@ public sealed partial class OcrEngine
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                     StageClock.Prefix = string.Empty;
                     StageClock.Stop("pass display", passClock);
-                    if (DisplayFallback.IsSubject(withDisplays))
+                    if (DisplayFallback.IsSubject(withDisplays, w => SurroundIsPlain(image, w, cancellationToken)))
                     {
                         return DisplayFallback.AddLegends(ordinary, withDisplays);
                     }
@@ -1108,6 +1108,95 @@ public sealed partial class OcrEngine
         }
 
         return BuildPageRouted(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, routing, cancellationToken);
+    }
+
+    // Whether little else crowds the frame around a display window (see DisplayFallback.PlainMaxBusy): the picture is averaged down to 256 pixels on the long side in whole cells, the gradient
+    // of each 8 by 8 block of cells is taken, and the blocks outside the window and a margin of its own size are counted when they are busy. Integer arithmetic only, so the answer is the same on every path.
+    private bool SurroundIsPlain(Image image, OcrRegion window, CancellationToken cancellationToken)
+    {
+        int width = image.Width, height = image.Height;
+        long pixels = (long)width * height;
+        if (pixels <= 0 || pixels > _limits.MaxImagePixels)
+        {
+            return false;
+        }
+
+        int cellSize = Math.Max(1, (Math.Max(width, height) + 255) / 256);
+        int cw = width / cellSize, ch = height / cellSize;
+        if (cw < 16 || ch < 16)
+        {
+            return false;
+        }
+
+        var cells = new int[cw * ch];
+        Gray8[] gray = _pixels.Rent(pixels);
+        try
+        {
+            ImageGuard.Run(() => image.CopyPixelsTo<Gray8>(gray.AsSpan(0, (int)pixels), new ImageRect(0, 0, width, height), useRegionCache: false, 1, cancellationToken));
+            ReadOnlySpan<byte> bytes = PixelSpans.AsBytes(gray.AsSpan(0, (int)pixels));
+            int area = cellSize * cellSize;
+            for (int cy = 0; cy < ch; cy++)
+            {
+                for (int cx = 0; cx < cw; cx++)
+                {
+                    int sum = 0;
+                    for (int y = 0; y < cellSize; y++)
+                    {
+                        int row = (((cy * cellSize) + y) * width) + (cx * cellSize);
+                        for (int x = 0; x < cellSize; x++)
+                        {
+                            sum += bytes[row + x];
+                        }
+                    }
+
+                    cells[(cy * cw) + cx] = sum * 16 / area; // sixteenths of a grey level
+                }
+            }
+        }
+        finally
+        {
+            _pixels.Return(gray);
+        }
+
+        int bw = (cw - 1) / 8, bh = (ch - 1) / 8;
+        if (bw < 2 || bh < 2)
+        {
+            return false;
+        }
+
+        double sx = (double)cw / width, sy = (double)ch / height;
+        double wx0 = window.Box.Left * sx, wx1 = window.Box.Right * sx, wy0 = window.Box.Top * sy, wy1 = window.Box.Bottom * sy;
+        double mx = wx1 - wx0, my = wy1 - wy0;
+        int counted = 0, busy = 0;
+        for (int by = 0; by < bh; by++)
+        {
+            for (int bx = 0; bx < bw; bx++)
+            {
+                double px = (bx * 8) + 4, py = (by * 8) + 4;
+                if (px >= wx0 - mx && px <= wx1 + mx && py >= wy0 - my && py <= wy1 + my)
+                {
+                    continue;
+                }
+
+                long gradient = 0;
+                for (int y = 0; y < 8; y++)
+                {
+                    for (int x = 0; x < 8; x++)
+                    {
+                        int i = (((by * 8) + y) * cw) + (bx * 8) + x;
+                        gradient += Math.Abs(cells[i + 1] - cells[i]) + Math.Abs(cells[i + cw] - cells[i]);
+                    }
+                }
+
+                counted++;
+                if (gradient > 16L * 16 * 64)
+                {
+                    busy++;
+                }
+            }
+        }
+
+        return counted >= 4 && busy <= DisplayFallback.PlainMaxBusy * counted;
     }
 
     private OcrPage BuildPageRouted(Image image, int pageIndex, double? dpi, double? verticalDpi, int maxDegreeOfParallelism, bool includeChars, bool orient, bool deskew, JunkParameters? junk, bool respace, bool digits, bool separators, bool searchAngle, ScriptRouting? routing, CancellationToken cancellationToken)

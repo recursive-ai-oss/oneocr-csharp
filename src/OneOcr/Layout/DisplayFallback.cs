@@ -109,19 +109,49 @@ internal static class DisplayFallback
     /// </summary>
     internal static double SubjectMinShare = 0.10;
 
-    /// <summary>Whether the display of a reading made with the display stages is the subject of the picture (see <see cref="SubjectMinShare"/>).</summary>
-    internal static bool IsSubject(OcrPage page)
+    /// <summary>
+    /// Default 0.02 and 400 pixels; 0 or less: off. A window that covers less than <see cref="SubjectMinShare"/> of the frame is still the subject when the picture is a camera photo
+    /// of a device taken to read it: the window is at least this share of the frame and at least this many pixels on its shorter side (a display a person can read in the photo), and nothing
+    /// else crowds the frame (see <see cref="PlainMaxBusy"/>). A 12-megapixel photo of a thermometer on a table has its display at three to five percent of the frame.
+    /// </summary>
+    internal static double DeliberateMinShare = 0.02;
+
+    /// <summary>See <see cref="DeliberateMinShare"/>: the shorter side of the window, in pixels.</summary>
+    internal static double DeliberateMinSide = 400;
+
+    /// <summary>
+    /// Default 0.06. The share of 8 by 8 blocks of the picture, seen at 256 pixels on the long side and outside the window and a margin of its own size around it, whose mean gradient
+    /// exceeds 16 grey levels. A device on a plain table keeps it under this; a street, a room or a screenful of print is far above it.
+    /// </summary>
+    internal static double PlainMaxBusy = 0.06;
+
+    /// <summary>Whether the display of a reading made with the display stages is the subject of the picture (see <see cref="SubjectMinShare"/>); <paramref name="plain"/> judges the surround of a small window (see <see cref="PlainMaxBusy"/>).</summary>
+    internal static bool IsSubject(OcrPage page, Func<OcrRegion, bool>? plain = null)
     {
-        double share = ReadoutWindowShare(page);
-        return share >= 0 && (SubjectMinShare <= 0 || share >= SubjectMinShare);
+        double share = ReadoutWindowShare(page, out OcrRegion? window);
+        if (share < 0)
+        {
+            return false;
+        }
+
+        if (SubjectMinShare <= 0 || share >= SubjectMinShare)
+        {
+            return true;
+        }
+
+        return plain is not null && window is not null && DeliberateMinShare > 0 && share >= DeliberateMinShare
+            && Math.Min(window.Box.Right - window.Box.Left, window.Box.Bottom - window.Box.Top) >= DeliberateMinSide && plain(window);
     }
 
     /// <summary>
     /// The share of the page that the largest display window holding a confidently read readout covers, or -1 when no window holds one (see <see cref="ReadoutMinConfidence"/>).
     /// With <see cref="ReadoutMinConfidence"/> off every reading counts as holding a readout and the share is that of the largest window.
     /// </summary>
-    internal static double ReadoutWindowShare(OcrPage page)
+    internal static double ReadoutWindowShare(OcrPage page) => ReadoutWindowShare(page, out _);
+
+    internal static double ReadoutWindowShare(OcrPage page, out OcrRegion? largest)
     {
+        largest = null;
         double area = page.Width * page.Height;
         double best = -1;
         foreach (OcrRegion r in page.Regions)
@@ -137,7 +167,11 @@ internal static class DisplayFallback
             }
 
             double share = area > 0 ? (r.Box.Right - r.Box.Left) * (r.Box.Bottom - r.Box.Top) / area : 0;
-            best = Math.Max(best, share);
+            if (share > best)
+            {
+                best = share;
+                largest = r;
+            }
         }
 
         return ReadoutMinConfidence > 0 || best >= 0 ? best : 0;
