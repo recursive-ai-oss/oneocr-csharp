@@ -170,6 +170,11 @@ internal static class MsRun
             OneOcr.Layout.DisplayFallback.TileMinConfidence = double.Parse(tileConf, CultureInfo.InvariantCulture);
         }
 
+        if (o.TryGetValue("legendsearch", out string? legendSearch))
+        {
+            OcrEngine.EarlyLegendSearch = legendSearch != "0";
+        }
+
         if (o.TryGetValue("tilesalways", out string? tilesAlways))
         {
             OneOcr.Detection.DisplayRefiningDetector.FinderTilesAlways = int.Parse(tilesAlways, CultureInfo.InvariantCulture);

@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Display reading, from the issue reporter's second set of photos. Readings of documents and of every other picture are unchanged, down to the byte. The API is unchanged.
+
+### Fixed
+
+- **Deliberate photos of a device are read at any resolution.** A phone photo of a meter on a plain table is 12 megapixels, the display is 3 to 5 % of it, and the window finder, which looks at the picture at 512 pixels, found nothing. A picture whose long side is three times that or more is now also searched in nine overlapping tiles when the whole-picture look finds no window, and a small window on a plain surround counts as the subject of the photo (a photographer who fills the frame with a device on a bare table meant to read it). The size limits scale with the picture, not with a pixel count. Of the reporter's new photos, the infrared thermometer now reads `28.9` (both lines) and `83.8`; the other five devices in that set are still not read correctly.
+- **The last digit of a clock is no longer lost on a pale display.** `00:00:58` was read `00:00:5`: the box of the readout was cut to a thin sliver of ink, so the allowance for the following digit was a few pixels. The line is now followed from its whole detected box.
+- **More of the printed words on a display come back.** A legend beside the glass, or printed between the digits inside a loose readout box, is returned (`RH:`, `Date:`, `Temp:`, `GLU`, `mmol/L`), and a word the display recognizer garbled (`I ime`) is replaced by the ordinary reading of the same ink. The ordinary reading they come from now goes through the angle search first, so `Time:` on a slightly tilted photo is no longer garbled.
+
+### Measured
+
+On the 1,019 real display photos, each read by models that never saw it: readouts found, characters read wrong and readouts exactly right on the 60 evaluation photos in which the readouts cover at least 5 % of the picture are unchanged from 1.6.5 (found 63.2 %, 87.3 % of the text lines exactly right, 3.6 % of their characters wrong); over all 772 such photos found stays 63.6 %. The 247 photos in which the readouts cover less than 5 % of the picture still mostly read as ordinary text; 18 more of them, all deliberate photos of a meter, now read as displays.
+
 ## [1.6.5] - 2026-12-18
 
 Display reading, from the issue reporter's retest, and a faster display reading. Readings of documents and of every other picture are unchanged, down to the byte. The API is unchanged.

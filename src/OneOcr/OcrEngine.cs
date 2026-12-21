@@ -73,6 +73,9 @@ public sealed partial class OcrEngine
     /// <summary>See <see cref="EarlyDisplayMode"/>: the least calibrated confidence every counted readout word needs. A reading that holds a doubtful word is left to the angle search, which may read it better turned.</summary>
     internal static float EarlyMinConfidence = 0.6f;
 
+    /// <summary>True (default): when the early look settles a picture, the ordinary reading its printed legends come from goes through the angle search first.</summary>
+    internal static bool EarlyLegendSearch = true;
+
     private SpeckTally? Specks => _specks ?? (_detector is DisplayRefiningDetector ? SpeckTally.Always : null);
 
     private OcrEngine(
@@ -1347,6 +1350,14 @@ public sealed partial class OcrEngine
                 }))
                 {
                     early.Settled = true;
+                    if (EarlyLegendSearch)
+                    {
+                        // The printed words beside the readouts are read from the ordinary reading at the best angle of the page: a slightly tilted photo garbles them in the first reading.
+                        long legendClock = StageClock.Start();
+                        finished = SearchAngles(finished, source, pageIndex, dpi, degree, includeChars, junk, respace, digits, separators, PageAngleSearch.IsLight(share), orient, routing, cancellationToken);
+                        StageClock.Stop("a legend angle search", legendClock);
+                    }
+
                     early.First = ReportCurves(finished);
                     return early.Taken!;
                 }

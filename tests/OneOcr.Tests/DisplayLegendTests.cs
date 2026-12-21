@@ -20,7 +20,7 @@ public class DisplayLegendTests
     public void LegendsOfTheOrdinaryReadingAreAddedBesideTheReadouts()
     {
         var display = Page(new OcrBox(0, 0, 300, 200), Line("36.0", new OcrBox(20, 40, 200, 120), 0.99f));
-        var ordinary = Page(null, Line("mmol/L", new OcrBox(30, 150, 120, 175)), Line("FORA 6 Connect", new OcrBox(30, 5, 200, 25)), Line("Genus", new OcrBox(220, 100, 290, 190)), Line("36.0", new OcrBox(25, 45, 195, 118)), Line("Gen", new OcrBox(320, 10, 360, 30)));
+        var ordinary = Page(null, Line("mmol/L", new OcrBox(30, 150, 120, 175)), Line("FORA 6 Connect", new OcrBox(30, 5, 200, 25)), Line("Genus", new OcrBox(220, 100, 290, 190)), Line("36.0", new OcrBox(25, 45, 195, 118)), Line("Gen", new OcrBox(380, 10, 399, 30)));
         OcrPage merged = DisplayFallback.AddLegends(ordinary, display);
         // The readout is the display reading's; a line with a digit, a line over a readout and a line outside the display region are not legends.
         Assert.Equal(["36.0", "mmol/L"], Texts(merged));
