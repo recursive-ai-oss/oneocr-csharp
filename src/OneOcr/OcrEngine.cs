@@ -56,6 +56,12 @@ public sealed partial class OcrEngine
     /// <summary>Whether the display stages' angle search also tries tilted angles when the ordinary reading of the picture has already searched them (false, the default: it tries the quarter turns only, which the ordinary reading does not).</summary>
     internal static bool DisplayTiltSearch;
 
+    /// <summary>
+    /// Whether the display pass reads only quarter turns. Tilts are skipped when the ordinary reading searched angles and found none: the display pass would repeat that
+    /// work. A picture that needed a tilt (a skewed small text picture) gets the full search, or the display stages would read its text as a readout.
+    /// </summary>
+    internal static bool SkipDisplayTilts(bool ordinarySearched, bool ordinaryFoundTilt) => ordinarySearched && !ordinaryFoundTilt && !DisplayTiltSearch;
+
     // Set on the engine of the display stages: the reduced size to read at (0: none), and whether the tilted angles were already searched by the ordinary reading.
     private long _pixelCap;
     private bool _skipTilts;
@@ -1076,7 +1082,7 @@ public sealed partial class OcrEngine
                     {
                         _textTurns = false,
                         _pixelCap = DisplayPassPixelCap,
-                        _skipTilts = plain._searched && !plain._tiltFound && !DisplayTiltSearch,
+                        _skipTilts = SkipDisplayTilts(plain._searched, plain._tiltFound),
                     }
                         .BuildPageCore(image, pageIndex, dpi, verticalDpi, maxDegreeOfParallelism, includeChars, orient, deskew, junk, respace, digits, separators, searchAngle, languages, cancellationToken);
                     StageClock.Prefix = string.Empty;

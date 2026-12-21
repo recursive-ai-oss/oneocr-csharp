@@ -23,6 +23,17 @@ public class AngleSearchTests
     private static OcrPage Scored(int chars) => PageOf((new string('a', chars), 1f));
 
     [Fact]
+    public void TheDisplayPassSearchesTiltsAgainOnlyWhenTheOrdinaryReadingNeededOne()
+    {
+        // The ordinary reading searched angles and none was needed: the display pass repeats only the quarter turns.
+        Assert.True(OcrEngine.SkipDisplayTilts(ordinarySearched: true, ordinaryFoundTilt: false));
+        // It had to tilt the picture (a skewed small text picture): the display pass searches tilts too.
+        Assert.False(OcrEngine.SkipDisplayTilts(ordinarySearched: true, ordinaryFoundTilt: true));
+        // No search ran in the ordinary reading: nothing to repeat.
+        Assert.False(OcrEngine.SkipDisplayTilts(ordinarySearched: false, ordinaryFoundTilt: false));
+    }
+
+    [Fact]
     public void ADenseOrConfidentReadingIsADocumentAndSkipsTheDisplayStages()
     {
         // Twenty confident words: a document, whatever else is on the page.
