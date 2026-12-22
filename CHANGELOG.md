@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.6.6]
+## [1.6.6] - 2026-12-21
 
 Display reading, from the issue reporter's second set of photos; display photos read about a quarter to a third faster; and small pictures that lie turned. Readings of documents and of every other picture are unchanged, down to the byte, except small pictures that really are turned. The API is unchanged.
 
