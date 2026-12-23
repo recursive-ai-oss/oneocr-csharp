@@ -1,0 +1,98 @@
+name: quick
+
+# One Linux check for other branches; ci.yml runs the full checks.
+on:
+  push:
+    branches-ignore: [main, 'ci-check/**', 'release/**']
+    paths-ignore: ['**/README.md', 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  weights:
+    name: weights
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # only to list the draft release: drafts are visible to tokens that can write
+    outputs:
+      have: ${{ steps.fetch.outputs.have }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the weights
+        id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STRICT: ${{ startsWith(github.ref, 'refs/heads/ci-check/') }}
+        run: |
+          tag=$(head -n 1 tools/ci/weights-release.txt)
+          set +e
+          tools/ci/fetch-weights.sh "$tag" "$RUNNER_TEMP/weights"
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 3 ] && [ "$STRICT" != "true" ]; then
+            echo "::warning::no release $tag holds the weights; building without them"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.fetch.outputs.have == 'true'
+        with:
+          name: weights
+          path: ${{ runner.temp }}/weights/*
+          retention-days: 1
+          if-no-files-found: error
+
+  quick:
+    name: linux-x64
+    needs: weights
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Keep build output out of the checkout
+        run: echo "ONEOCR_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.weights.outputs.have == 'true'
+        with:
+          name: weights
+          path: ${{ runner.temp }}/weights
+
+      # The build embeds each weight file after hashing it against its pin; a mismatch stops the build.
+      - name: Point the build at the weights
+        if: needs.weights.outputs.have == 'true'
+        run: tools/ci/weights-env.sh "$RUNNER_TEMP/weights" >> "$GITHUB_ENV"
+
+      - name: Restore
+        run: dotnet restore OneOcr.slnx
+
+      - name: Build (warnings are errors)
+        run: dotnet build --no-restore -c Release OneOcr.slnx
+
+      - name: Test
+        run: dotnet test --no-build -c Release --solution OneOcr.slnx
